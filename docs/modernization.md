@@ -20,6 +20,23 @@ listed at the bottom.
    modules back in the reactor. Required CI alignment, then merge.
    Diagnostic CI on 11/17/21/25 is not runtime support.
 
+## Scope
+
+Personal-use recording of content the user can access with their own
+accounts. Provider access paths are maintainer decisions documented per
+provider ([providers.md](providers.md)). Nothing identifying the user goes
+into git: credentials, device files, and personal configuration stay local.
+
+## Do not mix into random PRs
+
+Java baseline bump, JavaFX/OpenJFX migration, JAXB `jakarta.*`, reactor
+topology, updater URL changes, batch dependency majors. Run each as a
+dedicated single-concern migration (it may span the modules that concern
+requires). Until JAXB and JavaFX migrations land, compatibility CI on
+11/17/21/25 stays diagnostic (`continue-on-error`); use it for signal, not as
+a required merge gate. After those migrations and CI alignment, the same jobs
+become the required migration gate.
+
 ## Tooling already in place (do not duplicate)
 
 | Concern | Status | Where |
@@ -58,28 +75,32 @@ an explicit blocker, or closable. Rules for this phase:
   HEAD, threads resolved, mergeable, and squash.
 - Prefer finishing small PRs over starting new ones.
 
-Snapshot 2026-11-27 (28 open PRs). Recommendation per PR:
+Dated snapshot only (2026-12-03). Live triage belongs in open GitHub issues
+and PRs; do not treat this table as a second backlog. Recommendation per PR:
 
 | PR | Topic | Recommendation |
 |----|-------|----------------|
 | [#284](https://github.com/Mika3578/habitv/pull/284) | grouped Maven minor/patch updates | Merged 2026-11-27 (squash `357fd91f`) |
-| [#280](https://github.com/Mika3578/habitv/pull/280) | grouped Maven update (older, superseded by #284) | Leave open; Dependabot auto-closes superseded groups. If it lingers past the next Dependabot run, close manually |
-| [#214–#223](https://github.com/Mika3578/habitv/pulls), [#228](https://github.com/Mika3578/habitv/pull/228) | provider drafts added 2026-09-20 | Triage one by one against the provider priority list (#261): finish with offline fixtures, or close with a pointer to a fresh issue. Do not batch-merge |
-| [#224](https://github.com/Mika3578/habitv/pull/224), [#226](https://github.com/Mika3578/habitv/pull/226), [#227](https://github.com/Mika3578/habitv/pull/227), [#229](https://github.com/Mika3578/habitv/pull/229), [#230](https://github.com/Mika3578/habitv/pull/230), [#231](https://github.com/Mika3578/habitv/pull/231), [#233](https://github.com/Mika3578/habitv/pull/233) | provider diagnostic drafts | Rebase onto `develop`, convert to focused fixes mapped to the open provider issues (#254, #257, #258, #259, #168) under #175, or close when superseded |
-| [#225](https://github.com/Mika3578/habitv/pull/225) | RTBF provider | Active; finish with fixtures, then live check |
-| [#235](https://github.com/Mika3578/habitv/pull/235) | category-tree logos | Stale; finish or close |
-| [#237](https://github.com/Mika3578/habitv/pull/237) | Java 21 migration | Keep; it is the phase (e) vehicle |
-| [#253](https://github.com/Mika3578/habitv/pull/253) | parent SemVer enforcement | Stale; finish — it implements #252 |
-| [#261](https://github.com/Mika3578/habitv/pull/261) | yt-dlp priority docs | Stale but small; finish |
-| [#262](https://github.com/Mika3578/habitv/pull/262) | CI governance gate | Finish; pairs with phase (c)/(d) gates |
-| [#263](https://github.com/Mika3578/habitv/pull/263) | sample channel ids | Stale; small finish-or-close |
-| [#266](https://github.com/Mika3578/habitv/pull/266) | agent policy slimming | Not a draft; review and merge when green |
-| [#267](https://github.com/Mika3578/habitv/pull/267) | shell hook hardening | Stale; finish (security-adjacent) |
-| [#269](https://github.com/Mika3578/habitv/pull/269) | dark mode | Platform-created head; keep on that head, finish or close |
-| [#271](https://github.com/Mika3578/habitv/pull/271) | review/merge policy split | Stale; finish |
-| [#272](https://github.com/Mika3578/habitv/pull/272) | versioning workflow input quoting | Stale; finish (small CI correctness fix) |
-| [#279](https://github.com/Mika3578/habitv/pull/279) | tray message escaping | Finish; small UI correctness fix |
-| [#282](https://github.com/Mika3578/habitv/pull/282) | episode row actions while loading | Finish; small UI correctness fix |
+| [#280](https://github.com/Mika3578/habitv/pull/280) | grouped Maven update (superseded by #284) | Closed 2026-11-27 |
+| [#285](https://github.com/Mika3578/habitv/pull/285) | modernization roadmap docs | Keep Draft; extend durable sections, do not replace them |
+| [#286](https://github.com/Mika3578/habitv/pull/286) | queued-download restart guard | Keep Draft; phase (b) vehicle for #256 |
+| [#287](https://github.com/Mika3578/habitv/pull/287) | JAXB plugin major bump | Dedicated JAXB path; fix required CI or replace — do not merge blindly |
+| [#214–#223](https://github.com/Mika3578/habitv/pulls), [#228](https://github.com/Mika3578/habitv/pull/228) | provider drafts added 2026-09-20 | Park; triage one by one later against the provider priority list (#261). Do not batch-merge |
+| [#224](https://github.com/Mika3578/habitv/pull/224), [#226](https://github.com/Mika3578/habitv/pull/226), [#227](https://github.com/Mika3578/habitv/pull/227), [#229](https://github.com/Mika3578/habitv/pull/229), [#230](https://github.com/Mika3578/habitv/pull/230), [#231](https://github.com/Mika3578/habitv/pull/231), [#233](https://github.com/Mika3578/habitv/pull/233), [#265](https://github.com/Mika3578/habitv/pull/265) | provider diagnostic drafts | Park for phase (f); rebase when that phase starts, or close when superseded |
+| [#225](https://github.com/Mika3578/habitv/pull/225) | RTBF provider | Park with other provider drafts; finish with fixtures when phase (f) reaches it |
+| [#235](https://github.com/Mika3578/habitv/pull/235) | category-tree logos | Low priority UI; finish or close later |
+| [#237](https://github.com/Mika3578/habitv/pull/237) | Java 21 migration | Parked conflicts; keep as the phase (e) vehicle |
+| [#253](https://github.com/Mika3578/habitv/pull/253) | parent SemVer enforcement | Rebase after #262; finish — it implements #252 |
+| [#261](https://github.com/Mika3578/habitv/pull/261) | yt-dlp priority docs | Rebase; check overlap with `docs/providers.md`, then finish |
+| [#262](https://github.com/Mika3578/habitv/pull/262) | CI governance gate | Rebase and finish before #253; pairs with phase (c)/(d) gates |
+| [#263](https://github.com/Mika3578/habitv/pull/263) | sample channel ids | Low priority hygiene; finish or close |
+| [#266](https://github.com/Mika3578/habitv/pull/266) | agent policy slimming | Rebase, dispose review threads, return/keep Draft until the human Ready gate |
+| [#267](https://github.com/Mika3578/habitv/pull/267) | shell hook hardening | After #266; rebase, dispose threads, keep Draft |
+| [#269](https://github.com/Mika3578/habitv/pull/269) | dark mode | Platform-created head; keep on that head, low priority |
+| [#271](https://github.com/Mika3578/habitv/pull/271) | review/merge policy split | Rebase; finish |
+| [#272](https://github.com/Mika3578/habitv/pull/272) | versioning workflow input quoting | Rebase; finish (small CI correctness fix) |
+| [#279](https://github.com/Mika3578/habitv/pull/279) | tray message escaping | Rebase; finish |
+| [#282](https://github.com/Mika3578/habitv/pull/282) | episode row actions while loading | Rebase; recheck macOS; finish |
 
 ### Phase b — core download correctness
 
@@ -272,6 +293,18 @@ per change, offline fixtures first:
    - Commit and push to `habitv-repo` `main`; Pages picks it up.
    - Afterwards, re-verify a real client update check against the HTTPS
      update base.
+
+## Known leftovers
+
+- Email plugin tests and sample `config.xml` still contain illustrative
+  credentials — do not reuse; dedicated cleanup later.
+- `application/habiTv-linux` / `habiTv-windows` are out of reactor and
+  still assume `${jdk.home}` + JavaFX 2.x (see phase (g) packaging and
+  [#173](https://github.com/Mika3578/habitv/issues/173)).
+- Shade duplicate-class warnings on fat JARs (JAXB/Activation overlap)
+  are a known packaging smell, not a docs task.
+- Snyk findings on the migration PR and required-checks alignment to
+  Java 21 (see PR [#237](https://github.com/Mika3578/habitv/pull/237)).
 
 ## Sequencing notes
 
