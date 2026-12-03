@@ -437,7 +437,7 @@ without a required code change do not force a new commit. A new HEAD
 invalidates prior `merge-develop` environment approval.
 
 Quota / "unable to review" is not a blocker when CI is green and a human
-approved on HEAD (or code threads are clean and the user authorizes).
+approved on HEAD.
 
 Do not request Copilot before Ready or after every intermediate commit.
 Do not request Copilot, CodeRabbit, and Amazon Q on the same push.
@@ -454,7 +454,6 @@ On current HEAD, confirm:
 - zero actionable unresolved **code** threads;
 - CodeRabbit full-review (or documented skip/quota fallback) on HEAD;
 - Amazon Q on the stabilized HEAD when available;
-- zero actionable unresolved **code** threads;
 - functional test: user **explicitly confirms success in the current
   conversation** when runtime behavior may change — else report
   `Functional validation: PENDING USER TEST`;

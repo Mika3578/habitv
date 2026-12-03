@@ -90,9 +90,10 @@ comments_raw="$(gh api "repos/$repo/issues/$pr/comments" --paginate)"
 comments_json="$(printf '%s' "$comments_raw" | jq -s 'add // []')"
 
 head_sha="$(jq -r '.headRefOid' <<<"$pr_json")"
+head_committed_at="$(gh api "repos/$repo/commits/$head_sha" --jq '.commit.committer.date // .commit.author.date // empty' 2>/dev/null || true)"
 jq '.reviews' <<<"$pr_json" >"$tmpdir/reviews.json"
 printf '%s' "$comments_json" >"$tmpdir/comments.json"
-classify_json="$(bash "$(dirname "$0")/pr-classify-review-sources.sh" "$head_sha" "$tmpdir/reviews.json" "$tmpdir/comments.json")"
+classify_json="$(bash "$(dirname "$0")/pr-classify-review-sources.sh" "$head_sha" "$tmpdir/reviews.json" "$tmpdir/comments.json" "$head_committed_at")"
 
 jq -n \
   --arg repo "$repo" \

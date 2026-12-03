@@ -69,8 +69,21 @@ $env:PR_BODY = $prJson.body
 & "$PSScriptRoot/validate-pr-public-body.ps1" *>$null
 if ($LASTEXITCODE -eq 0) { $bodyOk = $true }
 
+$headCommittedAt = ''
+try {
+    $headCommit = gh api "repos/$Repo/commits/$($prJson.headRefOid)" | ConvertFrom-Json
+    if ($headCommit.commit.committer.date) {
+        $headCommittedAt = [string]$headCommit.commit.committer.date
+    } elseif ($headCommit.commit.author.date) {
+        $headCommittedAt = [string]$headCommit.commit.author.date
+    }
+} catch {
+    $headCommittedAt = ''
+}
+
 $classify = & "$PSScriptRoot/pr-classify-review-sources.ps1" `
     -HeadSha $prJson.headRefOid `
+    -HeadCommittedAt $headCommittedAt `
     -Reviews $prJson.reviews `
     -IssueComments $issueComments `
     -StatusRollup $prJson.statusCheckRollup
