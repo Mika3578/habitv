@@ -262,6 +262,15 @@ cat > "$APPLY_FIXTURE/application/app/pom.xml" <<'EOF'
 </project>
 EOF
 
+echo -n "Testing: apply --root rejects missing path ... "
+if bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE/missing-root" --type feat --check >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+
 echo -n "Testing: apply --check fails before bump ... "
 if bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --type feat --check >/dev/null 2>&1; then
   echo "❌ (expected failure)"

@@ -41,7 +41,11 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --root)
-      REPO_ROOT="$(cd "${2:-}" && pwd)"
+      if [[ ! -d "${2:-}" ]]; then
+        echo "ERROR: --root path does not exist: ${2:-}" >&2
+        exit 1
+      fi
+      REPO_ROOT="$(cd "${2}" && pwd)"
       shift 2
       ;;
     --check)
