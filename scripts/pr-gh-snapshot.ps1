@@ -69,13 +69,25 @@ $env:PR_BODY = $prJson.body
 & "$PSScriptRoot/validate-pr-public-body.ps1" *>$null
 if ($LASTEXITCODE -eq 0) { $bodyOk = $true }
 
+function Format-UtcIsoTimestamp($value) {
+    if ($null -eq $value -or "$value" -eq '') { return '' }
+    if ($value -is [datetime]) {
+        return ([datetime]$value).ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
+    }
+    $parsed = [datetime]::MinValue
+    if ([datetime]::TryParse("$value", [ref]$parsed)) {
+        return $parsed.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
+    }
+    return [string]$value
+}
+
 $headCommittedAt = ''
 try {
     $headCommit = gh api "repos/$Repo/commits/$($prJson.headRefOid)" | ConvertFrom-Json
     if ($headCommit.commit.committer.date) {
-        $headCommittedAt = [string]$headCommit.commit.committer.date
+        $headCommittedAt = Format-UtcIsoTimestamp $headCommit.commit.committer.date
     } elseif ($headCommit.commit.author.date) {
-        $headCommittedAt = [string]$headCommit.commit.author.date
+        $headCommittedAt = Format-UtcIsoTimestamp $headCommit.commit.author.date
     }
 } catch {
     $headCommittedAt = ''

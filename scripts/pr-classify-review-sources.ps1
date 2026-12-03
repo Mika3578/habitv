@@ -35,14 +35,22 @@ function Get-TrimmedBody($text) {
     return ([string]$text).Trim()
 }
 
+function Format-UtcIsoTimestamp($value) {
+    if ($null -eq $value -or "$value" -eq '') { return '' }
+    if ($value -is [datetime]) {
+        return ([datetime]$value).ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
+    }
+    $parsed = [datetime]::MinValue
+    if ([datetime]::TryParse("$value", [ref]$parsed)) {
+        return $parsed.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
+    }
+    return [string]$value
+}
+
 function Get-RequestTimestamp($comment) {
-    if ($null -ne $comment.created_at -and "$($comment.created_at)" -ne '') {
-        return [string]$comment.created_at
-    }
-    if ($null -ne $comment.updated_at -and "$($comment.updated_at)" -ne '') {
-        return [string]$comment.updated_at
-    }
-    return ''
+    $fromCreated = Format-UtcIsoTimestamp $comment.created_at
+    if ($fromCreated) { return $fromCreated }
+    return (Format-UtcIsoTimestamp $comment.updated_at)
 }
 
 function Get-ReviewerRequests($IssueComments) {

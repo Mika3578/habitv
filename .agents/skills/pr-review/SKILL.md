@@ -263,13 +263,17 @@ type routine review commands.
 | `@sourcery-ai review` | After Amazon Q findings are closed; HIGH_RISK or extra opinion; quota allowing |
 | Copilot (`request_copilot_review`) | **After Ready only**, on that exact HEAD |
 
-**Dedup before posting:** fetch live comments, reviews, and HEAD. Skip if
-that reviewer already reviewed or was requested for the same HEAD/round.
-Never duplicate the same command on the same HEAD unless the previous
-request explicitly failed and policy allows **one** retry. Record each
-request in `agent_space/pr-<number>/state.json` (`reviewer`,
-`requested_head`, `requested_at`, `request_command`, `execution_state`,
-`completed_head`). Live GitHub overrides the file.
+**Dedup before posting:** fetch live comments, reviews, and HEAD. Skip a
+command when that exact `request_command` was already posted for the same
+HEAD/round, or when that command already produced a usable result for that
+HEAD. Ordinary `@coderabbitai review` does **not** satisfy the required
+`@coderabbitai full review` before Ready: allow the first full-review
+request on a HEAD after an ordinary review there. Never duplicate the same
+command on the same HEAD unless the previous request explicitly failed and
+policy allows **one** retry. Record each request in
+`agent_space/pr-<number>/state.json` (`reviewer`, `requested_head`,
+`requested_at`, `request_command`, `execution_state`, `completed_head`).
+Live GitHub overrides the file.
 
 `SKIPPED`, `RATE_LIMITED`, `PENDING`, `SUMMARY_ONLY`, and `STALE` are
 not clean reviews. Do not spam an unavailable bot; record the state and
