@@ -151,6 +151,6 @@ recommended after agent-policy CI is stable on `develop`.
 
 ## Workflow
 
-See [`../CONTRIBUTING.md`](../CONTRIBUTING.md) and [`../AGENTS.md`](../AGENTS.md)
-(**Public git text**).
+See [`../CONTRIBUTING.md`](../CONTRIBUTING.md) and
+[public-git-text](../.agents/skills/public-git-text/SKILL.md).
 Do not bypass branch protection or required checks.

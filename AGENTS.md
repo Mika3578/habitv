@@ -31,6 +31,8 @@ JDK/packaging migration.
 - Prefer offline fixtures; live tests only with `-Plive-provider-tests`.
 - No secrets, tokens, credentials, or machine paths in git. Scratch:
   `agent_space/` (gitignored).
+- Do not re-enable legacy hosts (`dabiboo.free.fr`, `ftpperso.free.fr`).
+- Do not delete user media files, indexes, or configs.
 - English, short, generic **public git text** — procedure:
   [`.agents/skills/public-git-text/SKILL.md`](.agents/skills/public-git-text/SKILL.md).
 - Never work directly on `develop` / `main` / `master`. Branching:
