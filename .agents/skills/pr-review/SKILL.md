@@ -259,7 +259,7 @@ type routine review commands.
 |---------|------|
 | `@coderabbitai review` | After an ordinary published fix batch if CodeRabbit has no clean result on the new HEAD |
 | `@coderabbitai full review` | Before Draft → Ready: required CI green and ordinary Draft findings closed |
-| `/q review <40-char-head-sha>` | After CodeRabbit Draft stabilization on the current HEAD (Amazon Q) |
+| `/q review` plus `<!-- habitv-head:<40-char-sha> -->` | After CodeRabbit Draft stabilization on the current HEAD (Amazon Q) |
 | `@sourcery-ai review` | After Amazon Q findings are closed; HIGH_RISK or extra opinion; quota allowing |
 | Copilot (`request_copilot_review`) | **After Ready only**, on that exact HEAD |
 
@@ -347,11 +347,12 @@ reviewer integration, record:
 [`scripts/pr-gh-snapshot.sh`](../../../scripts/pr-gh-snapshot.sh) (`.ps1`)
 applies deterministic hints via `pr-classify-review-sources.*`, including
 exact-body `reviewer_requests` (`@coderabbitai review`,
-`@coderabbitai full review`, `/q review` or `/q review <head-sha>`,
-`@sourcery-ai review`). Amazon Q PENDING requires the trigger body to
-include the current HEAD SHA; bare `/q review` is unknown association.
-The orchestrator must still read live review and issue-comment bodies when
-classifying edge cases.
+`@coderabbitai full review`, `/q review`, `@sourcery-ai review`).
+Amazon Q PENDING requires HEAD evidence on the trigger comment:
+`<!-- habitv-head:<40-char-sha> -->` (preferred; keeps the documented
+`/q review` command), or legacy `/q review <head-sha>`. Bare `/q review`
+is unknown association. The orchestrator must still read live review and
+issue-comment bodies when classifying edge cases.
 
 Record `execution_state` per source in `agent_space/pr-<n>/state.json`.
 
@@ -366,9 +367,11 @@ Record `execution_state` per source in `agent_space/pr-<n>/state.json`.
   comments. Do not treat a CodeRabbit check `success` or `queued` as a
   review. Bound to ~3 CodeRabbit rounds, then escalate.
 - **Amazon Q:** secondary Draft reviewer. After CodeRabbit stabilization
-  on the current HEAD, the orchestrator posts `/q review <head-sha>`.
-  Do not invoke Amazon Q after every small intermediate push. Treat as
-  substantive when findings exist; `STALE` when `commit_id ≠ HEAD`.
+  on the current HEAD, the orchestrator posts documented `/q review`
+  with a separate `<!-- habitv-head:<sha> -->` marker for classifier
+  binding. Do not invoke Amazon Q after every small intermediate push.
+  Treat as substantive when findings exist; `STALE` when
+  `commit_id ≠ HEAD`.
 - **Sourcery:** opportunistic after Amazon Q findings are closed
   (`@sourcery-ai review`). `SUMMARY_ONLY` / `RATE_LIMITED` are not
   gates.

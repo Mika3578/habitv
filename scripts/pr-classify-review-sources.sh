@@ -4,7 +4,8 @@
 #        --self-test
 # Prints JSON object. Used by pr-gh-snapshot.sh.
 # CodeRabbit APPROVED is iterative only; it never sets final_review_gate_eligible.
-# Amazon Q PENDING requires /q review <40-char-head-sha> matching head_sha.
+# Amazon Q PENDING requires HEAD evidence: <!-- habitv-head:<40-sha> -->
+# (or legacy "/q review <40-sha>"). Bare "/q review" stays unknown.
 
 set -euo pipefail
 
@@ -146,12 +147,29 @@ jq -n \
         {reviewer:"coderabbit",request_command:"@coderabbitai review"}
         + (if $ts != "" then {created_at:$ts} else {} end)
         + (if (.id != null) then {comment_id:(.id|tostring)} else {} end)
-      elif ($t | test("^/q review( [0-9a-fA-F]{40})?$")) then
-        (($t | capture("^/q review(?: (?<sha>[0-9a-fA-F]{40}))?$")) as $m |
-          {reviewer:"amazon-q",request_command:"/q review"}
-          + (if (($m.sha // "") != "") then {head_sha:($m.sha | ascii_downcase)} else {} end)
+      elif (
+          ($t | capture("(?is)<!--\\s*habitv-head:(?<msha>[0-9a-fA-F]{40})\\s*-->") // {}) as $marker |
+          ($t | gsub("(?s)<!--.*?-->"; "") | gsub("^[[:space:]]+|[[:space:]]+$"; "")) as $cmd |
+          ($cmd == "/q review" or ($cmd | test("^/q review( [0-9a-fA-F]{40})?$")))
+        ) then
+        (
+          ($t | capture("(?is)<!--\\s*habitv-head:(?<msha>[0-9a-fA-F]{40})\\s*-->") // {}) as $marker |
+          ($t | gsub("(?s)<!--.*?-->"; "") | gsub("^[[:space:]]+|[[:space:]]+$"; "")) as $cmd |
+          (
+            if $cmd == "/q review" then
+              {reviewer:"amazon-q",request_command:"/q review"}
+              + (if (($marker.msha // "") != "") then {head_sha:($marker.msha | ascii_downcase)} else {} end)
+            else
+              (($cmd | capture("^/q review(?: (?<sha>[0-9a-fA-F]{40}))?$")) as $m |
+                {reviewer:"amazon-q",request_command:"/q review"}
+                + (if (($m.sha // "") != "") then {head_sha:($m.sha | ascii_downcase)}
+                   elif (($marker.msha // "") != "") then {head_sha:($marker.msha | ascii_downcase)}
+                   else {} end))
+            end
+          )
           + (if $ts != "" then {created_at:$ts} else {} end)
-          + (if (.id != null) then {comment_id:(.id|tostring)} else {} end))
+          + (if (.id != null) then {comment_id:(.id|tostring)} else {} end)
+        )
       elif $t == "@sourcery-ai review" then
         {reviewer:"sourcery",request_command:"@sourcery-ai review"}
         + (if $ts != "" then {created_at:$ts} else {} end)

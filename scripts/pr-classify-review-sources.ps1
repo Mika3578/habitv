@@ -53,6 +53,31 @@ function Get-RequestTimestamp($comment) {
     return (Format-UtcIsoTimestamp $comment.updated_at)
 }
 
+function Get-AmazonQRequest($body) {
+    $raw = Get-TrimmedBody $body
+    if (-not $raw) { return $null }
+    $markerSha = $null
+    if ($raw -match '(?is)<!--\s*habitv-head:([0-9a-f]{40})\s*-->') {
+        $markerSha = $Matches[1].ToLowerInvariant()
+    }
+    $cmd = ([regex]::Replace($raw, '(?s)<!--.*?-->', '')).Trim()
+    if ($cmd -eq '/q review') {
+        $item = [ordered]@{ reviewer = 'amazon-q'; request_command = '/q review' }
+        if ($markerSha) { $item.head_sha = $markerSha }
+        return $item
+    }
+    if ($cmd -match '^/q review(?:\s+([0-9a-fA-F]{40}))?$') {
+        $item = [ordered]@{ reviewer = 'amazon-q'; request_command = '/q review' }
+        if ($Matches[1]) {
+            $item.head_sha = $Matches[1].ToLowerInvariant()
+        } elseif ($markerSha) {
+            $item.head_sha = $markerSha
+        }
+        return $item
+    }
+    return $null
+}
+
 function Get-ReviewerRequests($IssueComments) {
     $byKey = @{}
     $order = [System.Collections.Generic.List[string]]::new()
@@ -63,13 +88,13 @@ function Get-ReviewerRequests($IssueComments) {
             $item = [ordered]@{ reviewer = "coderabbit"; request_command = "@coderabbitai full review" }
         } elseif ($t -eq "@coderabbitai review") {
             $item = [ordered]@{ reviewer = "coderabbit"; request_command = "@coderabbitai review" }
-        } elseif ($t -match '^/q review(?:\s+([0-9a-fA-F]{40}))?$') {
-            $item = [ordered]@{ reviewer = "amazon-q"; request_command = "/q review" }
-            if ($Matches[1]) {
-                $item.head_sha = $Matches[1].ToLowerInvariant()
+        } else {
+            $aqItem = Get-AmazonQRequest $c.body
+            if ($null -ne $aqItem) {
+                $item = $aqItem
+            } elseif ($t -eq "@sourcery-ai review") {
+                $item = [ordered]@{ reviewer = "sourcery"; request_command = "@sourcery-ai review" }
             }
-        } elseif ($t -eq "@sourcery-ai review") {
-            $item = [ordered]@{ reviewer = "sourcery"; request_command = "@sourcery-ai review" }
         }
         if ($null -ne $item) {
             $ts = Get-RequestTimestamp $c

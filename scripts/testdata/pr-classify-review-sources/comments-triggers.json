@@ -12,7 +12,7 @@
   {
     "id": 9002,
     "user": { "login": "cursor[bot]" },
-    "body": "/q review aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "body": "/q review\n<!-- habitv-head:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -->",
     "created_at": "2026-10-06T09:05:00Z",
     "updated_at": "2026-10-06T09:05:00Z"
   },
