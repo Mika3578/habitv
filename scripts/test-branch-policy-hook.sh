@@ -155,6 +155,11 @@ else
   fail "cd same repo && push (expected allow; got $out_same)"
 fi
 
+# chained cd: later out-of-repo target must still deny
+assert_permission "cd repo then other && push" deny \
+  "{\"command\":\"cd \\\"$REPO_JSON\\\" && cd \\\"$OTHER_JSON\\\" && git push\",\"cwd\":\"$REPO_JSON\"}" \
+  "chore/cursor-hooks"
+
 # Malformed / empty input
 out_empty="$(printf '' | env PATH="$MOCK_BIN:$PATH" bash "$HOOK" 2>/dev/null || true)"
 if [[ "$out_empty" =~ \"permission\"[[:space:]]*:[[:space:]]*\"deny\" ]]; then
@@ -191,11 +196,17 @@ EOF
 write_broken_python_mock
 simple_json='{"command":"git push","cwd":"'"$REPO_JSON"'"}'
 out_nodep="$(run_hook "$simple_json" "fix/foo" "" "" "$MOCK_BIN")"
-if [[ "$out_nodep" =~ \"permission\"[[:space:]]*:[[:space:]]*\"(allow|deny)\" ]]; then
-  pass "missing parser still returns protocol JSON"
+if [[ "$out_nodep" =~ \"permission\"[[:space:]]*:[[:space:]]*\"deny\" ]]; then
+  pass "missing parser fail-closed deny"
 else
-  fail "missing parser (got: $out_nodep)"
+  fail "missing parser (expected deny; got: $out_nodep)"
 fi
+
+# Escaped quotes must not produce a truncated allow when a parser is present.
+# (No-parser path is already fail-closed above.)
+write_mock_git
+escaped_json="$(printf '{"command":"echo \\"hi\\" && git push","cwd":"%s"}' "$REPO_JSON")"
+assert_permission "escaped quotes still classify publish" deny "$escaped_json" "main"
 
 # Restore mock git only on PATH for ambiguous wrapper test
 write_mock_git
