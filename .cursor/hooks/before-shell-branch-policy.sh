@@ -170,15 +170,6 @@ json_field() {
   printf ''
 }
 
-json_field_fallback() {
-  local key="$1"
-  local value=""
-  if [[ "$input" =~ \"$key\"[[:space:]]*:[[:space:]]*\"([^\"]+)\" ]]; then
-    value="${BASH_REMATCH[1]}"
-  fi
-  printf '%s' "$value"
-}
-
 normalize_path_token() {
   local p="$1"
   p="${p#\"}"
@@ -221,23 +212,54 @@ cd_blocks_publish() {
   if [[ ! "$cmd_u" =~ (^|[[:space:];&|])cd[[:space:]] ]] && [[ ! "$cmd_n" =~ (^|[[:space:];&|])cd[[:space:]] ]]; then
     return 1
   fi
-  local cd_target=""
-  if [[ "$cmd_n" =~ (^|[[:space:];&|])cd[[:space:]]+\"([^\"]+)\" ]]; then
-    cd_target="${BASH_REMATCH[2]}"
-  elif [[ "$cmd_n" =~ (^|[[:space:];&|])cd[[:space:]]+\'([^\']+)\' ]]; then
-    cd_target="${BASH_REMATCH[2]}"
-  elif [[ "$cmd_u" =~ (^|[[:space:];&|])cd[[:space:]]+([^;&|]+) ]]; then
-    cd_target="${BASH_REMATCH[2]}"
-    cd_target="${cd_target%%[[:space:]]&&*}"
-    cd_target="$(printf '%s' "$cd_target" | sed -E 's/[[:space:]]+$//')"
+  # Evaluate every cd target; a later out-of-repo cd must still block publish.
+  local rest="$cmd_n" cd_target="" matched=0
+  while [[ "$rest" =~ (^|[[:space:];&|])cd[[:space:]]+(.*) ]]; do
+    matched=1
+    rest="${BASH_REMATCH[2]}"
+    cd_target=""
+    if [[ "$rest" =~ ^\"([^\"]+)\"(.*)$ ]]; then
+      cd_target="${BASH_REMATCH[1]}"
+      rest="${BASH_REMATCH[2]}"
+    elif [[ "$rest" =~ ^\'([^\']+)\'(.*)$ ]]; then
+      cd_target="${BASH_REMATCH[1]}"
+      rest="${BASH_REMATCH[2]}"
+    elif [[ "$rest" =~ ^([^;&|]+)(.*)$ ]]; then
+      cd_target="${BASH_REMATCH[1]}"
+      rest="${BASH_REMATCH[2]}"
+      cd_target="$(printf '%s' "$cd_target" | sed -E 's/[[:space:]]+$//')"
+    fi
+    if [[ -z "$cd_target" ]]; then
+      return 0
+    fi
+    if ! paths_same "$cd_target" "$repo" && ! paths_same "$cd_target" "$hook_cwd"; then
+      return 0
+    fi
+  done
+  if [[ "$matched" -eq 0 ]]; then
+    # cmd_n may have lost quoted paths; fall back to unquoted scan once.
+    rest="$cmd_u"
+    while [[ "$rest" =~ (^|[[:space:];&|])cd[[:space:]]+(.*) ]]; do
+      matched=1
+      rest="${BASH_REMATCH[2]}"
+      cd_target=""
+      if [[ "$rest" =~ ^([^;&|]+)(.*)$ ]]; then
+        cd_target="${BASH_REMATCH[1]}"
+        rest="${BASH_REMATCH[2]}"
+        cd_target="$(printf '%s' "$cd_target" | sed -E 's/[[:space:]]+$//')"
+      fi
+      if [[ -z "$cd_target" ]]; then
+        return 0
+      fi
+      if ! paths_same "$cd_target" "$repo" && ! paths_same "$cd_target" "$hook_cwd"; then
+        return 0
+      fi
+    done
   fi
-  if [[ -z "$cd_target" ]]; then
+  if [[ "$matched" -eq 0 ]]; then
     return 0
   fi
-  if paths_same "$cd_target" "$repo" || paths_same "$cd_target" "$hook_cwd"; then
-    return 1
-  fi
-  return 0
+  return 1
 }
 
 input="$(cat || true)"
@@ -248,17 +270,14 @@ fi
 JQ_BIN="$(resolve_jq || true)"
 PY_BIN="$(resolve_python || true)"
 
+if [[ -z "$JQ_BIN" && -z "$PY_BIN" ]]; then
+  dependency_deny "install jq or Python in the hook bash environment, or simplify the shell command JSON."
+fi
+
 command="$(json_field command)"
 cwd="$(json_field cwd)"
-if [[ -z "$command" && -z "$JQ_BIN" && -z "$PY_BIN" ]]; then
-  command="$(json_field_fallback command)"
-  cwd="$(json_field_fallback cwd)"
-fi
-if [[ -z "$command" && ( -n "$JQ_BIN" || -n "$PY_BIN" ) ]]; then
+if [[ -z "$command" ]]; then
   runtime_deny "could not parse command field from hook input."
-fi
-if [[ -z "$command" && -z "$JQ_BIN" && -z "$PY_BIN" ]]; then
-  dependency_deny "install jq or Python in the hook bash environment, or simplify the shell command JSON."
 fi
 
 # Normalize quoted -C paths, quoted publish verbs, and git -c config flags.
