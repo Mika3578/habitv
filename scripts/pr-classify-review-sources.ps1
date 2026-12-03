@@ -45,11 +45,6 @@ function Get-RequestTimestamp($comment) {
     return ''
 }
 
-function Test-RequestOnHead([string] $RequestAt, [string] $HeadCommittedAt) {
-    if (-not $HeadCommittedAt -or -not $RequestAt) { return $false }
-    return ($RequestAt -ge $HeadCommittedAt)
-}
-
 function Get-ReviewerRequests($IssueComments) {
     $byKey = @{}
     $order = [System.Collections.Generic.List[string]]::new()
@@ -60,8 +55,11 @@ function Get-ReviewerRequests($IssueComments) {
             $item = [ordered]@{ reviewer = "coderabbit"; request_command = "@coderabbitai full review" }
         } elseif ($t -eq "@coderabbitai review") {
             $item = [ordered]@{ reviewer = "coderabbit"; request_command = "@coderabbitai review" }
-        } elseif ($t -eq "/q review") {
+        } elseif ($t -match '^/q review(?:\s+([0-9a-fA-F]{40}))?$') {
             $item = [ordered]@{ reviewer = "amazon-q"; request_command = "/q review" }
+            if ($Matches[1]) {
+                $item.head_sha = $Matches[1].ToLowerInvariant()
+            }
         } elseif ($t -eq "@sourcery-ai review") {
             $item = [ordered]@{ reviewer = "sourcery"; request_command = "@sourcery-ai review" }
         }
@@ -69,7 +67,8 @@ function Get-ReviewerRequests($IssueComments) {
             $ts = Get-RequestTimestamp $c
             if ($ts) { $item.created_at = $ts }
             if ($null -ne $c.id) { $item.comment_id = "$($c.id)" }
-            $key = "$($item.reviewer)|$($item.request_command)"
+            $bound = if ($item.head_sha) { $item.head_sha } else { '' }
+            $key = "$($item.reviewer)|$($item.request_command)|$bound"
             if (-not $byKey.ContainsKey($key)) {
                 $order.Add($key)
             }
@@ -121,8 +120,11 @@ function Invoke-Classify([string] $HeadSha, $Reviews, $IssueComments, [string] $
         }
         $sources.Add([ordered]@{ source = 'amazon-q'; execution_state = $st; commit = $r.commit.oid; github_state = $r.state })
     } else {
-        $aqReq = @($reqs | Where-Object { $_.reviewer -eq 'amazon-q' } | Select-Object -Last 1)
-        if ($aqReq.Count -gt 0 -and (Test-RequestOnHead $aqReq[0].created_at $HeadCommittedAt)) {
+        # PENDING only with explicit HEAD SHA evidence on the trigger comment.
+        $aqReqOnHead = @($reqs | Where-Object {
+            $_.reviewer -eq 'amazon-q' -and $_.head_sha -and $_.head_sha -eq $HeadSha
+        })
+        if ($aqReqOnHead.Count -gt 0) {
             $sources.Add([ordered]@{ source = 'amazon-q'; execution_state = 'PENDING' })
         }
     }
@@ -250,19 +252,21 @@ if ($SelfTest) {
     Assert-True "copilot" ($cp.final_review_gate_eligible -eq $true)
     $aq = Invoke-Classify $head (Read-JsonFile "$td/reviews-amazon-q-stale.json") (Read-JsonFile "$td/comments-empty.json")
     Assert-True "aq_stale" (@($aq.review_sources | Where-Object { $_.source -eq "amazon-q" -and $_.execution_state -eq "STALE" }).Count -gt 0)
-    $headAt = "2026-10-06T09:00:00Z"
-    $tr = Invoke-Classify $head (Read-JsonFile "$td/reviews-empty.json") (Read-JsonFile "$td/comments-triggers.json") $headAt
+    $tr = Invoke-Classify $head (Read-JsonFile "$td/reviews-empty.json") (Read-JsonFile "$td/comments-triggers.json")
     $cmds = @($tr.reviewer_requests | ForEach-Object { $_.request_command })
     Assert-True "full_review_cmd" ($cmds -contains "@coderabbitai full review")
     Assert-True "q_review_cmd" ($cmds -contains "/q review")
     Assert-True "no_embedded_sourcery" (-not ($cmds -contains "@sourcery-ai review"))
     Assert-True "cr_pending" (@($tr.review_sources | Where-Object { $_.source -eq "coderabbit" -and $_.execution_state -eq "PENDING" }).Count -gt 0)
     Assert-True "aq_pending" (@($tr.review_sources | Where-Object { $_.source -eq "amazon-q" -and $_.execution_state -eq "PENDING" }).Count -gt 0)
-    $aqMeta = @($tr.reviewer_requests | Where-Object { $_.reviewer -eq "amazon-q" } | Select-Object -First 1)
-    Assert-True "aq_request_created_at" ($aqMeta.Count -gt 0 -and $aqMeta[0].created_at -eq "2026-10-06T09:05:00Z")
-    $staleReq = Invoke-Classify $head (Read-JsonFile "$td/reviews-empty.json") (Read-JsonFile "$td/comments-amazon-q-stale-request.json") $headAt
+    $aqMeta = @($tr.reviewer_requests | Where-Object { $_.reviewer -eq "amazon-q" -and $_.head_sha -eq $head } | Select-Object -First 1)
+    Assert-True "aq_request_head_sha" ($aqMeta.Count -gt 0 -and $aqMeta[0].created_at -eq "2026-10-06T09:05:00Z")
+    $staleReq = Invoke-Classify $head (Read-JsonFile "$td/reviews-empty.json") (Read-JsonFile "$td/comments-amazon-q-stale-request.json")
     Assert-True "aq_stale_request" (@($staleReq.review_sources | Where-Object { $_.source -eq "amazon-q" }).Count -eq 0)
     Assert-True "aq_stale_request_meta" (@($staleReq.reviewer_requests | Where-Object { $_.reviewer -eq "amazon-q" }).Count -gt 0)
+    $raceReq = Invoke-Classify $head (Read-JsonFile "$td/reviews-empty.json") (Read-JsonFile "$td/comments-amazon-q-race-request.json")
+    Assert-True "aq_race_no_pending" (@($raceReq.review_sources | Where-Object { $_.source -eq "amazon-q" }).Count -eq 0)
+    Assert-True "aq_race_meta" (@($raceReq.reviewer_requests | Where-Object { $_.reviewer -eq "amazon-q" -and -not $_.head_sha }).Count -gt 0)
     Write-Host "pr-classify-review-sources: self-test OK"
     exit 0
 }

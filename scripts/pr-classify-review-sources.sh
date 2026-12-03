@@ -4,7 +4,7 @@
 #        --self-test
 # Prints JSON object. Used by pr-gh-snapshot.sh.
 # CodeRabbit APPROVED is iterative only; it never sets final_review_gate_eligible.
-# Amazon Q PENDING requires a /q review created_at at or after head_committed_at.
+# Amazon Q PENDING requires /q review <40-char-head-sha> matching head_sha.
 
 set -euo pipefail
 
@@ -40,28 +40,18 @@ run_self_test() {
     '.final_review_gate_eligible==true'
   expect aq_stale "$td/reviews-amazon-q-stale.json" "$td/comments-empty.json" \
     'any(.review_sources[]; .source=="amazon-q" and .execution_state=="STALE")'
-  expect_at() {
-    local name="$1"
-    local reviews="$2"
-    local comments="$3"
-    local head_at="$4"
-    local jqprog="$5"
-    out="$(bash "$ROOT/scripts/pr-classify-review-sources.sh" "$HEAD_FIXTURE" "$reviews" "$comments" "$head_at")"
-    if ! jq -e "$jqprog" >/dev/null <<<"$out"; then
-      echo "pr-classify-review-sources: self-test failed: $name" >&2
-      echo "$out" >&2
-      exit 1
-    fi
-  }
-  expect_at triggers "$td/reviews-empty.json" "$td/comments-triggers.json" "2026-10-06T09:00:00Z" \
+  expect triggers "$td/reviews-empty.json" "$td/comments-triggers.json" \
     '((.reviewer_requests | map(.request_command) | index("@coderabbitai full review")) != null)
      and ((.reviewer_requests | map(.request_command) | index("/q review")) != null)
      and ((.reviewer_requests | map(.request_command) | index("@sourcery-ai review")) == null)
-     and any(.reviewer_requests[]; .reviewer=="amazon-q" and .created_at=="2026-10-06T09:05:00Z")
+     and any(.reviewer_requests[]; .reviewer=="amazon-q" and .head_sha=="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" and .created_at=="2026-10-06T09:05:00Z")
      and any(.review_sources[]; .source=="coderabbit" and .execution_state=="PENDING")
      and any(.review_sources[]; .source=="amazon-q" and .execution_state=="PENDING")'
-  expect_at aq_stale_request "$td/reviews-empty.json" "$td/comments-amazon-q-stale-request.json" "2026-10-06T09:00:00Z" \
+  expect aq_stale_request "$td/reviews-empty.json" "$td/comments-amazon-q-stale-request.json" \
     '((.reviewer_requests | map(.reviewer) | index("amazon-q")) != null)
+     and (all(.review_sources[]; .source != "amazon-q"))'
+  expect aq_race_request "$td/reviews-empty.json" "$td/comments-amazon-q-race-request.json" \
+    '((.reviewer_requests | map(select(.reviewer=="amazon-q" and ((.head_sha // "") == ""))) | length) > 0)
      and (all(.review_sources[]; .source != "amazon-q"))'
   echo "pr-classify-review-sources: self-test OK"
 }
@@ -145,8 +135,6 @@ jq -n \
     if (.created_at // "") != "" then .created_at
     elif (.updated_at // "") != "" then .updated_at
     else "" end;
-  def request_on_head($ts):
-    ($head_at != "") and ($ts != "") and ($ts >= $head_at);
   ($comments | map(
       ((.body | trim) as $t |
       (request_ts) as $ts |
@@ -158,16 +146,18 @@ jq -n \
         {reviewer:"coderabbit",request_command:"@coderabbitai review"}
         + (if $ts != "" then {created_at:$ts} else {} end)
         + (if (.id != null) then {comment_id:(.id|tostring)} else {} end)
-      elif $t == "/q review" then
-        {reviewer:"amazon-q",request_command:"/q review"}
-        + (if $ts != "" then {created_at:$ts} else {} end)
-        + (if (.id != null) then {comment_id:(.id|tostring)} else {} end)
+      elif ($t | test("^/q review( [0-9a-fA-F]{40})?$")) then
+        (($t | capture("^/q review(?: (?<sha>[0-9a-fA-F]{40}))?$")) as $m |
+          {reviewer:"amazon-q",request_command:"/q review"}
+          + (if (($m.sha // "") != "") then {head_sha:($m.sha | ascii_downcase)} else {} end)
+          + (if $ts != "" then {created_at:$ts} else {} end)
+          + (if (.id != null) then {comment_id:(.id|tostring)} else {} end))
       elif $t == "@sourcery-ai review" then
         {reviewer:"sourcery",request_command:"@sourcery-ai review"}
         + (if $ts != "" then {created_at:$ts} else {} end)
         + (if (.id != null) then {comment_id:(.id|tostring)} else {} end)
       else empty end)
-    ) | group_by([.reviewer, .request_command]) | map(.[-1])) as $reqs |
+    ) | group_by([.reviewer, .request_command, (.head_sha // "")]) | map(.[-1])) as $reqs |
 
   ([]) as $src |
   ($src
@@ -189,10 +179,7 @@ jq -n \
               else "SUBSTANTIVE" end),
             commit:$r.commit.oid,
             github_state:$r.state}])
-      elif (
-          ($reqs | map(select(.reviewer == "amazon-q")) | .[-1] // null) as $aq_req |
-          ($aq_req != null) and request_on_head($aq_req.created_at // "")
-        ) then
+      elif ($reqs | any(.reviewer == "amazon-q" and (.head_sha // "") == $head)) then
         [{source:"amazon-q",execution_state:"PENDING"}]
       else [] end
     + ($cursor | map({
