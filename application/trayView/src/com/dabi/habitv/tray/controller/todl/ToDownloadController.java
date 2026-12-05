@@ -246,14 +246,21 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 	private void updateDownloadSelectionUi() {
 		final int selectedCount = episodeTableView.getSelectionModel().getSelectedItems()
 				.size();
+		int actionableSelectedCount = 0;
+		for (EpisodeDTO episode : episodeTableView.getSelectionModel().getSelectedItems()) {
+			if (EpisodeRows.isActionable(episode)) {
+				actionableSelectedCount++;
+			}
+		}
 		downloadSelectedButton
-				.setText(selectedCount > 0 ? "Télécharger la sélection (" + selectedCount + ")"
+				.setText(actionableSelectedCount > 0
+						? "Télécharger la sélection (" + actionableSelectedCount + ")"
 						: "Télécharger la sélection");
 		if (enqueueInProgress) {
 			setManualDownloadControlsDisabled(true);
 			return;
 		}
-		downloadSelectedButton.setDisable(selectedCount == 0);
+		downloadSelectedButton.setDisable(actionableSelectedCount == 0);
 		clearSelectionButton.setDisable(selectedCount == 0);
 		final int itemCount = episodeTableView.getItems() == null ? 0
 				: episodeTableView.getItems().size();
@@ -366,7 +373,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 					@Override
 					public void handle(ActionEvent event) {
 						final EpisodeDTO episode = episodeAtRow();
-						if (episode != null) {
+						if (EpisodeRows.isActionable(episode)) {
 							getController().downloadEpisode(episode);
 						}
 					}
@@ -376,7 +383,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 			@Override
 			protected void updateItem(Void item, boolean empty) {
 				super.updateItem(item, empty);
-				setGraphic(empty || episodeAtRow() == null ? null : actionButton);
+				setGraphic(empty || !EpisodeRows.isActionable(episodeAtRow()) ? null : actionButton);
 			}
 
 			private EpisodeDTO episodeAtRow() {
@@ -726,8 +733,12 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		if (enqueueInProgress) {
 			return;
 		}
-		final List<EpisodeDTO> selectedEpisodes = new ArrayList<>(
-				episodeTableView.getSelectionModel().getSelectedItems());
+		final List<EpisodeDTO> selectedEpisodes = new ArrayList<>();
+		for (EpisodeDTO episode : episodeTableView.getSelectionModel().getSelectedItems()) {
+			if (EpisodeRows.isActionable(episode)) {
+				selectedEpisodes.add(episode);
+			}
+		}
 		if (selectedEpisodes.isEmpty()) {
 			updateDownloadSelectionUi();
 			return;
@@ -801,7 +812,10 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 
 			@Override
 			public void handle(ActionEvent event) {
-				getController().downloadEpisode(episodeTableView.getSelectionModel().getSelectedItem());
+				final EpisodeDTO episode = episodeTableView.getSelectionModel().getSelectedItem();
+				if (EpisodeRows.isActionable(episode)) {
+					getController().downloadEpisode(episode);
+				}
 			}
 		});
 		contextMenu.getItems().add(telecharger);
@@ -833,6 +847,9 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 			@Override
 			public void handle(ActionEvent event) {
 				EpisodeDTO episode = episodeTableView.getSelectionModel().getSelectedItem();
+				if (!EpisodeRows.isActionable(episode)) {
+					return;
+				}
 				getController().setDownloaded(episode);
 				filterEpisodeListView(episodeFilter.getText());
 				final String episodeKey = DownloadedDAO.buildEpisodeKey(episode);
