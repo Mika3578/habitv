@@ -246,14 +246,21 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 	private void updateDownloadSelectionUi() {
 		final int selectedCount = episodeTableView.getSelectionModel().getSelectedItems()
 				.size();
+		int actionableSelectedCount = 0;
+		for (EpisodeDTO episode : episodeTableView.getSelectionModel().getSelectedItems()) {
+			if (EpisodeRows.isActionable(episode)) {
+				actionableSelectedCount++;
+			}
+		}
 		downloadSelectedButton
-				.setText(selectedCount > 0 ? "Télécharger la sélection (" + selectedCount + ")"
+				.setText(actionableSelectedCount > 0
+						? "Télécharger la sélection (" + actionableSelectedCount + ")"
 						: "Télécharger la sélection");
 		if (enqueueInProgress) {
 			setManualDownloadControlsDisabled(true);
 			return;
 		}
-		downloadSelectedButton.setDisable(selectedCount == 0);
+		downloadSelectedButton.setDisable(actionableSelectedCount == 0);
 		clearSelectionButton.setDisable(selectedCount == 0);
 		final int itemCount = episodeTableView.getItems() == null ? 0
 				: episodeTableView.getItems().size();
@@ -726,8 +733,12 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		if (enqueueInProgress) {
 			return;
 		}
-		final List<EpisodeDTO> selectedEpisodes = new ArrayList<>(
-				episodeTableView.getSelectionModel().getSelectedItems());
+		final List<EpisodeDTO> selectedEpisodes = new ArrayList<>();
+		for (EpisodeDTO episode : episodeTableView.getSelectionModel().getSelectedItems()) {
+			if (EpisodeRows.isActionable(episode)) {
+				selectedEpisodes.add(episode);
+			}
+		}
 		if (selectedEpisodes.isEmpty()) {
 			updateDownloadSelectionUi();
 			return;
