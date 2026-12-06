@@ -247,7 +247,8 @@ jobs:
       - validate-java8
       - deterministic-tests-java8
       - compile-and-package-java8
-    if: always()
+    # Schedule intentionally skips the Java 8 jobs (runs full-test-suite instead).
+    if: always() && github.event_name != 'schedule'
     timeout-minutes: 5
     steps:
       - name: Aggregate required Java 8 jobs
@@ -257,8 +258,8 @@ jobs:
             local name="$1"
             local result="$2"
             case "$result" in
-              success|skipped) echo "OK: $name ($result)" ;;
-              failure|cancelled)
+              success) echo "OK: $name ($result)" ;;
+              failure|cancelled|skipped)
                 echo "FAIL: $name ($result)"
                 exit 1
                 ;;
