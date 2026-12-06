@@ -81,6 +81,10 @@ resolve_jq() {
     command -v jq
     return 0
   fi
+  # Offline tests set HABITV_HOOK_TEST_BRANCH and control PATH only.
+  if [[ -n "${HABITV_HOOK_TEST_BRANCH+x}" ]]; then
+    return 1
+  fi
   local candidate user
   user="${USERNAME:-${USER:-}}"
   for candidate in \
@@ -125,6 +129,9 @@ resolve_python() {
       fi
     fi
   done
+  if [[ -n "${HABITV_HOOK_TEST_BRANCH+x}" ]]; then
+    return 1
+  fi
   user="${USERNAME:-${USER:-}}"
   for candidate in \
     /usr/bin/python3 \
@@ -160,11 +167,12 @@ resolve_python() {
 json_field() {
   local key="$1"
   if [[ -n "${JQ_BIN:-}" ]]; then
-    "$JQ_BIN" -r --arg k "$key" '.[$k] // empty' <<<"$input" 2>/dev/null | tr -d '\r\n' || true
+    # Keep newlines so multi-line publish verbs still match; strip CR only.
+    "$JQ_BIN" -r --arg k "$key" '.[$k] // empty' <<<"$input" 2>/dev/null | tr -d '\r' || true
     return 0
   fi
   if [[ -n "${PY_BIN:-}" ]]; then
-    "$PY_BIN" -c 'import json,sys; d=json.loads(sys.stdin.read()); v=d.get(sys.argv[1],""); print("" if v is None else v)' "$key" <<<"$input" 2>/dev/null | tr -d '\r\n' || true
+    "$PY_BIN" -c 'import json,sys; d=json.loads(sys.stdin.read()); v=d.get(sys.argv[1],""); print("" if v is None else v)' "$key" <<<"$input" 2>/dev/null | tr -d '\r' || true
     return 0
   fi
   printf ''
@@ -262,7 +270,8 @@ cd_blocks_publish() {
   return 1
 }
 
-input="$(cat || true)"
+# Avoid external cat so PATH-restricted tests still feed stdin.
+input="$(</dev/stdin)" || true
 if [[ -z "$input" ]]; then
   policy_deny "Branch policy hook received empty input."
 fi

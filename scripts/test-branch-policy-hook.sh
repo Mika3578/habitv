@@ -97,9 +97,17 @@ assert_permission() {
     fail "$name (no hook output)"
     return
   fi
-  if [[ "$out" =~ \"permission\"[[:space:]]*:[[:space:]]*\"(allow|deny)\" ]]; then
+  if command -v python3 >/dev/null 2>&1; then
+    perm="$(printf '%s' "$out" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("permission",""))' 2>/dev/null || true)"
+  elif command -v jq >/dev/null 2>&1; then
+    perm="$(printf '%s' "$out" | jq -r '.permission // empty' 2>/dev/null || true)"
+  elif [[ "$out" =~ \"permission\"[[:space:]]*:[[:space:]]*\"(allow|deny)\" ]]; then
     perm="${BASH_REMATCH[1]}"
   else
+    fail "$name (invalid JSON: $out)"
+    return
+  fi
+  if [[ "$perm" != "allow" && "$perm" != "deny" ]]; then
     fail "$name (invalid JSON: $out)"
     return
   fi
@@ -175,31 +183,23 @@ else
   fail "malformed input (got: $out_bad)"
 fi
 
-# Missing JSON parser (reproducible when neither jq nor python works)
-write_broken_python_mock() {
-  cat >"$MOCK_BIN/python3" <<'EOF'
-#!/usr/bin/env bash
-exit 1
-EOF
-  cat >"$MOCK_BIN/python" <<'EOF'
-#!/usr/bin/env bash
-exit 1
-EOF
-  chmod +x "$MOCK_BIN/python3" "$MOCK_BIN/python"
-  cat >"$MOCK_BIN/jq" <<'EOF'
-#!/usr/bin/env bash
-exit 1
-EOF
-  chmod +x "$MOCK_BIN/jq"
-}
-
-write_broken_python_mock
+# Missing JSON parser: no jq/python on PATH (not a failing jq mock on PATH).
+NO_PARSER_BIN="$TMP_ROOT/noparserbin"
+mkdir -p "$NO_PARSER_BIN"
+cp "$MOCK_BIN/git" "$NO_PARSER_BIN/git"
+cp "$MOCK_BIN/git.exe" "$NO_PARSER_BIN/git.exe"
+BASH_BIN="$(command -v bash)"
 simple_json='{"command":"git push","cwd":"'"$REPO_JSON"'"}'
-out_nodep="$(run_hook "$simple_json" "fix/foo" "" "" "$MOCK_BIN")"
-if [[ "$out_nodep" =~ \"permission\"[[:space:]]*:[[:space:]]*\"deny\" ]]; then
+out_nodep="$(printf '%s' "$simple_json" | env PATH="$NO_PARSER_BIN" \
+  HABITV_SKIP_BRANCH_HOOK=0 \
+  HABITV_HOOK_TEST_BRANCH="fix/foo" \
+  HABITV_HOOK_TEST_UPSTREAM="" \
+  HABITV_HOOK_TEST_LSREMOTE_OK="" \
+  "$BASH_BIN" "$HOOK" 2>/dev/null || true)"
+if [[ "$out_nodep" == *'"permission":"deny"'* && "$out_nodep" == *"dependency"* ]]; then
   pass "missing parser fail-closed deny"
 else
-  fail "missing parser (expected deny; got: $out_nodep)"
+  fail "missing parser (expected dependency deny; got: $out_nodep)"
 fi
 
 # Escaped quotes must not produce a truncated allow when a parser is present.
@@ -207,6 +207,11 @@ fi
 write_mock_git
 escaped_json="$(printf '{"command":"echo \\"hi\\" && git push","cwd":"%s"}' "$REPO_JSON")"
 assert_permission "escaped quotes still classify publish" deny "$escaped_json" "main"
+
+# Newlines in the command field must not hide publish verbs.
+newline_json="$(printf '{"command":"git\\npush","cwd":"%s"}' "$REPO_JSON")"
+# JSON \\n becomes a real newline after jq/python parse; matcher must still see publish.
+assert_permission "newline separated git push" deny "$newline_json" "main"
 
 # Restore mock git only on PATH for ambiguous wrapper test
 write_mock_git
