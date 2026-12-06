@@ -29,7 +29,8 @@
           { "context": "validate-java8" },
           { "context": "deterministic-tests-java8" },
           { "context": "compile-and-package-java8" },
-          { "context": "dependency-review" }
+          { "context": "dependency-review" },
+          { "context": "Validate Version Bump Consistency" }
         ]
       }
     },

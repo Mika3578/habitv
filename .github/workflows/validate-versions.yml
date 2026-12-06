@@ -62,7 +62,6 @@ jobs:
   validate-version-consistency:
     name: Validate Version Bump Consistency
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -117,9 +116,9 @@ jobs:
           PREVIOUS: ${{ steps.version.outputs.previous }}
         run: |
           if [[ -z "$COMMIT_TYPE" ]]; then
-            echo "type=NONE" >> "$GITHUB_OUTPUT"
-            echo "expected=$PREVIOUS" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "❌ Unrecognized commit type / PR title; cannot validate version bump."
+            echo "    Use a Conventional Commit title (feat|fix|refactor|perf|docs|test|chore|ci|…)."
+            exit 1
           fi
           OUTPUT=$(bash scripts/calculate-version-bump.sh "$COMMIT_TYPE" "$PREVIOUS")
           BUMP_TYPE=$(printf '%s\n' "$OUTPUT" | cut -d'|' -f1)
@@ -145,19 +144,27 @@ jobs:
 
           if [[ "$BUMP_TYPE" == "NONE" ]]; then
             echo "ℹ️  No version bump required for this commit type"
+            if [[ "$CURRENT" != "$EXPECTED" ]]; then
+              echo "❌ Parent version changed unexpectedly for a non-bumping commit type."
+              echo "    Expected unchanged: $EXPECTED"
+              echo "    Actual:             $CURRENT"
+              exit 1
+            fi
             exit 0
           fi
 
           if [[ "$CURRENT" != "$EXPECTED" ]]; then
-            echo "⚠️  Version mismatch detected!"
+            echo "❌ Parent version mismatch for commit type $COMMIT_TYPE"
             echo "    Expected: $EXPECTED"
             echo "    Actual:   $CURRENT"
             echo ""
-            echo "This is ADVISORY for now. Not blocking the build."
-            echo "Future: this will fail the build."
-          else
-            echo "✅ Version bump is consistent with commit type"
+            echo "Apply the parent bump (does not clobber plugin overrides):"
+            echo "  bash scripts/apply-parent-version-bump.sh --type $COMMIT_TYPE"
+            echo "See issue #252 and CONTRIBUTING.md (Parent / application versioning)."
+            exit 1
           fi
+
+          echo "✅ Version bump is consistent with commit type"
 
   run-unit-tests:
     name: Run Versioning Unit Tests
