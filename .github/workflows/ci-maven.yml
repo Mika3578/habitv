@@ -72,8 +72,10 @@ jobs:
           java-version: "8"
           java-package: jdk+fx
 
+      # Offline keep-provider fixtures (youtube/francetv/novo19/arte). Live
+      # *PluginManagerTest stays Surefire-excluded unless -Plive-provider-tests.
       - name: Deterministic test subset
-        run: mvn -B -ntp -pl fwk/api,fwk/framework,application/core,plugins/plugin-tester -am test
+        run: mvn -B -ntp -pl fwk/api,fwk/framework,application/core,plugins/plugin-tester,plugins/youtube,plugins/francetv,plugins/novo19,plugins/arte -am test
 
       - name: Upload Maven artifacts
         if: always()
