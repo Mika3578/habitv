@@ -13,8 +13,11 @@ Nothing identifying the user goes into git: credentials, cookies, browser
 sessions, and device files stay in local config or environment variables.
 Optional auth paths stay disabled until the user configures them.
 
-Keep public git text short and generic. See [`AGENTS.md`](../AGENTS.md)
-(**Public git text**).
+Do not re-enable legacy hosts (`dabiboo.free.fr`, `ftpperso.free.fr`).
+Do not delete user media files, indexes, or configs.
+
+Keep public git text short and generic. Procedure:
+[`.agents/skills/public-git-text/SKILL.md`](../.agents/skills/public-git-text/SKILL.md).
 
 ## yt-dlp
 
