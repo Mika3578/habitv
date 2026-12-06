@@ -3,30 +3,30 @@
 	<parent>
 		<groupId>com.dabi.habitv</groupId>
 		<artifactId>parent</artifactId>
-		<version>4.1.1-SNAPSHOT</version>
+		<version>4.1.2-SNAPSHOT</version>
 		<relativePath>../pom.xml</relativePath>
 	</parent>
-	
+
 	<artifactId>application</artifactId>
 	<packaging>pom</packaging>
 
 	<name>habiTv application part</name>
-	<version>4.1.1-SNAPSHOT</version>	
-	
+	<version>4.1.2-SNAPSHOT</version>
+
 	<modules>
 		<module>core</module>
 		<module>consoleView</module>
-		<module>trayView</module>		
+		<module>trayView</module>
 		<module>habiTv</module>
 	</modules>
-	
+
 	<dependencyManagement>
 	<dependencies>
 		<dependency>
 			<groupId>com.dabi.habitv</groupId>
 			<artifactId>core</artifactId>
 			<version>${project.version}</version>
-		</dependency>	
-	</dependencies>	
-	</dependencyManagement>		
+		</dependency>
+	</dependencies>
+	</dependencyManagement>
 </project>

@@ -49,11 +49,18 @@ public class FindArtifactUtils {
 		private final String url;
 		private final String version;
 		private final ResolutionSource source;
+		private final String checksum;
 
 		private ArtifactVersion(final String url, final String version, final ResolutionSource source) {
+			this(url, version, source, null);
+		}
+
+		private ArtifactVersion(final String url, final String version, final ResolutionSource source,
+				final String checksum) {
 			this.url = url;
 			this.version = version;
 			this.source = source;
+			this.checksum = checksum;
 		}
 
 		public String getUrl() {
@@ -74,6 +81,14 @@ public class FindArtifactUtils {
 
 		public ResolutionSource getSource() {
 			return source;
+		}
+
+		/**
+		 * Optional SHA-256 checksum from the update manifest, or {@code null} when
+		 * absent (best-effort download without integrity verification).
+		 */
+		public String getChecksum() {
+			return checksum;
 		}
 
 		@Override
@@ -236,7 +251,8 @@ public class FindArtifactUtils {
 		Collections.sort(entries, (left, right) -> AlphanumComparator.INSTANCE
 				.compare(left.getRelativeUrl(), right.getRelativeUrl()));
 		final Entry entry = entries.get(entries.size() - 1);
-		return new ArtifactVersion(entry.getDownloadUrl(manifest.getBaseUrl()), version, ArtifactVersion.ResolutionSource.MANIFEST);
+		return new ArtifactVersion(entry.getDownloadUrl(manifest.getBaseUrl()), version,
+				ArtifactVersion.ResolutionSource.MANIFEST, entry.getChecksum());
 	}
 
 	private static boolean matchesExtension(final Entry entry, final String extension) {

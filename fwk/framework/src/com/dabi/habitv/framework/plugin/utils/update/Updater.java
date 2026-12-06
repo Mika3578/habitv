@@ -112,13 +112,34 @@ public abstract class Updater {
 			try {
 				LOG.info("Downloading artifact from " + artifactNewVersion.getUrl() + " to " + tempPath);
 				downloadFile(artifactNewVersion.getUrl(), tempPath);
+				if (!UpdateChecksum.matches(tempPath, artifactNewVersion.getChecksum())) {
+					LOG.error("Checksum mismatch for artifact "
+							+ UpdatePathValidator.sanitizeForLog(artifactNewVersion.getArtifactId())
+							+ " downloaded from " + artifactNewVersion.getUrl()
+							+ "; keeping previous file and discarding temp download.");
+					deleteQuietly(tempPath);
+					onUpdateError(current, artifactNewVersion);
+					return;
+				}
 			} catch (final IOException e) {
+				deleteQuietly(tempPath);
 				onUpdateError(current, artifactNewVersion);
 				throw new TechnicalException(e);
 			}
 			updateFile(current, tempPath.toFile());
 
 			onUpdateDone(current, artifactNewVersion);
+		}
+	}
+
+	private static void deleteQuietly(final Path path) {
+		if (path == null) {
+			return;
+		}
+		try {
+			Files.deleteIfExists(path);
+		} catch (final IOException e) {
+			LOG.debug("Failed to delete temp download " + path, e);
 		}
 	}
 
