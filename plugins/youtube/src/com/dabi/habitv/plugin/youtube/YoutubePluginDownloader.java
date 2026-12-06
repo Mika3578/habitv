@@ -62,6 +62,17 @@ public class YoutubePluginDownloader extends BaseUpdatablePlugin implements Plug
 					Matcher.quoteReplacement(downloadParam.getDownloadInput()));
 			cmd = cmd.replaceFirst(FrameworkConf.DOWNLOAD_DESTINATION,
 					Matcher.quoteReplacement(downloadParam.getDownloadOutput()));
+			final String downloadOutput = downloadParam.getDownloadOutput();
+			final boolean validateMux = builtInDump != null && builtInDump.contains("--merge-output-format");
+			if (validateMux) {
+				return new YtDlpCmdExecutor(downloaders.getCmdProcessor(), cmd, binParam, downloaders.getBinDir()) {
+					@Override
+					public void start() {
+						super.start();
+						YtDlpMuxValidation.assertMuxedOutput(downloadOutput);
+					}
+				};
+			}
 			return new YtDlpCmdExecutor(downloaders.getCmdProcessor(), cmd, binParam, downloaders.getBinDir());
 		} catch (final ExecutorFailedException e) {
 			throw new DownloadFailedException(e);
