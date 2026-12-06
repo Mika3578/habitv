@@ -1,5 +1,6 @@
 package com.dabi.habitv.plugin.youtube;
 
+import java.io.File;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -11,10 +12,14 @@ import com.dabi.habitv.api.plugin.holder.DownloaderPluginHolder;
 import com.dabi.habitv.api.plugin.holder.ProcessHolder;
 import com.dabi.habitv.framework.FrameworkConf;
 import com.dabi.habitv.framework.plugin.api.update.BaseUpdatablePlugin;
+import com.dabi.habitv.framework.plugin.utils.OSUtils;
 
 public class YoutubePluginDownloader extends BaseUpdatablePlugin implements PluginDownloaderInterface {
 
 	private static final Pattern VERSION_PATTERN = Pattern.compile("([\\-0-9A-Za-z.-]*)");
+
+	static final String FFMPEG_MISSING_MESSAGE = "ffmpeg is required for merge or embed post-processing but was not found."
+			+ " Configure a valid ffmpeg path in configuration.xml.";
 
 	@Override
 	public String getName() {
@@ -49,6 +54,10 @@ public class YoutubePluginDownloader extends BaseUpdatablePlugin implements Plug
 			if (builtInDump != null) {
 				cmd += YoutubeConf.augmentBuiltInDumpCommand(builtInDump, versionOutput);
 			}
+			final String ffmpegLocation = resolveFfmpegLocation(downloaders, builtInDump != null);
+			if (ffmpegLocation != null) {
+				cmd += " --ffmpeg-location \"" + ffmpegLocation + "\"";
+			}
 			cmd = cmd.replaceFirst(FrameworkConf.DOWNLOAD_INPUT,
 					Matcher.quoteReplacement(downloadParam.getDownloadInput()));
 			cmd = cmd.replaceFirst(FrameworkConf.DOWNLOAD_DESTINATION,
@@ -58,6 +67,45 @@ public class YoutubePluginDownloader extends BaseUpdatablePlugin implements Plug
 			throw new DownloadFailedException(e);
 		}
 	}
+
+	/**
+	 * Prefer the configured ffmpeg downloader path, then a present default Windows
+	 * bin layout. Unconfigured installs keep yt-dlp PATH lookup. Absolute
+	 * configured paths that are missing fail before launch when post-processing is
+	 * required.
+	 */
+	static String resolveFfmpegLocation(final DownloaderPluginHolder downloaders, final boolean required)
+			throws DownloadFailedException {
+		final String configured = readConfiguredFfmpeg(downloaders);
+		String resolved = configured;
+		if (resolved == null && OSUtils.isWindows() && downloaders.getBinDir() != null) {
+			final File defaultWindows = new File(downloaders.getBinDir(), "ffmpeg.exe");
+			if (defaultWindows.isFile()) {
+				resolved = defaultWindows.getPath();
+			}
+		}
+		if (resolved == null) {
+			return null;
+		}
+		final File ffmpegFile = new File(resolved);
+		if (ffmpegFile.isAbsolute() && !ffmpegFile.isFile()) {
+			if (required) {
+				throw new DownloadFailedException(FFMPEG_MISSING_MESSAGE + " Missing file: " + resolved);
+			}
+			return null;
+		}
+		return resolved;
+	}
+
+	private static String readConfiguredFfmpeg(final DownloaderPluginHolder downloaders) {
+		String configured = downloaders.getBinPath(FrameworkConf.FFMPEG);
+		if (configured == null) {
+			return null;
+		}
+		configured = configured.trim();
+		return configured.isEmpty() ? null : configured;
+	}
+
 
 	@Override
 	protected String getLinuxDefaultBuildPath() {
