@@ -2,12 +2,28 @@ package com.dabi.habitv.plugin.youtube;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.junit.Test;
 
+import com.dabi.habitv.api.plugin.holder.DownloadProgressSnapshot;
+import com.dabi.habitv.api.plugin.holder.DownloadStage;
+
 public class YoutubeConfTest {
+
+	private static final String WINDOWS_CMD_PROCESSOR = "cmd.exe /c #CMD#";
+	private static final String UNIX_CMD_PROCESSOR = "/bin/sh -c #CMD#";
+	private static final String DOWNLOAD_FIELDS = "%(progress.{_percent,_total_bytes_str,_speed_str,_eta_str,filename})j";
+	private static final String POSTPROCESS_FIELDS = "%(progress.{postprocessor,status})j";
+	/** Sample lines as printed by yt-dlp for the templates above. */
+	private static final String DOWNLOAD_JSON = "{\"_percent\": 11.4, \"_total_bytes_str\": \"  159.60MiB\", "
+			+ "\"_speed_str\": \"  7.80MiB/s\", \"_eta_str\": \"00:18\", \"filename\": \"C:\\\\tmp\\\\episode.f137.mp4\"}";
+	private static final String POSTPROCESS_JSON = "{\"postprocessor\": \"Merger\", \"status\": \"started\"}";
 
 	@Test
 	public void defaultWindowsExecutableIsYtDlpExe() {
@@ -27,6 +43,13 @@ public class YoutubeConfTest {
 		assertTrue(YoutubeConf.DUMP_CMD.contains("--merge-output-format mp4"));
 		assertTrue(YoutubeConf.DUMP_CMD.contains("--newline"));
 		assertTrue(YoutubeConf.DUMP_CMD.contains("--no-check-certificate"));
+		assertFalse(YoutubeConf.DUMP_CMD.contains("--progress-template"));
+		assertTrue(YoutubeConf.augmentBuiltInDumpCommand(YoutubeConf.DUMP_CMD, "2024.01.01")
+				.contains("--progress-template"));
+		assertTrue(YoutubeConf.augmentBuiltInDumpCommand(YoutubeConf.DUMP_CMD, "2023.09.01")
+				.equals(YoutubeConf.DUMP_CMD));
+		assertTrue(YoutubeConf.PROGRESS_TEMPLATE_FLAGS.contains(DOWNLOAD_FIELDS));
+		assertTrue(YoutubeConf.PROGRESS_TEMPLATE_FLAGS.contains(POSTPROCESS_FIELDS));
 		assertFalse(YoutubeConf.DUMP_CMD.contains("--audio-quality"));
 		assertFalse(YoutubeConf.DUMP_CMD.contains("--extract-audio"));
 		assertFalse(YoutubeConf.DUMP_CMD.contains("-x"));
@@ -37,6 +60,139 @@ public class YoutubeConfTest {
 		assertFalse(YoutubeConf.DUMP_CMD.contains("--write-auto-subs"));
 		assertFalse(YoutubeConf.DUMP_CMD.contains("--all-subs"));
 		assertFalse(YoutubeConf.DUMP_CMD.contains("--embed-subs"));
+	}
+
+	@Test
+	public void progressTemplatesCarryNoNestedQuotes() {
+		final List<String> templates = progressTemplateValues(
+				tokenizeSh(YoutubeConf.augmentBuiltInDumpCommand(YoutubeConf.DUMP_CMD, "2024.01.01")));
+		assertEquals(2, templates.size());
+		for (final String template : templates) {
+			assertFalse(template, template.contains("\""));
+			assertFalse(template, template.contains("\\"));
+		}
+	}
+
+	@Test
+	public void windowsCmdConstructionYieldsParseableProgressJson() {
+		assertProgressTemplatesParseAfterUnquote(WINDOWS_CMD_PROCESSOR, true);
+	}
+
+	@Test
+	public void unixCmdConstructionYieldsParseableProgressJson() {
+		assertProgressTemplatesParseAfterUnquote(UNIX_CMD_PROCESSOR, false);
+	}
+
+	private static void assertProgressTemplatesParseAfterUnquote(final String cmdProcessor,
+			final boolean windowsCmd) {
+		final String command = YoutubeConf.augmentBuiltInDumpCommand(YoutubeConf.DUMP_CMD, "2024.01.01");
+		final String afterTokenReplace = replaceCmdToken(cmdProcessor, command);
+		final List<String> args = windowsCmd ? tokenizeCmdExe(afterTokenReplace) : tokenizeSh(afterTokenReplace);
+		final List<String> templates = progressTemplateValues(args);
+		assertEquals(2, templates.size());
+
+		final String downloadLine = instantiatePlaceholders(templates.get(0));
+		assertTrue(downloadLine.contains(YoutubeConf.PROGRESS_LINE_PREFIX));
+		final DownloadProgressSnapshot download = YtDlpProgressParser.parse(downloadLine, null);
+		assertNotNull(download);
+		assertEquals(DownloadStage.DOWNLOADING, download.getStage());
+		assertEquals(0.114d, download.getProgressRatio().doubleValue(), 0.000001d);
+		assertEquals("Vidéo", download.getDetail());
+
+		final String postprocessLine = instantiatePlaceholders(templates.get(1));
+		final DownloadProgressSnapshot post = YtDlpProgressParser.parse(postprocessLine, download);
+		assertNotNull(post);
+		assertEquals(DownloadStage.MERGING, post.getStage());
+		assertTrue(post.isIndeterminate());
+	}
+
+	private static String replaceCmdToken(final String cmdProcessor, final String cmd) {
+		final String[] cmdArgs = cmdProcessor.split(" ");
+		for (int i = 0; i < cmdArgs.length; i++) {
+			if (cmdArgs[i].contains("#CMD#")) {
+				cmdArgs[i] = cmdArgs[i].replace("#CMD#", cmd);
+			}
+		}
+		return cmdArgs[cmdArgs.length - 1];
+	}
+
+	private static List<String> progressTemplateValues(final List<String> args) {
+		final List<String> values = new ArrayList<String>();
+		for (int i = 0; i < args.size(); i++) {
+			if ("--progress-template".equals(args.get(i)) && i + 1 < args.size()) {
+				values.add(args.get(i + 1));
+			}
+		}
+		return values;
+	}
+
+	private static String instantiatePlaceholders(final String template) {
+		return template.replace(DOWNLOAD_FIELDS, DOWNLOAD_JSON).replace(POSTPROCESS_FIELDS, POSTPROCESS_JSON);
+	}
+
+	/**
+	 * cmd.exe {@code /c} quote rules: {@code "} toggles quoting and {@code ""} emits a literal quote.
+	 */
+	private static List<String> tokenizeCmdExe(final String command) {
+		final List<String> args = new ArrayList<String>();
+		final StringBuilder current = new StringBuilder();
+		boolean inQuotes = false;
+		for (int i = 0; i < command.length(); i++) {
+			final char c = command.charAt(i);
+			if (c == '"') {
+				if (inQuotes && i + 1 < command.length() && command.charAt(i + 1) == '"') {
+					current.append('"');
+					i++;
+				} else {
+					inQuotes = !inQuotes;
+				}
+			} else if ((c == ' ' || c == '\t') && !inQuotes) {
+				if (current.length() > 0) {
+					args.add(current.toString());
+					current.setLength(0);
+				}
+			} else {
+				current.append(c);
+			}
+		}
+		if (current.length() > 0) {
+			args.add(current.toString());
+		}
+		return args;
+	}
+
+	/** POSIX {@code sh -c} double-quote rules: {@code \"} emits a literal quote. */
+	private static List<String> tokenizeSh(final String command) {
+		final List<String> args = new ArrayList<String>();
+		final StringBuilder current = new StringBuilder();
+		boolean inDouble = false;
+		for (int i = 0; i < command.length(); i++) {
+			final char c = command.charAt(i);
+			if (c == '\\' && inDouble && i + 1 < command.length()) {
+				final char next = command.charAt(i + 1);
+				if (next == '"' || next == '\\' || next == '$' || next == '`') {
+					current.append(next);
+					i++;
+					continue;
+				}
+			}
+			if (c == '"') {
+				inDouble = !inDouble;
+				continue;
+			}
+			if ((c == ' ' || c == '\t') && !inDouble) {
+				if (current.length() > 0) {
+					args.add(current.toString());
+					current.setLength(0);
+				}
+				continue;
+			}
+			current.append(c);
+		}
+		if (current.length() > 0) {
+			args.add(current.toString());
+		}
+		return args;
 	}
 
 	@Test

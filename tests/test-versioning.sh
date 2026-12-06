@@ -91,6 +91,134 @@ test_bump_failure() {
     fi
 }
 
+# Call the validator with a literal argv message (never eval — payloads may contain $()).
+test_validate_message() {
+    local test_name="$1"
+    local message="$2"
+    local expected_exit="$3"
+
+    echo -n "Testing: $test_name ... "
+
+    set +e
+    "$VALIDATE_SCRIPT" "$message" > /dev/null 2>&1
+    local actual_exit=$?
+    set -e
+
+    if [[ $actual_exit -eq $expected_exit ]]; then
+        echo "✅"
+        TESTS_PASSED=$((TESTS_PASSED + 1))
+    else
+        echo "❌ (expected exit $expected_exit, got $actual_exit)"
+        TESTS_FAILED=$((TESTS_FAILED + 1))
+    fi
+}
+
+# Env passthrough must keep payload as data: no parse error, no $(...) execution.
+test_env_passthrough_does_not_execute() {
+    local test_name="$1"
+    echo -n "Testing: $test_name ... "
+
+    local tmpdir sentinel payload status
+    tmpdir="$(mktemp -d)"
+    sentinel="$tmpdir/injected"
+
+    payload=$(cat <<EOF
+feat(download-progress): add phase-aware parsing (#260)
+
+Body with "quotes", \`backticks\`, and \$(touch '$sentinel').
+<a href="https://example.test" media="(prefers-color-scheme: dark)">link</a>
+EOF
+)
+
+    set +e
+    COMMIT_MESSAGE="$payload" bash -c 'bash "$1" "$COMMIT_MESSAGE"' _ "$VALIDATE_SCRIPT" > /dev/null 2>&1
+    status=$?
+    set -e
+
+    if [[ $status -ne 0 ]]; then
+        echo "❌ (validator rejected env/argv passthrough, exit $status)"
+        TESTS_FAILED=$((TESTS_FAILED + 1))
+        rm -rf "$tmpdir"
+        return
+    fi
+    if [[ -e "$sentinel" ]]; then
+        echo "❌ (command substitution in message was executed)"
+        TESTS_FAILED=$((TESTS_FAILED + 1))
+        rm -rf "$tmpdir"
+        return
+    fi
+
+    echo "✅"
+    TESTS_PASSED=$((TESTS_PASSED + 1))
+    rm -rf "$tmpdir"
+}
+
+# Mimic GitHub expanding a quoted expression into generated Bash source.
+test_interpolated_script_is_invalid() {
+    local test_name="$1"
+    echo -n "Testing: $test_name ... "
+
+    local tmpdir unsafe payload status
+    tmpdir="$(mktemp -d)"
+    unsafe="$tmpdir/interpolated.sh"
+
+    payload=$(cat <<'EOF'
+feat(download-progress): add phase-aware parsing (#260)
+
+Body with "quotes", `backticks`, and $(literal text).
+<a href="https://example.test" media="(prefers-color-scheme: dark)">link</a>
+EOF
+)
+
+    {
+        printf '%s\n' '#!/bin/bash'
+        printf 'bash %q "' "$VALIDATE_SCRIPT"
+        printf '%s' "$payload"
+        printf '"\n'
+    } > "$unsafe"
+
+    set +e
+    bash "$unsafe" > /dev/null 2>&1
+    status=$?
+    set -e
+
+    if [[ $status -eq 0 ]]; then
+        echo "❌ (interpolated script unexpectedly parsed)"
+        TESTS_FAILED=$((TESTS_FAILED + 1))
+        rm -rf "$tmpdir"
+        return
+    fi
+
+    echo "✅"
+    TESTS_PASSED=$((TESTS_PASSED + 1))
+    rm -rf "$tmpdir"
+}
+
+assert_workflow_uses_env_for_commit_message() {
+    local test_name="$1"
+    local workflow="$SCRIPT_DIR/.github/workflows/validate-versions.yml"
+    echo -n "Testing: $test_name ... "
+
+    if grep -F 'validate-conventional-commit.sh "${{ steps.commit.outputs.message }}"' "$workflow" > /dev/null; then
+        echo "❌ (workflow still interpolates the commit message into Bash source)"
+        TESTS_FAILED=$((TESTS_FAILED + 1))
+        return
+    fi
+    if ! grep -F 'COMMIT_MESSAGE: ${{ steps.commit.outputs.message }}' "$workflow" > /dev/null; then
+        echo "❌ (workflow does not pass the commit message through env)"
+        TESTS_FAILED=$((TESTS_FAILED + 1))
+        return
+    fi
+    if ! grep -F 'bash scripts/validate-conventional-commit.sh "$COMMIT_MESSAGE"' "$workflow" > /dev/null; then
+        echo "❌ (Validate format does not invoke the script with \$COMMIT_MESSAGE)"
+        TESTS_FAILED=$((TESTS_FAILED + 1))
+        return
+    fi
+
+    echo "✅"
+    TESTS_PASSED=$((TESTS_PASSED + 1))
+}
+
 echo ""
 echo "=== Conventional Commits Validation Tests ==="
 echo ""
@@ -152,6 +280,16 @@ run_test "Invalid: unknown type" \
 run_test "Invalid: empty message" \
     "$VALIDATE_SCRIPT ''" \
     1
+
+test_validate_message "Valid: multiline body with parentheses, quotes, backticks, and \$() text" \
+    $'feat(test): validate message\n\nBody with (#260), "quotes", `backticks`, and $(literal text)' \
+    0
+
+test_env_passthrough_does_not_execute "Env/argv passthrough does not execute message metacharacters"
+
+test_interpolated_script_is_invalid "Quoted interpolation of a PR-like body is invalid Bash"
+
+assert_workflow_uses_env_for_commit_message "Workflow passes commit message via env, not run-script interpolation"
 
 echo ""
 echo "=== Version Bump Calculation Tests ==="
@@ -220,6 +358,124 @@ test_bump "MINOR with -SNAPSHOT: 4.2.0-SNAPSHOT → 4.3.0-SNAPSHOT" \
 test_bump "MAJOR with -SNAPSHOT: 4.2.0-SNAPSHOT → 5.0.0-SNAPSHOT" \
     "breaking-change" "4.2.0-SNAPSHOT" \
     "MAJOR|5.0.0-SNAPSHOT"
+
+echo ""
+echo "=== apply-parent-version-bump.sh ==="
+APPLY_SCRIPT="$SCRIPT_DIR/scripts/apply-parent-version-bump.sh"
+
+APPLY_FIXTURE="$(mktemp -d)"
+cleanup_apply_fixture() {
+  rm -rf "$APPLY_FIXTURE"
+}
+trap cleanup_apply_fixture EXIT
+
+mkdir -p "$APPLY_FIXTURE/plugins/demo" "$APPLY_FIXTURE/application/app"
+cat > "$APPLY_FIXTURE/pom.xml" <<'EOF'
+<project>
+  <groupId>com.dabi.habitv</groupId>
+  <artifactId>parent</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
+  <packaging>pom</packaging>
+</project>
+EOF
+cat > "$APPLY_FIXTURE/plugins/demo/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>demo</artifactId>
+  <version>1.0.1-SNAPSHOT</version>
+</project>
+EOF
+cat > "$APPLY_FIXTURE/application/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>application</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
+</project>
+EOF
+cat > "$APPLY_FIXTURE/application/app/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>application</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>app</artifactId>
+</project>
+EOF
+
+echo -n "Testing: apply --root rejects missing path ... "
+if bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE/missing-root" --type feat --check >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+
+echo -n "Testing: apply --check fails before bump ... "
+if bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --type feat --check >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+
+echo -n "Testing: apply feat bumps parent and preserves plugin override ... "
+bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --type feat >/dev/null
+root_v="$(sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' "$APPLY_FIXTURE/pom.xml" | head -n1 | tr -d '[:space:]')"
+parent_v="$(tr '\n' ' ' < "$APPLY_FIXTURE/plugins/demo/pom.xml" | sed -n 's/.*<parent>\(.*\)<\/parent>.*/\1/p' | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | head -n1 | tr -d '[:space:]')"
+plugin_v="$(grep -n '<version>' "$APPLY_FIXTURE/plugins/demo/pom.xml" | tail -n1 | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | tr -d '[:space:]')"
+app_proj="$(tr '\n' ' ' < "$APPLY_FIXTURE/application/pom.xml" | sed -n 's/.*<\/parent>\(.*\)/\1/p' | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | head -n1 | tr -d '[:space:]')"
+app_parent="$(tr '\n' ' ' < "$APPLY_FIXTURE/application/app/pom.xml" | sed -n 's/.*<parent>\(.*\)<\/parent>.*/\1/p' | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | head -n1 | tr -d '[:space:]')"
+if [[ "$root_v" == "1.1.0-SNAPSHOT" && "$parent_v" == "1.1.0-SNAPSHOT" && "$plugin_v" == "1.0.1-SNAPSHOT" && "$app_proj" == "1.1.0-SNAPSHOT" && "$app_parent" == "1.1.0-SNAPSHOT" ]]; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌ (root=$root_v parent=$parent_v plugin=$plugin_v app_proj=$app_proj app=$app_parent)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+echo -n "Testing: apply --check passes after bump ... "
+if bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.1.0-SNAPSHOT --check >/dev/null 2>&1; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: apply --to rejects malformed version ... "
+if bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 'not-a-version' --check >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+
+echo -n "Testing: apply --check fails on stale child parent ... "
+# Root already at 1.1.0-SNAPSHOT; revert one child parent to stale.
+python3 - "$APPLY_FIXTURE/application/app/pom.xml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read().replace("1.1.0-SNAPSHOT", "1.0.0-SNAPSHOT", 1)
+open(path, "w", encoding="utf-8", newline="\n").write(text)
+PY
+if bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.1.0-SNAPSHOT --check >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
 
 echo ""
 echo "=== Test Summary ==="
