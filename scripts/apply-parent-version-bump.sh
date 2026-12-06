@@ -10,6 +10,7 @@
 #
 # Updates:
 #   - root pom.xml project <version>
+#   - application/pom.xml project <version> when it matches the previous parent
 #   - every child <parent><version> matching the previous parent version
 # Leaves alone:
 #   - module-level <version> overrides (e.g. plugins/6play 4.1.1-SNAPSHOT)
@@ -146,7 +147,17 @@ print(m.group(1).strip())
 PY
 }
 
+is_supported_version() {
+  [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-SNAPSHOT)?$ ]]
+}
+
 FROM_VERSION="$(root_version)"
+
+if [[ -n "$TO_VERSION" ]] && ! is_supported_version "$TO_VERSION"; then
+  echo "ERROR: invalid --to version: $TO_VERSION" >&2
+  echo "  Expected format: X.Y.Z or X.Y.Z-SNAPSHOT" >&2
+  exit 1
+fi
 
 if [[ -n "$COMMIT_TYPE" ]]; then
   OUTPUT="$("$CALC" "$COMMIT_TYPE" "$FROM_VERSION")"
@@ -167,25 +178,64 @@ fi
 echo "Parent version: $FROM_VERSION"
 echo "Bump: $BUMP_TYPE → $EXPECTED"
 
+# Verify every child <parent><version> equals the expected parent/application version.
+check_child_parent_versions() {
+  local expected="$1"
+  run_python - "$REPO_ROOT" "$expected" <<'PY'
+import os, re, sys
+root, expected = sys.argv[1], sys.argv[2]
+stale = []
+parent_re = re.compile(r"<parent\b[^>]*>.*?</parent>", re.I | re.S)
+version_re = re.compile(r"<version>\s*([^<]+)\s*</version>", re.I)
+for dirpath, dirnames, filenames in os.walk(root):
+    dirnames[:] = [
+        d
+        for d in dirnames
+        if d not in (".git", "target", "node_modules", "agent_space", ".venv")
+    ]
+    if "pom.xml" not in filenames:
+        continue
+    path = os.path.join(dirpath, "pom.xml")
+    if os.path.normpath(path) == os.path.normpath(os.path.join(root, "pom.xml")):
+        continue
+    text = open(path, encoding="utf-8").read()
+    for block in parent_re.findall(text):
+        m = version_re.search(block)
+        if not m:
+            continue
+        ver = m.group(1).strip()
+        if ver != expected:
+            stale.append((os.path.relpath(path, root).replace("\\", "/"), ver))
+if stale:
+    for rel, ver in stale:
+        print("ERROR: stale parent version in {}: {} (expected {})".format(rel, ver, expected), file=sys.stderr)
+    sys.exit(1)
+print("OK: child parent versions match {}.".format(expected))
+PY
+}
+
 if [[ "$BUMP_TYPE" == "NONE" && -z "$TO_VERSION" ]]; then
   echo "No parent version change required for this commit type."
   if [[ "$FROM_VERSION" != "$EXPECTED" ]]; then
     echo "ERROR: root version $FROM_VERSION differs from expected unchanged $EXPECTED" >&2
     exit 1
   fi
+  check_child_parent_versions "$EXPECTED"
   exit 0
 fi
 
 if [[ "$CHECK_ONLY" -eq 1 ]]; then
-  if [[ "$FROM_VERSION" == "$EXPECTED" ]]; then
-    echo "OK: parent version matches expected bump."
-    exit 0
+  if [[ "$FROM_VERSION" != "$EXPECTED" ]]; then
+    echo "ERROR: parent version mismatch." >&2
+    echo "  expected: $EXPECTED" >&2
+    echo "  actual:   $FROM_VERSION" >&2
+    echo "Apply with: bash scripts/apply-parent-version-bump.sh --type ${COMMIT_TYPE:-fix}" >&2
+    echo "After apply, verify with: bash scripts/apply-parent-version-bump.sh --to $EXPECTED --check" >&2
+    exit 1
   fi
-  echo "ERROR: parent version mismatch." >&2
-  echo "  expected: $EXPECTED" >&2
-  echo "  actual:   $FROM_VERSION" >&2
-  echo "Apply with: bash scripts/apply-parent-version-bump.sh --type ${COMMIT_TYPE:-fix}" >&2
-  exit 1
+  echo "OK: parent version matches expected bump."
+  check_child_parent_versions "$EXPECTED"
+  exit 0
 fi
 
 if [[ "$FROM_VERSION" == "$EXPECTED" ]]; then
@@ -230,6 +280,30 @@ def update_root(path):
         open(path, "w", encoding="utf-8", newline="\n").write(updated)
         changed.append(os.path.relpath(path, root))
 
+def update_application_project_version(path):
+    """Keep application/pom.xml project version aligned with the parent bump."""
+    text = open(path, encoding="utf-8").read()
+    parent_m = re.search(r"<parent\b[^>]*>.*?</parent>", text, flags=re.I | re.S)
+    if not parent_m:
+        return
+    before, parent_block, after = (
+        text[: parent_m.start()],
+        parent_m.group(0),
+        text[parent_m.end() :],
+    )
+    if not re.search(r"<artifactId>\s*application\s*</artifactId>", after, flags=re.I):
+        return
+    after2, n = re.subn(
+        r"(<version>\s*)" + old_re + r"(\s*</version>)",
+        r"\g<1>" + new_esc + r"\2",
+        after,
+        count=1,
+        flags=re.I,
+    )
+    if n:
+        open(path, "w", encoding="utf-8", newline="\n").write(before + parent_block + after2)
+        changed.append(os.path.relpath(path, root))
+
 def update_child(path):
     text = open(path, encoding="utf-8").read()
 
@@ -256,6 +330,9 @@ def update_child(path):
         changed.append(os.path.relpath(path, root))
 
 update_root(os.path.join(root, "pom.xml"))
+app_pom = os.path.join(root, "application", "pom.xml")
+if os.path.isfile(app_pom):
+    update_application_project_version(app_pom)
 for dirpath, dirnames, filenames in os.walk(root):
     # Skip build outputs and VCS
     dirnames[:] = [

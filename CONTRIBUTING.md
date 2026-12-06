@@ -62,8 +62,11 @@ Apply a missing bump without rewriting plugin overrides:
 
 ```bash
 bash scripts/apply-parent-version-bump.sh --type feat
-bash scripts/apply-parent-version-bump.sh --type fix --check
+bash scripts/apply-parent-version-bump.sh --to 4.2.0-SNAPSHOT --check
 ```
+
+`--type … --check` probes whether a bump is still needed (fails until
+applied). After apply, verify with `--to <version> --check`.
 
 `chore`, `docs`, `test`, `ci`, and similar types do not bump the parent.
 

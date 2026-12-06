@@ -389,11 +389,22 @@ cat > "$APPLY_FIXTURE/plugins/demo/pom.xml" <<'EOF'
   <version>1.0.1-SNAPSHOT</version>
 </project>
 EOF
-cat > "$APPLY_FIXTURE/application/app/pom.xml" <<'EOF'
+cat > "$APPLY_FIXTURE/application/pom.xml" <<'EOF'
 <project>
   <parent>
     <groupId>com.dabi.habitv</groupId>
     <artifactId>parent</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>application</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
+</project>
+EOF
+cat > "$APPLY_FIXTURE/application/app/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>application</artifactId>
     <version>1.0.0-SNAPSHOT</version>
   </parent>
   <artifactId>app</artifactId>
@@ -423,12 +434,13 @@ bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --type feat >/dev/null
 root_v="$(sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' "$APPLY_FIXTURE/pom.xml" | head -n1 | tr -d '[:space:]')"
 parent_v="$(tr '\n' ' ' < "$APPLY_FIXTURE/plugins/demo/pom.xml" | sed -n 's/.*<parent>\(.*\)<\/parent>.*/\1/p' | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | head -n1 | tr -d '[:space:]')"
 plugin_v="$(grep -n '<version>' "$APPLY_FIXTURE/plugins/demo/pom.xml" | tail -n1 | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | tr -d '[:space:]')"
+app_proj="$(tr '\n' ' ' < "$APPLY_FIXTURE/application/pom.xml" | sed -n 's/.*<\/parent>\(.*\)/\1/p' | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | head -n1 | tr -d '[:space:]')"
 app_parent="$(tr '\n' ' ' < "$APPLY_FIXTURE/application/app/pom.xml" | sed -n 's/.*<parent>\(.*\)<\/parent>.*/\1/p' | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | head -n1 | tr -d '[:space:]')"
-if [[ "$root_v" == "1.1.0-SNAPSHOT" && "$parent_v" == "1.1.0-SNAPSHOT" && "$plugin_v" == "1.0.1-SNAPSHOT" && "$app_parent" == "1.1.0-SNAPSHOT" ]]; then
+if [[ "$root_v" == "1.1.0-SNAPSHOT" && "$parent_v" == "1.1.0-SNAPSHOT" && "$plugin_v" == "1.0.1-SNAPSHOT" && "$app_proj" == "1.1.0-SNAPSHOT" && "$app_parent" == "1.1.0-SNAPSHOT" ]]; then
   echo "✅"
   TESTS_PASSED=$((TESTS_PASSED + 1))
 else
-  echo "❌ (root=$root_v parent=$parent_v plugin=$plugin_v app=$app_parent)"
+  echo "❌ (root=$root_v parent=$parent_v plugin=$plugin_v app_proj=$app_proj app=$app_parent)"
   TESTS_FAILED=$((TESTS_FAILED + 1))
 fi
 echo -n "Testing: apply --check passes after bump ... "
@@ -438,6 +450,31 @@ if bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.1.0-SNAPSHOT --check >/de
 else
   echo "❌"
   TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: apply --to rejects malformed version ... "
+if bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 'not-a-version' --check >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+
+echo -n "Testing: apply --check fails on stale child parent ... "
+# Root already at 1.1.0-SNAPSHOT; revert one child parent to stale.
+python3 - "$APPLY_FIXTURE/application/app/pom.xml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read().replace("1.1.0-SNAPSHOT", "1.0.0-SNAPSHOT", 1)
+open(path, "w", encoding="utf-8", newline="\n").write(text)
+PY
+if bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.1.0-SNAPSHOT --check >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
 fi
 
 echo ""

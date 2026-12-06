@@ -116,9 +116,9 @@ jobs:
           PREVIOUS: ${{ steps.version.outputs.previous }}
         run: |
           if [[ -z "$COMMIT_TYPE" ]]; then
-            echo "type=NONE" >> "$GITHUB_OUTPUT"
-            echo "expected=$PREVIOUS" >> "$GITHUB_OUTPUT"
-            exit 0
+            echo "❌ Unrecognized commit type / PR title; cannot validate version bump."
+            echo "    Use a Conventional Commit title (feat|fix|refactor|perf|docs|test|chore|ci|…)."
+            exit 1
           fi
           OUTPUT=$(bash scripts/calculate-version-bump.sh "$COMMIT_TYPE" "$PREVIOUS")
           BUMP_TYPE=$(printf '%s\n' "$OUTPUT" | cut -d'|' -f1)
