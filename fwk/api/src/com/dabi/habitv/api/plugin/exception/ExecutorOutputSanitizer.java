@@ -10,7 +10,7 @@ public final class ExecutorOutputSanitizer {
 	private static final int OUTPUT_SNIPPET_MAX_LENGTH = 300;
 
 	private static final Pattern COMMAND_SECRET_FLAG = Pattern.compile(
-			"(?i)(--(?:cookies(?:-from-browser)?|profile-directory|browser-profile)\\s+)"
+			"(?i)(--(?:cookies(?:-from-browser)?|profile-directory|browser-profile|password|video-password)(?:\\s+|=))"
 					+ "(\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*'|\\S+)");
 
 	private static final Pattern URL_SENSITIVE_QUERY_PARAM = Pattern.compile(

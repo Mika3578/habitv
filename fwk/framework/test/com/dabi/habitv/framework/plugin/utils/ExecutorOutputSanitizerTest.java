@@ -30,6 +30,26 @@ public class ExecutorOutputSanitizerTest {
 	}
 
 	@Test
+	public void sanitizeCommandRedactsEqualsFormCookiesAndPassword() {
+		final String command = "yt-dlp --cookies=/tmp/private-cookies.txt --password=secret \"https://example.test/v\"";
+		final String sanitized = ExecutorOutputSanitizer.sanitizeCommand(command);
+		assertTrue(sanitized.contains("--cookies=***"));
+		assertTrue(sanitized.contains("--password=***"));
+		assertFalse(sanitized.contains("private-cookies.txt"));
+		assertFalse(sanitized.contains("secret"));
+	}
+
+	@Test
+	public void sanitizeCommandRedactsProcessorStyleArgsArray() {
+		final String rendered = "[sh, -c, yt-dlp --cookies=/tmp/private-cookies.txt --video-password secret https://example.test/v]";
+		final String sanitized = ExecutorOutputSanitizer.sanitizeCommand(rendered);
+		assertTrue(sanitized.contains("--cookies=***"));
+		assertTrue(sanitized.contains("--video-password ***"));
+		assertFalse(sanitized.contains("private-cookies.txt"));
+		assertFalse(sanitized.contains("secret"));
+	}
+
+	@Test
 	public void sanitizeCommandRedactsQuotedCookiesPathWithSpaces() {
 		final String command = "yt-dlp --cookies \"" + COOKIE_PATH + "\" \"https://example.test/v\"";
 		final String sanitized = ExecutorOutputSanitizer.sanitizeCommand(command);
@@ -52,6 +72,18 @@ public class ExecutorOutputSanitizerTest {
 		final String sanitized = ExecutorOutputSanitizer.sanitizeCommand(command);
 		assertTrue(sanitized.contains("--cookies-from-browser ***"));
 		assertFalse(sanitized.contains("firefox:default profile"));
+	}
+
+	@Test
+	public void sanitizeCommandRedactsCookiesInDebugAndPreflightStyleLines() {
+		final String debugLine = "yt-dlp --cookies \"" + COOKIE_PATH + "\" \"https://example.test/v\" --version";
+		final String preflightLine = "/tmp/bin/yt-dlp --cookies-from-browser chrome --version";
+		final String sanitizedDebug = ExecutorOutputSanitizer.sanitizeCommand(debugLine);
+		final String sanitizedPreflight = ExecutorOutputSanitizer.sanitizeCommand(preflightLine);
+		assertTrue(sanitizedDebug.contains("--cookies ***"));
+		assertFalse(sanitizedDebug.contains("Jane Doe"));
+		assertTrue(sanitizedPreflight.contains("--cookies-from-browser ***"));
+		assertFalse(sanitizedPreflight.contains("chrome"));
 	}
 
 	@Test
