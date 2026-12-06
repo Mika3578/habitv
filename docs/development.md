@@ -103,20 +103,41 @@ Shared workspace files live under `.vscode/` (`settings.json`,
 - After POM changes, use **Java: Reload Projects** if the Problems view
   looks stale.
 
+### Cursor shell hook (branch policy)
+
+Project hook `.cursor/hooks/before-shell-branch-policy.sh` guards
+`git commit`, `git push`, and `gh pr create` against non-canonical branch
+names (see [git-workflow](../.agents/skills/git-workflow/SKILL.md)).
+
+- Run publish commands **directly** from the repository worktree; do not
+  chain `cd ... && git push` or `cd ... && git commit` unless the `cd`
+  target is the same directory Cursor already uses for that worktree.
+- If the hook denies a publish, fix the branch or command; do not bypass
+  with GitHub API writes.
+- `HABITV_SKIP_BRANCH_HOOK=1` is for local debug or emergency only.
+- Offline checks: `scripts/test-branch-policy-hook.sh` (also run via
+  `scripts/validate-agent-policy.*`).
+- On Windows, `hooks.json` must invoke the script via non-interactive
+  `bash --noprofile --norc` (not a bare `.sh` path) to avoid Git Bash popup
+  windows.
+
 ## Agent instructions
 
 | Layer | Role |
 |-------|------|
-| [`AGENTS.md`](../AGENTS.md) | Canonical persistent policy (single full constitution) |
-| `docs/` | Technical reference (Java, providers, architecture); URLs and tool flags belong here, not in long source comments |
-| Code comments | Concise *why*; see `AGENTS.md` **Engineering Baseline** |
-| [`.agents/skills/`](../.agents/skills/) | Portable on-demand procedures |
-| Tool adapters (`.cursor/`, `.continue/rules/`, `.github/copilot-instructions.md`) | Thin compatibility; point to `AGENTS.md` |
+| Cursor **User Rules** (global) | Context-economy habits shared across repos — not duplicated here |
+| [`AGENTS.md`](../AGENTS.md) | Short project constitution (Java 8, providers, routing) |
+| `.cursor/rules/*.mdc` | File-scoped conventions (Java, JavaFX, tests); thin always-on pointers |
+| [`.agents/skills/`](../.agents/skills/) | On-demand procedures (PR, bug, modernization, git text, …) |
+| `.cursor/skills/*/SKILL.md` | Thin stubs that point at `.agents/skills/` (required by policy checks) |
+| `docs/` | Technical reference; URLs/tool flags belong here, not long source comments |
+| Tool adapters (`.continue/`, `.github/copilot-instructions.md`, `.cursor/CLOUD.md`) | Thin; point to `AGENTS.md` |
 | `scripts/validate-agent-policy.*` + CI `agent-policy` | Deterministic policy layout checks |
 | `docs/github-rulesets/` | Branch protection payloads (hard enforcement) |
 
-Pull request orchestration: invariants in `AGENTS.md`; procedure in
-[`.agents/skills/pr-review/SKILL.md`](../.agents/skills/pr-review/SKILL.md).
+Pull request orchestration lives in
+[`.agents/skills/pr-review/SKILL.md`](../.agents/skills/pr-review/SKILL.md)
+(not in the always-loaded `AGENTS.md` body).
 Live snapshots: `scripts/pr-gh-snapshot.sh` / `.ps1`.
 
 **Other agents:** Claude Code, Gemini CLI, Jules, Junie, Cline, Roo, Windsurf,
@@ -148,6 +169,6 @@ recommended after agent-policy CI is stable on `develop`.
 
 ## Workflow
 
-See [`../CONTRIBUTING.md`](../CONTRIBUTING.md) and [`../AGENTS.md`](../AGENTS.md)
-(**Public git text**).
+See [`../CONTRIBUTING.md`](../CONTRIBUTING.md) and
+[public-git-text](../.agents/skills/public-git-text/SKILL.md).
 Do not bypass branch protection or required checks.

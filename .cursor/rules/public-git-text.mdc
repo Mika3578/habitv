@@ -2,4 +2,4 @@
 alwaysApply: true
 ---
 
-Follow **Public git text** in @AGENTS.md. Procedure: @.agents/skills/public-git-text/SKILL.md. Fill @.github/pull_request_template.md.
+Public git text: @AGENTS.md Hard constraints / Routing, procedure @.agents/skills/public-git-text/SKILL.md. Fill @.github/pull_request_template.md.
