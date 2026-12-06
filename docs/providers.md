@@ -19,6 +19,9 @@ Do not delete user media files, indexes, or configs.
 Keep public git text short and generic. Procedure:
 [`.agents/skills/public-git-text/SKILL.md`](../.agents/skills/public-git-text/SKILL.md).
 
+Maintainer guides: [`ytdlp-reliability.md`](ytdlp-reliability.md),
+[`provider-triage.md`](provider-triage.md).
+
 ## yt-dlp
 
 Plugin Maven id remains `youtube`. The binary contract is **yt-dlp**
