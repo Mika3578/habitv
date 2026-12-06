@@ -52,12 +52,25 @@ public class BeinSportPluginManager extends BasePluginWithProxy implements Plugi
 	@Override
 	public Set<CategoryDTO> findCategory() {
 		final Set<CategoryDTO> categoryDTOs = new LinkedHashSet<>();
-		CategoryDTO videoCategory = new CategoryDTO(BeinSportConf.VIDEOS_CATEGORY, BeinSportConf.VIDEOS_CATEGORY, BeinSportConf.VIDEOS_URL,
-		        BeinSportConf.EXTENSION);
-		videoCategory.setDownloadable(false);
-		addSubCategories(videoCategory);
-		categoryDTOs.add(videoCategory);
-		return categoryDTOs;
+		try {
+			CategoryDTO videoCategory = new CategoryDTO(BeinSportConf.VIDEOS_CATEGORY, BeinSportConf.VIDEOS_CATEGORY, BeinSportConf.VIDEOS_URL,
+			        BeinSportConf.EXTENSION);
+			videoCategory.setDownloadable(false);
+			addSubCategories(videoCategory);
+			categoryDTOs.add(videoCategory);
+			if (videoCategory.getSubCategories() == null || videoCategory.getSubCategories().isEmpty()) {
+				getLog().warn("provider=beinsport operation=catalogue sourceUrl=" + BeinSportConf.VIDEOS_URL
+						+ " rootCause=listing-selectors-obsolete cookiesEnabled=false"
+						+ " note=public-video-html-no-longer-matches-legacy-scraper");
+			}
+			return categoryDTOs;
+		} catch (RuntimeException e) {
+			if (BeinSportEndpointAvailability.isUnavailable(e)) {
+				getLog().warn(BeinSportEndpointAvailability.buildCategoryUnavailableMessage(getName(), e));
+				return new LinkedHashSet<>();
+			}
+			throw e;
+		}
 	}
 
 	private void addSubCategories(CategoryDTO category) {
