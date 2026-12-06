@@ -14,11 +14,14 @@ import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
+import org.apache.log4j.Logger;
+
 import com.dabi.habitv.api.plugin.api.PluginBaseInterface;
 import com.dabi.habitv.api.plugin.api.PluginClassLoaderInterface;
-import com.dabi.habitv.api.plugin.exception.TechnicalException;
 
 class PluginsLoader {
+
+	private static final Logger LOG = Logger.getLogger(PluginsLoader.class);
 
 	private static final String JAR_EXTENSION = ".jar";
 
@@ -30,11 +33,14 @@ class PluginsLoader {
 
 	private final List<Plugin> classPlugins;
 
+	private final List<String> loadFailures;
+
 	@SuppressWarnings("unchecked")
 	PluginsLoader(final File[] files) {
 		this.files = (List<File>) (files == null ? Collections.emptyList()
 				: Arrays.asList(files));
 		this.classPlugins = new LinkedList<>();
+		this.loadFailures = new ArrayList<>();
 	}
 
 	List<PluginBaseInterface> loadAllPlugins() {
@@ -44,6 +50,7 @@ class PluginsLoader {
 		final List<PluginBaseInterface> tmpPlugins = new ArrayList<>(
 				this.classPlugins.size());
 		for (final Plugin plugin : this.classPlugins) {
+			final String pluginClassName = plugin.getClassPluginProvider().getName();
 			try {
 				final PluginBaseInterface pluginProviderInterface = plugin
 						.getClassPluginProvider().newInstance();
@@ -54,10 +61,11 @@ class PluginsLoader {
 				}
 				tmpPlugins.add(pluginProviderInterface);
 			} catch (InstantiationException | IllegalAccessException e) {
-				throw new TechnicalException(e);
+				recordFailure("Failed to instantiate plugin class " + pluginClassName, e);
 			}
 		}
 
+		logAggregatedFailures();
 		return tmpPlugins;
 	}
 
@@ -70,7 +78,10 @@ class PluginsLoader {
 
 		for (final File file : this.files) {
 			if (!file.exists()) {
-				break;
+				final String message = "Plugin path missing, skipping: " + file.getAbsolutePath();
+				LOG.warn(message);
+				loadFailures.add(message);
+				continue;
 			}
 
 			// recherche tous les plugins dans le fichier
@@ -80,63 +91,73 @@ class PluginsLoader {
 	}
 
 	private void findAllPlugins(final File file) {
-		if (file.getName().endsWith(JAR_EXTENSION)) {
-			// Pour la comparaison de chaines
-			String tmp = "";
-			// Pour le contenu de l'archive jar
-			Enumeration<JarEntry> enumeration;
-			// Pour déterminer quels sont les interfaces implémentées
-			Class<PluginBaseInterface> tmpClass = null;
+		if (!file.getName().endsWith(JAR_EXTENSION)) {
+			return;
+		}
+		// Pour la comparaison de chaines
+		String tmp = "";
+		// Pour le contenu de l'archive jar
+		Enumeration<JarEntry> enumeration;
+		// Pour déterminer quels sont les interfaces implémentées
+		Class<PluginBaseInterface> tmpClass = null;
 
-			final URL url = getFileUrl(file);
-			// On créer un nouveau URLClassLoader pour charger le jar qui se
-			// trouve ne dehors du CLASSPATH
-			try (URLClassLoader loader = new URLClassLoader(new URL[] { url }, this.getClass().getClassLoader())) {
-				// On charge le jar en mémoire
-				try (final JarFile jar = new JarFile(file.getAbsolutePath());) {
+		final URL url;
+		try {
+			url = getFileUrl(file);
+		} catch (final MalformedURLException e) {
+			recordFailure("Invalid plugin JAR URL for " + file.getAbsolutePath(), e);
+			return;
+		}
+		// On créer un nouveau URLClassLoader pour charger le jar qui se
+		// trouve ne dehors du CLASSPATH
+		try (URLClassLoader loader = new URLClassLoader(new URL[] { url }, this.getClass().getClassLoader())) {
+			// On charge le jar en mémoire
+			try (final JarFile jar = new JarFile(file.getAbsolutePath())) {
 
-					// On récupére le contenu du jar
-					enumeration = jar.entries();
+				// On récupére le contenu du jar
+				enumeration = jar.entries();
 
-					while (enumeration.hasMoreElements()) {
+				while (enumeration.hasMoreElements()) {
 
-						final JarEntry nextElement = enumeration.nextElement();
-						tmp = nextElement.toString();
+					final JarEntry nextElement = enumeration.nextElement();
+					tmp = nextElement.toString();
 
-						// On vérifie que le fichier courant est un .class (et
-						// pas
-						// un
-						// fichier d'informations du jar )
-						if (tmp.length() > CLASS_EXTENSION_SIZE
-								&& tmp.substring(
+					// On vérifie que le fichier courant est un .class (et
+					// pas
+					// un
+					// fichier d'informations du jar )
+					if (tmp.length() > CLASS_EXTENSION_SIZE
+							&& tmp.substring(
+									tmp.length() - CLASS_EXTENSION_SIZE)
+									.compareTo(CLASS_EXTENSION) == 0) {
+						tmpClass = getClass(
+								tmp.substring(0,
 										tmp.length() - CLASS_EXTENSION_SIZE)
-										.compareTo(CLASS_EXTENSION) == 0) {
-							tmpClass = getClass(
-									tmp.substring(0,
-											tmp.length() - CLASS_EXTENSION_SIZE)
-											.replaceAll("/", "."), loader);
-							final List<Class<?>> interfaces = getInterfaces(tmpClass);
-							for (final Class<?> interfaceClass : interfaces) {
-								// Une classe ne doit pas appartenir à deux
-								// catégories
-								// de plugins différents.
-								// Si tel est le cas on ne la place que dans la
-								// catégorie de la première interface correct
-								// trouvée
-								if (isPlugin(interfaceClass)) {
-									this.classPlugins.add(new Plugin(tmpClass,
-											loader));
-								}
-							}
-
+										.replaceAll("/", "."), loader);
+						if (tmpClass == null) {
+							continue;
 						}
+						final List<Class<?>> interfaces = getInterfaces(tmpClass);
+						for (final Class<?> interfaceClass : interfaces) {
+							// Une classe ne doit pas appartenir à deux
+							// catégories
+							// de plugins différents.
+							// Si tel est le cas on ne la place que dans la
+							// catégorie de la première interface correct
+							// trouvée
+							if (isPlugin(interfaceClass)) {
+								this.classPlugins.add(new Plugin(tmpClass,
+										loader));
+							}
+						}
+
 					}
-				} catch (final IOException e) {
-					throw new TechnicalException(e);
 				}
 			} catch (final IOException e) {
-				throw new TechnicalException(e);
+				recordFailure("Failed to read plugin JAR " + file.getAbsolutePath(), e);
 			}
+		} catch (final IOException e) {
+			recordFailure("Failed to open plugin JAR " + file.getAbsolutePath(), e);
 		}
 	}
 
@@ -169,26 +190,41 @@ class PluginsLoader {
 
 	private Class<PluginBaseInterface> getClass(final String tmp,
 			final ClassLoader loader) {
-		Class<PluginBaseInterface> tmpClass;
 		try {
 			@SuppressWarnings("unchecked")
 			final Class<PluginBaseInterface> forName = (Class<PluginBaseInterface>) Class
 					.forName(tmp, true, loader);
-			tmpClass = forName;
+			return forName;
 		} catch (final ClassNotFoundException e) {
-			throw new TechnicalException(e);
+			LOG.warn("Skipping missing class " + tmp + " while loading plugins", e);
+			return null;
+		} catch (final LinkageError e) {
+			LOG.warn("Skipping unloadable class " + tmp + " while loading plugins", e);
+			return null;
 		}
-		return tmpClass;
 	}
 
-	private static URL getFileUrl(final File file) {
-		URL url;
-		try {
-			url = file.toURI().toURL();
-		} catch (final MalformedURLException e) {
-			throw new TechnicalException(e);
+	private static URL getFileUrl(final File file) throws MalformedURLException {
+		return file.toURI().toURL();
+	}
+
+	private void recordFailure(final String message, final Throwable cause) {
+		LOG.warn(message, cause);
+		loadFailures.add(message);
+	}
+
+	private void logAggregatedFailures() {
+		if (loadFailures.isEmpty()) {
+			return;
 		}
-		return url;
+		final StringBuilder summary = new StringBuilder();
+		summary.append("Plugin loading completed with ")
+				.append(loadFailures.size())
+				.append(" warning(s):");
+		for (final String failure : loadFailures) {
+			summary.append(" [").append(failure).append(']');
+		}
+		LOG.warn(summary.toString());
 	}
 
 }
