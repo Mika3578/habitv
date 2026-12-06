@@ -34,10 +34,6 @@ public class ConfigController extends BaseController {
 
 	private PasswordField tf1plusPassword;
 
-	private TextField tf1plusDevicePath;
-
-	private TextField tf1plusNM3u8dlRe;
-
 	private TextField maxConcurrentDownloads;
 
 	private CheckBox embedSubtitles;
@@ -61,7 +57,6 @@ public class ConfigController extends BaseController {
 	public ConfigController(TextField downloadOuput, TextField nbrMaxAttempts,
 			TextField daemonCheckTimeSec, CheckBox autoUpdate,
 			TextField youtubeApiKey, TextField tf1plusEmail, PasswordField tf1plusPassword,
-			TextField tf1plusDevicePath, TextField tf1plusNM3u8dlRe,
 			TextField maxConcurrentDownloads, CheckBox embedSubtitles,
 			ComboBox<String> ytdlpQualityProfile, TextField ytdlpCustomFormat,
 			TextField ytdlpCookiesFromBrowser, TextField ytdlpSubtitleLanguages,
@@ -74,8 +69,6 @@ public class ConfigController extends BaseController {
 		this.youtubeApiKey = youtubeApiKey;
 		this.tf1plusEmail = tf1plusEmail;
 		this.tf1plusPassword = tf1plusPassword;
-		this.tf1plusDevicePath = tf1plusDevicePath;
-		this.tf1plusNM3u8dlRe = tf1plusNM3u8dlRe;
 		this.maxConcurrentDownloads = maxConcurrentDownloads;
 		this.embedSubtitles = embedSubtitles;
 		this.ytdlpQualityProfile = ytdlpQualityProfile;
@@ -109,13 +102,9 @@ public class ConfigController extends BaseController {
 		youtubeApiKey.setTooltip(new Tooltip(
 				"Clé API YouTube Data v3. Laissez vide pour utiliser la variable d'environnement ou l'option Java."));
 		tf1plusEmail.setTooltip(new Tooltip(
-				"Compte TF1+ pour le replay premium. Enregistré dans configuration.xml (comme la clé YouTube)."));
+				"Compte TF1+ pour le replay premium. Enregistré dans configuration.xml."));
 		tf1plusPassword.setTooltip(new Tooltip(
 				"Mot de passe TF1+. Enregistré localement dans configuration.xml ; ne pas partager ce fichier."));
-		tf1plusDevicePath.setTooltip(new Tooltip(
-				"Chemin absolu vers le fichier device local requis pour le replay TF1+ protégé (fichier .wvd ou équivalent)."));
-		tf1plusNM3u8dlRe.setTooltip(new Tooltip(
-				"Chemin vers N_m3u8DL-RE.exe pour télécharger les flux DASH TF1+ protégés. Alternative : MediaFlow dans configuration.xml."));
 		maxConcurrentDownloads.setTooltip(new Tooltip(
 				"Nombre maximum de téléchargements d'épisodes exécutés en même temps (minimum 1)."));
 		embedSubtitles.setTooltip(new Tooltip(
@@ -179,8 +168,6 @@ public class ConfigController extends BaseController {
 		youtubeApiKey.setText(userConfig.getYoutubeApiKey());
 		tf1plusEmail.setText(userConfig.getTf1PlusEmail());
 		tf1plusPassword.setText(userConfig.getTf1PlusPassword());
-		tf1plusDevicePath.setText(userConfig.getTf1PlusDevicePath());
-		tf1plusNM3u8dlRe.setText(userConfig.getTf1PlusNM3u8dlRe());
 		maxConcurrentDownloads.setText(String.valueOf(Math.max(1,
 				userConfig.getMaxConcurrentDownloads())));
 		embedSubtitles.setSelected(userConfig.getEmbedSubtitles());
@@ -304,36 +291,6 @@ public class ConfigController extends BaseController {
 			}
 		};
 		triggersave(tf1plusPassword, saveTf1plusPassword);
-
-		Runnable saveTf1plusDevicePath = new Runnable() {
-
-			@Override
-			public void run() {
-				UserConfig userConfig = getController().loadUserConfig();
-				String currentValue = userConfig.getTf1PlusDevicePath();
-				String newValue = Tf1PlusReplayHelperValues.sanitizePlainValue(normalize(tf1plusDevicePath.getText()));
-				if (currentValue == null ? newValue != null : !currentValue.equals(newValue)) {
-					userConfig.setTf1PlusDevicePath(newValue);
-					saveConfig(userConfig);
-				}
-			}
-		};
-		triggersave(tf1plusDevicePath, saveTf1plusDevicePath);
-
-		Runnable saveTf1plusNM3u8dlRe = new Runnable() {
-
-			@Override
-			public void run() {
-				UserConfig userConfig = getController().loadUserConfig();
-				String currentValue = userConfig.getTf1PlusNM3u8dlRe();
-				String newValue = Tf1PlusReplayHelperValues.sanitizePlainValue(normalize(tf1plusNM3u8dlRe.getText()));
-				if (currentValue == null ? newValue != null : !currentValue.equals(newValue)) {
-					userConfig.setTf1PlusNM3u8dlRe(newValue);
-					saveConfig(userConfig);
-				}
-			}
-		};
-		triggersave(tf1plusNM3u8dlRe, saveTf1plusNM3u8dlRe);
 
 		Runnable saveMaxConcurrent = new Runnable() {
 
@@ -513,7 +470,7 @@ public class ConfigController extends BaseController {
 		new Popin()
 				.show("Configuration sauvegardée",
 						"La configuration a été sauvegardée.\n"
-								+ "Les réglages TF1+ (identifiants, device, N_m3u8DL-RE) sont pris en compte immédiatement.\n"
+								+ "Les identifiants TF1+ sont pris en compte immédiatement.\n"
 								+ "Les autres réglages peuvent nécessiter un redémarrage de l'application.");
 	}
 

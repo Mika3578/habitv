@@ -154,12 +154,6 @@ public class WindowController {
 	private PasswordField tf1plusPassword;
 
 	@FXML
-	private TextField tf1plusDevicePath;
-
-	@FXML
-	private TextField tf1plusNM3u8dlRe;
-
-	@FXML
 	private TextField maxConcurrentDownloads;
 
 	@FXML
@@ -246,9 +240,8 @@ public class WindowController {
 
 			new ConfigController(downloadOuput, nbrMaxAttempts,
 					daemonCheckTimeSec, autoUpdate, youtubeApiKey, tf1plusEmail,
-					tf1plusPassword, tf1plusDevicePath, tf1plusNM3u8dlRe,
-					maxConcurrentDownloads, embedSubtitles, ytdlpQualityProfile,
-					ytdlpCustomFormat, ytdlpCookiesFromBrowser,
+					tf1plusPassword, maxConcurrentDownloads, embedSubtitles,
+					ytdlpQualityProfile, ytdlpCustomFormat, ytdlpCookiesFromBrowser,
 					ytdlpSubtitleLanguages, ytdlpWriteSubtitles, ytdlpExpertArgs)
 					.init(controller, manager, primaryStage);
 
