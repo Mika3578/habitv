@@ -5,8 +5,8 @@ description: Chooses a compliant HabiTV branch name, checks for duplicate scope,
 
 # Git workflow (branch and worktree)
 
-Authoritative branch naming: **Public git text** in [`AGENTS.md`](../../../AGENTS.md).
-Repository workflow: **Git Workflow** in `AGENTS.md`.
+Authoritative branch naming: [public-git-text](../public-git-text/SKILL.md).
+Project constraints: [`AGENTS.md`](../../../AGENTS.md).
 
 ## Canonical branch name
 
@@ -76,6 +76,10 @@ git branch --show-current
 ```
 
 Project hook [`.cursor/hooks/before-shell-branch-policy.sh`](../../../.cursor/hooks/before-shell-branch-policy.sh) blocks publishing from unpublished platform-generated branches but allows branches that already have a published upstream (continuing an existing PR head).
+
+Run `git commit`, `git push`, and `gh pr create` as **direct** shell commands from the
+repository worktree (no `cd ... &&` to another path). Offline regression tests:
+[`scripts/test-branch-policy-hook.sh`](../../../scripts/test-branch-policy-hook.sh).
 
 ## Procedure (new task)
 
