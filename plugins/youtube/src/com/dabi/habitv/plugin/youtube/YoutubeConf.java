@@ -17,17 +17,34 @@ public final class YoutubeConf {
 	public static final String NAME = "youtube";
 	public static final String NAME_MP3 = "youtube-mp3";
 	public static final String ENCODING = "UTF-8";
+
+	public static final String PROGRESS_LINE_PREFIX = "habitv-progress:";
+
+	public static final String PROGRESS_PHASE_DOWNLOAD = "download";
+	public static final String PROGRESS_PHASE_POSTPROCESS = "postprocess";
+
 	/**
-	 * Default video download flags for yt-dlp (youtube-dl compatible subset).
-	 * Placeholders {@link com.dabi.habitv.framework.FrameworkConf#DOWNLOAD_INPUT} and
-	 * {@link com.dabi.habitv.framework.FrameworkConf#DOWNLOAD_DESTINATION} are resolved at runtime.
+	 * yt-dlp serializes the JSON itself, so the template carries no nested quotes:
+	 * cmd.exe and POSIX shells do not unescape those the same way.
 	 */
+	public static final String PROGRESS_TEMPLATE_FLAGS = " --progress-template \"download:" + PROGRESS_LINE_PREFIX
+			+ PROGRESS_PHASE_DOWNLOAD + ":%(progress.{_percent,_total_bytes_str,_speed_str,_eta_str,filename})j\""
+			+ " --progress-template \"postprocess:" + PROGRESS_LINE_PREFIX
+			+ PROGRESS_PHASE_POSTPROCESS + ":%(progress.{postprocessor,status})j\"";
+
 	public static final String DUMP_CMD = " \"#VIDEO_URL#\" -o \"#FILE_DEST#\" -f \"bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b\" --merge-output-format mp4 --newline --no-check-certificate";
 	public static final String DUMP_CMD_EMBED_SUBS = " --embed-subs --sub-langs \"fr.*,fr,en.*,en,-live_chat\" --sub-format \"srt/vtt/best\"";
-	/**
-	 * Default MP3 extraction flags for yt-dlp ({@code --extract-audio} / {@code --audio-format}).
-	 */
 	public static final String DUMP_CMD_MP3 = " \"#VIDEO_URL#\" -o \"#FILE_DEST#\" --extract-audio --audio-format mp3 --newline --no-check-certificate";
+
+	public static String augmentBuiltInDumpCommand(final String builtInCommand, final String versionOutput) {
+		if (builtInCommand == null) {
+			return null;
+		}
+		if (!YtDlpRuntimeDiagnostics.supportsProgressTemplate(versionOutput)) {
+			return builtInCommand;
+		}
+		return builtInCommand + PROGRESS_TEMPLATE_FLAGS;
+	}
 
 	public static final long MAX_HUNG_TIME = 300000L;
 	public static final String DEFAULT_WINDOWS_EXE = "yt-dlp.exe";
