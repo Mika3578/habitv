@@ -12,9 +12,13 @@ import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
+
+import java.util.Arrays;
+import java.util.List;
 
 import com.dabi.habitv.api.plugin.exception.ExecutorFailedException;
 import com.dabi.habitv.api.plugin.exception.TechnicalException;
@@ -374,5 +378,22 @@ public class CmdExecutorTest {
 			}
 			return data[position++] & 0xff;
 		}
+	}
+
+	@Test
+	public void splitCommandLineKeepsQuotedUrlAndPathWithMetacharacters() {
+		final String url = "https://example.test/watch?v=1&list=a|b";
+		final String dest = "/tmp/out/My Episode (1) & more.mp4";
+		final String command = "/usr/bin/yt-dlp \"" + url + "\" -o \"" + dest + "\" --newline";
+		final List<String> argv = CmdExecutor.splitCommandLine(command);
+		assertEquals(Arrays.asList("/usr/bin/yt-dlp", url, "-o", dest, "--newline"), argv);
+	}
+
+	@Test
+	public void splitCommandLineKeepsSingleQuotedPathWithSpaces() {
+		final List<String> argv = CmdExecutor.splitCommandLine(
+				"ffmpeg -i '/tmp/in file.mp4' -c copy '/tmp/out file.mp4'");
+		assertEquals(Arrays.asList("ffmpeg", "-i", "/tmp/in file.mp4", "-c", "copy", "/tmp/out file.mp4"),
+				argv);
 	}
 }
