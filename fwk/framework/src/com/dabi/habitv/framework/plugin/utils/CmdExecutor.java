@@ -4,6 +4,10 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 import org.apache.log4j.Logger;
@@ -183,13 +187,12 @@ public class CmdExecutor implements ProcessHolder {
 	protected Process buildProcess() throws ExecutorFailedException {
 		try {
 			final Map<String, String> envOverrides = getProcessEnvironment();
-			final boolean hasEnvOverrides = envOverrides != null && !envOverrides.isEmpty();
-			final String[] mergedEnv = hasEnvOverrides ? buildMergedEnvironmentArray(envOverrides) : null;
+			final List<String> argv;
 			if (cmdProcessor == null || cmdProcessor.isEmpty()) {
+				argv = splitCommandLine(cmd);
 				if (LOG.isDebugEnabled()) {
-					LOG.debug("cmd : " + ExecutorOutputSanitizer.sanitizeCommand(cmd));
+					LOG.debug("cmd : " + ExecutorOutputSanitizer.sanitizeCommand(argv.toString()));
 				}
-				return Runtime.getRuntime().exec(cmd, mergedEnv);
 			} else {
 				final String[] cmdArgs = cmdProcessor.split(" ");
 				for (int i = 0; i < cmdArgs.length; i++) {
@@ -197,28 +200,75 @@ public class CmdExecutor implements ProcessHolder {
 						cmdArgs[i] = cmdArgs[i].replace(CMD_TOKEN, cmd);
 					}
 				}
+				argv = Arrays.asList(cmdArgs);
 				if (LOG.isDebugEnabled()) {
-					LOG.debug("cmd : " + ExecutorOutputSanitizer.sanitizeCommand(java.util.Arrays.toString(cmdArgs)));
+					LOG.debug("cmd : " + ExecutorOutputSanitizer.sanitizeCommand(argv.toString()));
 				}
-				return Runtime.getRuntime().exec(cmdArgs, mergedEnv);
 			}
+			return startProcess(argv, envOverrides);
 		} catch (final IOException e) {
 			throw new ExecutorFailedException(cmd, e.getMessage(), e.getMessage(), e);
 		}
 	}
 
-	private static String[] buildMergedEnvironmentArray(final Map<String, String> envOverrides) {
-		final Map<String, String> environment = System.getenv();
-		final Map<String, String> merged = new java.util.HashMap<String, String>(environment);
-		for (final Map.Entry<String, String> entry : envOverrides.entrySet()) {
-			merged.put(entry.getKey(), entry.getValue());
+	/**
+	 * Split a command string into argv tokens without invoking a shell.
+	 * Supports double- and single-quoted arguments so URLs and paths with
+	 * spaces or shell metacharacters stay as single tokens.
+	 */
+	static List<String> splitCommandLine(final String command) {
+		if (command == null || command.trim().isEmpty()) {
+			return Collections.emptyList();
 		}
-		final String[] envp = new String[merged.size()];
-		int i = 0;
-		for (final Map.Entry<String, String> entry : merged.entrySet()) {
-			envp[i++] = entry.getKey() + "=" + entry.getValue();
+		final List<String> tokens = new ArrayList<String>();
+		final StringBuilder current = new StringBuilder();
+		boolean inDouble = false;
+		boolean inSingle = false;
+		for (int i = 0; i < command.length(); i++) {
+			final char c = command.charAt(i);
+			if (inDouble) {
+				if (c == '\\' && i + 1 < command.length()) {
+					current.append(command.charAt(++i));
+				} else if (c == '"') {
+					inDouble = false;
+				} else {
+					current.append(c);
+				}
+			} else if (inSingle) {
+				if (c == '\'') {
+					inSingle = false;
+				} else {
+					current.append(c);
+				}
+			} else if (c == '"') {
+				inDouble = true;
+			} else if (c == '\'') {
+				inSingle = true;
+			} else if (Character.isWhitespace(c)) {
+				if (current.length() > 0) {
+					tokens.add(current.toString());
+					current.setLength(0);
+				}
+			} else {
+				current.append(c);
+			}
 		}
-		return envp;
+		if (current.length() > 0) {
+			tokens.add(current.toString());
+		}
+		return tokens;
+	}
+
+	private static Process startProcess(final List<String> argv, final Map<String, String> envOverrides)
+			throws IOException {
+		if (argv == null || argv.isEmpty()) {
+			throw new IOException("Empty command");
+		}
+		final ProcessBuilder processBuilder = new ProcessBuilder(argv);
+		if (envOverrides != null && !envOverrides.isEmpty()) {
+			processBuilder.environment().putAll(envOverrides);
+		}
+		return processBuilder.start();
 	}
 
 	private Thread treatCmdOutput(final InputStream inputStream, final StringBuffer fullOutput) {
