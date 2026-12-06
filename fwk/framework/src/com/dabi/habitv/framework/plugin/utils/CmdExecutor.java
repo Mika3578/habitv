@@ -9,6 +9,7 @@ import java.util.Map;
 import org.apache.log4j.Logger;
 
 import com.dabi.habitv.api.plugin.exception.ExecutorFailedException;
+import com.dabi.habitv.api.plugin.exception.ExecutorOutputSanitizer;
 import com.dabi.habitv.api.plugin.exception.ExecutorStoppedException;
 import com.dabi.habitv.api.plugin.exception.TechnicalException;
 import com.dabi.habitv.api.plugin.holder.ProcessHolder;
@@ -186,7 +187,7 @@ public class CmdExecutor implements ProcessHolder {
 			final String[] mergedEnv = hasEnvOverrides ? buildMergedEnvironmentArray(envOverrides) : null;
 			if (cmdProcessor == null || cmdProcessor.isEmpty()) {
 				if (LOG.isDebugEnabled()) {
-					LOG.debug("cmd : " + cmd);
+					LOG.debug("cmd : " + ExecutorOutputSanitizer.sanitizeCommand(cmd));
 				}
 				return Runtime.getRuntime().exec(cmd, mergedEnv);
 			} else {
@@ -197,7 +198,7 @@ public class CmdExecutor implements ProcessHolder {
 					}
 				}
 				if (LOG.isDebugEnabled()) {
-					LOG.debug("cmd : " + cmdArgs);
+					LOG.debug("cmd : " + ExecutorOutputSanitizer.sanitizeCommand(java.util.Arrays.toString(cmdArgs)));
 				}
 				return Runtime.getRuntime().exec(cmdArgs, mergedEnv);
 			}

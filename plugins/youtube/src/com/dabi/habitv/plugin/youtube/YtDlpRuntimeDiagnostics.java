@@ -9,6 +9,7 @@ import java.util.Map;
 import org.apache.log4j.Logger;
 
 import com.dabi.habitv.api.plugin.exception.ExecutorFailedException;
+import com.dabi.habitv.api.plugin.exception.ExecutorOutputSanitizer;
 import com.dabi.habitv.framework.plugin.utils.CmdExecutor;
 
 /**
@@ -208,7 +209,7 @@ public final class YtDlpRuntimeDiagnostics {
 		}
 		logExecutableDiagnostics(executablePath, binDir);
 		final String versionCmd = executablePath + " --version";
-		LOG.info("yt-dlp preflight command: " + versionCmd);
+		LOG.info("yt-dlp preflight command: " + ExecutorOutputSanitizer.sanitizeCommand(versionCmd));
 		final CmdExecutor versionExecutor = createPreflightVersionExecutor(cmdProcessor, versionCmd, binDir);
 		final long startedAt = System.currentTimeMillis();
 		try {
