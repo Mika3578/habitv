@@ -87,6 +87,12 @@ static repository:
 
 `https://mika3578.github.io/habitv-repo/repository/`
 
+The update manifest may include an optional per-artifact SHA-256 checksum
+(hex, optionally prefixed with `sha256:`). When present, Habitv verifies the
+digest before replacing the local file and keeps the previous file on
+mismatch. When absent, download remains best-effort without integrity
+verification.
+
 See [`development.md`](development.md). Disable with
 `-Dhabitv.update.enabled=false`. The old `dabiboo.free.fr` HTTP
 repository is historical only ([`history.md`](history.md)).

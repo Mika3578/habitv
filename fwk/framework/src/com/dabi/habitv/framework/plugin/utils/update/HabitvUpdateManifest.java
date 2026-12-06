@@ -19,6 +19,11 @@ import com.dabi.habitv.framework.plugin.utils.RetrieverUtils;
  * <p>
  * Each non-comment line uses pipe-separated fields:
  * {@code type|groupId|artifactId|version|packaging|relativeUrl[|checksum]}
+ * <p>
+ * The optional {@code checksum} field is a SHA-256 hex digest of the artifact
+ * bytes (optionally prefixed with {@code sha256:}). When present, the updater
+ * verifies the digest before installing; when absent, download remains
+ * best-effort without integrity verification.
  */
 public final class HabitvUpdateManifest {
 
