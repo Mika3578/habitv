@@ -66,47 +66,74 @@ public class ClubicPluginManager extends BasePluginWithProxy implements
 	@Override
 	public Set<CategoryDTO> findCategory() {
 		final Set<CategoryDTO> categories = new LinkedHashSet<>();
+		try {
+			final String html = getUrlContent(ClubicConf.HOME_VIDEO_URL, ClubicConf.ENCODING);
+			final org.jsoup.nodes.Document doc = Jsoup.parse(html);
 
-		final String html = getUrlContent(ClubicConf.HOME_VIDEO_URL, ClubicConf.ENCODING);
-		final org.jsoup.nodes.Document doc = Jsoup.parse(html);
-
-		final Elements listing = doc.select(".listingChaine");
-		if (!listing.isEmpty()) {
-			final Element nav = listing.get(0);
-			for (final Element chaineElement : nav.children()) {
-				final Elements asElement = chaineElement.select("a");
-				for (Element aElement : asElement) {
-					if (aElement.hasAttr("href") && aElement.hasAttr("title")) {
-						final String url = aElement.attr("href");
-						final String name = aElement.attr("title");
-						final CategoryDTO categoryDTO = new CategoryDTO(
-								ClubicConf.NAME, name, getUrl(url),
-								ClubicConf.EXTENSION);
-						categoryDTO.setDownloadable(true);
-						categories.add(categoryDTO);
-						break;
+			final Elements listing = doc.select(".listingChaine");
+			if (!listing.isEmpty()) {
+				final Element nav = listing.get(0);
+				for (final Element chaineElement : nav.children()) {
+					final Elements asElement = chaineElement.select("a");
+					for (Element aElement : asElement) {
+						if (aElement.hasAttr("href") && aElement.hasAttr("title")) {
+							final String url = aElement.attr("href");
+							final String name = aElement.attr("title");
+							final CategoryDTO categoryDTO = new CategoryDTO(
+									ClubicConf.NAME, name, getUrl(url),
+									ClubicConf.EXTENSION);
+							categoryDTO.setDownloadable(true);
+							categories.add(categoryDTO);
+							break;
+						}
 					}
 				}
+				return categories;
 			}
-			return categories;
-		}
 
-		// Current Clubic /video page is a YouTube Shorts carousel (public embeds).
-		if (ESCAPED_VIDEO_SHORT_ID.matcher(html).find()
-				|| html.contains("data-video-id=")
-				|| html.contains("youtube.com/shorts/")) {
-			final CategoryDTO shorts = new CategoryDTO(ClubicConf.NAME,
-					ClubicConf.CATEGORY_SHORTS, ClubicConf.HOME_VIDEO_URL,
-					ClubicConf.EXTENSION);
-			shorts.setDownloadable(true);
-			categories.add(shorts);
-			return categories;
-		}
+			// Current Clubic /video page is a YouTube Shorts carousel (public embeds).
+			if (ESCAPED_VIDEO_SHORT_ID.matcher(html).find()
+					|| html.contains("data-video-id=")
+					|| html.contains("youtube.com/shorts/")) {
+				final CategoryDTO shorts = new CategoryDTO(ClubicConf.NAME,
+						ClubicConf.CATEGORY_SHORTS, ClubicConf.HOME_VIDEO_URL,
+						ClubicConf.EXTENSION);
+				shorts.setDownloadable(true);
+				categories.add(shorts);
+				return categories;
+			}
 
-		getLog().warn("provider=clubic operation=catalogue sourceUrl=" + ClubicConf.HOME_VIDEO_URL
-				+ " rootCause=listing-selectors-obsolete cookiesEnabled=false"
-				+ " note=public-video-html-no-longer-matches-legacy-scraper");
-		return categories;
+			getLog().warn("provider=clubic operation=catalogue sourceUrl=" + ClubicConf.HOME_VIDEO_URL
+					+ " rootCause=listing-selectors-obsolete cookiesEnabled=false"
+					+ " note=public-video-html-no-longer-matches-legacy-scraper");
+			return categories;
+		} catch (RuntimeException e) {
+			if (isCatalogueUnavailable(e)) {
+				getLog().warn("provider=clubic operation=catalogue sourceUrl=" + ClubicConf.HOME_VIDEO_URL
+						+ " rootCause=endpoint-unavailable cookiesEnabled=false"
+						+ " note=public-video-endpoint-unreachable-or-blocked cause=" + e.getClass().getSimpleName());
+				return categories;
+			}
+			throw e;
+		}
+	}
+
+	private static boolean isCatalogueUnavailable(final Throwable error) {
+		Throwable current = error;
+		final java.util.HashSet<Throwable> seen = new java.util.HashSet<Throwable>();
+		while (current != null && seen.add(current)) {
+			if (current instanceof java.net.UnknownHostException) {
+				return true;
+			}
+			if (current instanceof java.io.IOException) {
+				final String message = current.getMessage();
+				if (message != null && message.contains("HTTP response code: 403")) {
+					return true;
+				}
+			}
+			current = current.getCause();
+		}
+		return false;
 	}
 
 	Set<EpisodeDTO> parseYoutubeShorts(final CategoryDTO category, final String html) {
