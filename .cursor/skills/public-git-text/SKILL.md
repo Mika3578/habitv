@@ -7,4 +7,4 @@ description: Writes short generic git branches, commit subjects, and GitHub pull
 
 Canonical copy: [`.agents/skills/public-git-text/SKILL.md`](../../../.agents/skills/public-git-text/SKILL.md).
 
-Read **Public git text** in [`AGENTS.md`](../../../AGENTS.md) before branch, commit, or PR text.
+Project pointer: [`AGENTS.md`](../../../AGENTS.md) (Hard constraints / Routing).
