@@ -5,24 +5,32 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
+import java.io.File;
 import java.lang.reflect.Field;
 import java.util.Collections;
 import java.util.HashMap;
 
 import org.junit.After;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import com.dabi.habitv.api.plugin.api.PluginDownloaderInterface;
 import com.dabi.habitv.api.plugin.api.PluginDownloaderInterface.DownloadableState;
 import com.dabi.habitv.api.plugin.dto.DownloadParamDTO;
+import com.dabi.habitv.api.plugin.exception.DownloadFailedException;
 import com.dabi.habitv.api.plugin.holder.DownloaderPluginHolder;
 import com.dabi.habitv.api.plugin.holder.ProcessHolder;
 import com.dabi.habitv.framework.FrameworkConf;
 import com.dabi.habitv.framework.plugin.utils.CmdExecutor;
 
 public class YoutubePluginDownloaderCmdTest {
+
+	@Rule
+	public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
 	@Before
 	public void disablePreflight() {
@@ -88,6 +96,53 @@ public class YoutubePluginDownloaderCmdTest {
 		assertFalse(cmd.contains("--write-auto-sub"));
 		assertFalse(cmd.contains("--write-auto-subs"));
 		assertFalse(cmd.contains("--all-subs"));
+		assertFalse(cmd.contains("--ffmpeg-location"));
+	}
+
+	@Test
+	public void configuredFfmpegPathIsPassedAsFfmpegLocation() throws Exception {
+		final File ffmpeg = temporaryFolder.newFile("ffmpeg");
+		final HashMap<String, String> downloaderName2Bin = new HashMap<>();
+		downloaderName2Bin.put(YoutubeConf.NAME, "/usr/bin/yt-dlp");
+		downloaderName2Bin.put(FrameworkConf.FFMPEG, ffmpeg.getAbsolutePath());
+		final DownloaderPluginHolder downloaders = new DownloaderPluginHolder(
+				"/bin/sh -c #CMD#",
+				Collections.<String, PluginDownloaderInterface>emptyMap(),
+				downloaderName2Bin, "/tmp/out", "/tmp/idx", "/tmp/bin",
+				"/tmp/plugins");
+
+		final DownloadParamDTO param = new DownloadParamDTO(
+				"https://www.youtube.com/watch?v=jNQXAC9IVRw",
+				"/tmp/out/test.mp4", "mp4");
+
+		final ProcessHolder holder = new YoutubePluginDownloader()
+				.download(param, downloaders);
+		final String cmd = readCmd(holder);
+		assertTrue(cmd.contains("--ffmpeg-location \"" + ffmpeg.getAbsolutePath() + "\""));
+	}
+
+	@Test
+	public void missingAbsoluteFfmpegPathFailsBeforeLaunch() throws Exception {
+		final File missing = new File(temporaryFolder.getRoot(), "missing-ffmpeg");
+		final HashMap<String, String> downloaderName2Bin = new HashMap<>();
+		downloaderName2Bin.put(YoutubeConf.NAME, "/usr/bin/yt-dlp");
+		downloaderName2Bin.put(FrameworkConf.FFMPEG, missing.getAbsolutePath());
+		final DownloaderPluginHolder downloaders = new DownloaderPluginHolder(
+				"/bin/sh -c #CMD#",
+				Collections.<String, PluginDownloaderInterface>emptyMap(),
+				downloaderName2Bin, "/tmp/out", "/tmp/idx", "/tmp/bin",
+				"/tmp/plugins");
+
+		final DownloadParamDTO param = new DownloadParamDTO(
+				"https://www.youtube.com/watch?v=jNQXAC9IVRw",
+				"/tmp/out/test.mp4", "mp4");
+
+		try {
+			new YoutubePluginDownloader().download(param, downloaders);
+			fail("expected DownloadFailedException");
+		} catch (final DownloadFailedException expected) {
+			assertTrue(expected.getMessage().contains("ffmpeg"));
+		}
 	}
 
 	@Test
