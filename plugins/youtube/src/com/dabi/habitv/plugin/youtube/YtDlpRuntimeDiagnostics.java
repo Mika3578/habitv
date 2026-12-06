@@ -10,6 +10,7 @@ import org.apache.log4j.Logger;
 
 import com.dabi.habitv.api.plugin.exception.ExecutorFailedException;
 import com.dabi.habitv.api.plugin.exception.ExecutorOutputSanitizer;
+import com.dabi.habitv.framework.plugin.exception.HungProcessException;
 import com.dabi.habitv.framework.plugin.utils.CmdExecutor;
 
 /**
@@ -214,6 +215,11 @@ public final class YtDlpRuntimeDiagnostics {
 		final long startedAt = System.currentTimeMillis();
 		try {
 			versionExecutor.start();
+		} catch (final HungProcessException e) {
+			logPreflightOutcome(startedAt, e.getFullOuput());
+			LOG.warn("yt-dlp preflight timed out after " + preflightTimeoutMillis()
+					+ " ms; continuing without version-specific options.");
+			return "";
 		} catch (final ExecutorFailedException e) {
 			logPreflightOutcome(startedAt, e.getFullOuput());
 			throw asBootstrapFailureIfNeeded(versionCmd, e.getFullOuput(), executablePath, e);

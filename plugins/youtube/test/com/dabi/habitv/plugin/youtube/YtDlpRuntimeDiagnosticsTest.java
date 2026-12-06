@@ -181,4 +181,24 @@ public class YtDlpRuntimeDiagnosticsTest {
 		}
 	}
 
+	@Test
+	public void preflightVersionOutputSkipsHungPreflightAndReturnsEmptyVersion() {
+		final File parent = new File(System.getProperty("java.io.tmpdir"),
+				"habitv-preflight-fallback-" + UUID.randomUUID());
+		final File binDir = new File(parent, "bin");
+		assertTrue(binDir.mkdirs());
+		final String slowExecutable = OSUtils.isWindows()
+				? "powershell -NoProfile -Command \"Start-Sleep -Seconds 8\""
+				: "sh -c \"sleep 8\"";
+		YtDlpRuntimeDiagnostics.setPreflightTimeoutMillisForTests(400L);
+		try {
+			final String version = YtDlpRuntimeDiagnostics.preflightVersionOutput("",
+					slowExecutable, binDir.getAbsolutePath());
+			assertEquals("", version);
+		} finally {
+			YtDlpRuntimeDiagnostics.setPreflightTimeoutMillisForTests(null);
+			deleteRecursively(parent);
+		}
+	}
+
 }
