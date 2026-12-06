@@ -46,7 +46,7 @@ public class PluginManager {
 				pluginFactory.loadPlugins(PluginDownloaderInterface.class),
 				config.getDownloader(), config.getDownloadOuput(),
 				config.getIndexDir(), config.getBinDir(), config.getPluginDir(),
-				config.getEmbedSubtitles());
+				config.getEmbedSubtitles(), config.getYtDlpDownloadSettings());
 		providersHolder = new ProviderPluginHolder(
 				pluginFactory.loadPlugins(PluginProviderInterface.class));
 		exportersHolder = new ExporterPluginHolder(

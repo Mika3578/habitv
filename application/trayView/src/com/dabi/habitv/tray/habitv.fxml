@@ -328,6 +328,31 @@
 										<CheckBox fx:id="embedSubtitles"
 											mnemonicParsing="false" GridPane.columnIndex="1"
 											GridPane.rowIndex="10" />
+										<Label text="Qualité yt-dlp :"
+											GridPane.columnIndex="0" GridPane.rowIndex="11" />
+										<ComboBox fx:id="ytdlpQualityProfile"
+											GridPane.columnIndex="1" GridPane.rowIndex="11" />
+										<Label text="Format yt-dlp personnalisé (-f) :"
+											GridPane.columnIndex="0" GridPane.rowIndex="12" />
+										<TextField fx:id="ytdlpCustomFormat"
+											GridPane.columnIndex="1" GridPane.rowIndex="12" />
+										<Label text="Cookies navigateur (opt-in) :"
+											GridPane.columnIndex="0" GridPane.rowIndex="13" />
+										<TextField fx:id="ytdlpCookiesFromBrowser"
+											GridPane.columnIndex="1" GridPane.rowIndex="13" />
+										<Label text="Langues sous-titres (--sub-langs) :"
+											GridPane.columnIndex="0" GridPane.rowIndex="14" />
+										<TextField fx:id="ytdlpSubtitleLanguages"
+											GridPane.columnIndex="1" GridPane.rowIndex="14" />
+										<Label text="Écrire sous-titres (fichiers) :"
+											GridPane.columnIndex="0" GridPane.rowIndex="15" />
+										<CheckBox fx:id="ytdlpWriteSubtitles"
+											mnemonicParsing="false" GridPane.columnIndex="1"
+											GridPane.rowIndex="15" />
+										<Label text="Arguments yt-dlp avancés :"
+											GridPane.columnIndex="0" GridPane.rowIndex="16" />
+										<TextField fx:id="ytdlpExpertArgs"
+											GridPane.columnIndex="1" GridPane.rowIndex="16" />
 									</children>
 									<padding>
 										<Insets bottom="10.0" left="10.0" right="10.0" top="10.0" />

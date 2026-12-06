@@ -8,7 +8,11 @@ stays `youtube`; the binary contract is **yt-dlp** (`yt-dlp.exe` on Windows,
 ## Default commands
 
 Runtime placeholders (`#VIDEO_URL#`, `#FILE_DEST#`) are resolved by the framework.
-Authoritative flag strings live in `YoutubeConf` (`DUMP_CMD`, `DUMP_CMD_MP3`).
+Built-in **video** commands are assembled by `YtDlpBuiltInCommandBuilder`
+(quality profile, optional cookies, subtitles, expert args). MP3 categories still
+use `YoutubeConf.DUMP_CMD_MP3`. See [`ytdlp-cli-compatibility.md`](ytdlp-cli-compatibility.md)
+for profile mapping and opt-in flags.
+
 The [`providers.md`](providers.md#yt-dlp) section summarizes video vs MP3
 defaults and notes that routine video downloads do **not** enable subtitle
 write/embed unless configuration extends the command.

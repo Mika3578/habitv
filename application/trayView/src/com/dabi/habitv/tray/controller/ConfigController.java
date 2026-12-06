@@ -6,10 +6,13 @@ import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableValue;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
+import javafx.collections.FXCollections;
 import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
+import com.dabi.habitv.api.plugin.holder.YtDlpDownloadSettings;
 import com.dabi.habitv.core.config.Tf1PlusReplayHelperValues;
 import com.dabi.habitv.core.config.UserConfig;
 import com.dabi.habitv.core.config.YoutubeApiKeyConfig;
@@ -39,11 +42,30 @@ public class ConfigController extends BaseController {
 
 	private CheckBox embedSubtitles;
 
+	private ComboBox<String> ytdlpQualityProfile;
+
+	private TextField ytdlpCustomFormat;
+
+	private TextField ytdlpCookiesFromBrowser;
+
+	private TextField ytdlpSubtitleLanguages;
+
+	private CheckBox ytdlpWriteSubtitles;
+
+	private TextField ytdlpExpertArgs;
+
+	private static final String[] YTDLP_QUALITY_LABELS = new String[] {
+			"Meilleure qualité (défaut)", "1080p maximum", "720p", "Audio seul",
+			"Format personnalisé" };
+
 	public ConfigController(TextField downloadOuput, TextField nbrMaxAttempts,
 			TextField daemonCheckTimeSec, CheckBox autoUpdate,
 			TextField youtubeApiKey, TextField tf1plusEmail, PasswordField tf1plusPassword,
 			TextField tf1plusDevicePath, TextField tf1plusNM3u8dlRe,
-			TextField maxConcurrentDownloads, CheckBox embedSubtitles) {
+			TextField maxConcurrentDownloads, CheckBox embedSubtitles,
+			ComboBox<String> ytdlpQualityProfile, TextField ytdlpCustomFormat,
+			TextField ytdlpCookiesFromBrowser, TextField ytdlpSubtitleLanguages,
+			CheckBox ytdlpWriteSubtitles, TextField ytdlpExpertArgs) {
 		super();
 		this.downloadOuput = downloadOuput;
 		this.nbrMaxAttempts = nbrMaxAttempts;
@@ -56,9 +78,16 @@ public class ConfigController extends BaseController {
 		this.tf1plusNM3u8dlRe = tf1plusNM3u8dlRe;
 		this.maxConcurrentDownloads = maxConcurrentDownloads;
 		this.embedSubtitles = embedSubtitles;
+		this.ytdlpQualityProfile = ytdlpQualityProfile;
+		this.ytdlpCustomFormat = ytdlpCustomFormat;
+		this.ytdlpCookiesFromBrowser = ytdlpCookiesFromBrowser;
+		this.ytdlpSubtitleLanguages = ytdlpSubtitleLanguages;
+		this.ytdlpWriteSubtitles = ytdlpWriteSubtitles;
+		this.ytdlpExpertArgs = ytdlpExpertArgs;
 	}
 
 	public void init() {
+		ytdlpQualityProfile.setItems(FXCollections.observableArrayList(YTDLP_QUALITY_LABELS));
 		loadConfig();
 		addButtonActions();
 		addTooltips();
@@ -91,6 +120,18 @@ public class ConfigController extends BaseController {
 				"Nombre maximum de téléchargements d'épisodes exécutés en même temps (minimum 1)."));
 		embedSubtitles.setTooltip(new Tooltip(
 				"Intègre les sous-titres dans la vidéo téléchargée lorsqu'ils sont disponibles. Nécessite ffmpeg via le post-traitement yt-dlp."));
+		ytdlpQualityProfile.setTooltip(new Tooltip(
+				"Profil de qualité yt-dlp pour les téléchargements vidéo (plugin youtube / yt-dlp)."));
+		ytdlpCustomFormat.setTooltip(new Tooltip(
+				"Chaîne -f yt-dlp utilisée quand le profil est « Format personnalisé »."));
+		ytdlpCookiesFromBrowser.setTooltip(new Tooltip(
+				"Optionnel. Exemple : firefox ou chrome:Default. Laissez vide pour désactiver. HabiTV n'enregistre pas de cookies bruts."));
+		ytdlpSubtitleLanguages.setTooltip(new Tooltip(
+				"Liste de langues yt-dlp (--sub-langs) pour l'intégration ou l'écriture de sous-titres."));
+		ytdlpWriteSubtitles.setTooltip(new Tooltip(
+				"Écrit des fichiers de sous-titres séparés (--write-subs). Les sous-titres auto-générés restent désactivés."));
+		ytdlpExpertArgs.setTooltip(new Tooltip(
+				"Arguments yt-dlp supplémentaires (section avancée). Peuvent contenir des secrets : évitez de partager les journaux."));
 	}
 
 	/**
@@ -143,6 +184,16 @@ public class ConfigController extends BaseController {
 		maxConcurrentDownloads.setText(String.valueOf(Math.max(1,
 				userConfig.getMaxConcurrentDownloads())));
 		embedSubtitles.setSelected(userConfig.getEmbedSubtitles());
+		final YtDlpDownloadSettings ytDlp = userConfig.getYtDlpDownloadSettings();
+		ytdlpQualityProfile.getSelectionModel().select(
+				qualityLabelForProfile(ytDlp.getQualityProfile()));
+		ytdlpCustomFormat.setText(ytDlp.getCustomFormat() == null ? "" : ytDlp.getCustomFormat());
+		ytdlpCookiesFromBrowser.setText(ytDlp.getCookiesFromBrowser() == null ? ""
+				: ytDlp.getCookiesFromBrowser());
+		ytdlpSubtitleLanguages.setText(ytDlp.getSubtitleLanguages());
+		ytdlpWriteSubtitles.setSelected(ytDlp.isWriteSubtitles());
+		ytdlpExpertArgs.setText(ytDlp.getExpertArgs() == null ? "" : ytDlp.getExpertArgs());
+		updateYtDlpCustomFormatDisabled();
 	}
 
 	private void addButtonActions() {
@@ -322,9 +373,124 @@ public class ConfigController extends BaseController {
 			public void handle(ActionEvent arg0) {
 				UserConfig userConfig = getController().loadUserConfig();
 				userConfig.setEmbedSubtitles(embedSubtitles.isSelected());
+				if (embedSubtitles.isSelected()) {
+					ytdlpWriteSubtitles.setSelected(false);
+				}
 				saveConfig(userConfig);
+				saveYtDlpSettingsIfChanged();
 			}
 		});
+
+		final Runnable saveYtDlpSettings = new Runnable() {
+			@Override
+			public void run() {
+				saveYtDlpSettingsIfChanged();
+			}
+		};
+		triggersave(ytdlpCustomFormat, saveYtDlpSettings);
+		triggersave(ytdlpCookiesFromBrowser, saveYtDlpSettings);
+		triggersave(ytdlpSubtitleLanguages, saveYtDlpSettings);
+		triggersave(ytdlpExpertArgs, saveYtDlpSettings);
+
+		ytdlpQualityProfile.setOnAction(new EventHandler<ActionEvent>() {
+			@Override
+			public void handle(ActionEvent event) {
+				updateYtDlpCustomFormatDisabled();
+				saveYtDlpSettingsIfChanged();
+			}
+		});
+
+		ytdlpWriteSubtitles.setOnAction(new EventHandler<ActionEvent>() {
+			@Override
+			public void handle(ActionEvent event) {
+				if (ytdlpWriteSubtitles.isSelected()) {
+					embedSubtitles.setSelected(false);
+				}
+				saveYtDlpSettingsIfChanged();
+			}
+		});
+	}
+
+	private void saveYtDlpSettingsIfChanged() {
+		final UserConfig userConfig = getController().loadUserConfig();
+		final YtDlpDownloadSettings updated = readYtDlpSettingsFromUi();
+		final YtDlpDownloadSettings current = userConfig.getYtDlpDownloadSettings();
+		if (!settingsEqual(current, updated)) {
+			userConfig.setYtDlpDownloadSettings(updated);
+			saveConfig(userConfig);
+		}
+	}
+
+	private YtDlpDownloadSettings readYtDlpSettingsFromUi() {
+		final String profile = qualityProfileForLabel(ytdlpQualityProfile.getSelectionModel()
+				.getSelectedItem());
+		final String customFormat = normalize(ytdlpCustomFormat.getText());
+		return new YtDlpDownloadSettings(profile, customFormat,
+				normalize(ytdlpCookiesFromBrowser.getText()),
+				normalize(ytdlpSubtitleLanguages.getText()) == null
+						? YtDlpDownloadSettings.DEFAULT_SUBTITLE_LANGUAGES
+						: ytdlpSubtitleLanguages.getText().trim(),
+				ytdlpWriteSubtitles.isSelected(), normalize(ytdlpExpertArgs.getText()));
+	}
+
+	private void updateYtDlpCustomFormatDisabled() {
+		final boolean custom = YtDlpDownloadSettings.QUALITY_CUSTOM
+				.equals(qualityProfileForLabel(ytdlpQualityProfile.getSelectionModel().getSelectedItem()));
+		ytdlpCustomFormat.setDisable(!custom);
+	}
+
+	private static boolean settingsEqual(final YtDlpDownloadSettings left,
+			final YtDlpDownloadSettings right) {
+		return left.getQualityProfile().equals(right.getQualityProfile())
+				&& nullSafeEquals(left.getCustomFormat(), right.getCustomFormat())
+				&& nullSafeEquals(left.getCookiesFromBrowser(), right.getCookiesFromBrowser())
+				&& left.getSubtitleLanguages().equals(right.getSubtitleLanguages())
+				&& left.isWriteSubtitles() == right.isWriteSubtitles()
+				&& nullSafeEquals(left.getExpertArgs(), right.getExpertArgs());
+	}
+
+	private static boolean nullSafeEquals(final String left, final String right) {
+		return left == null ? right == null : left.equals(right);
+	}
+
+	private static String qualityProfileForLabel(final String label) {
+		if (label == null) {
+			return YtDlpDownloadSettings.QUALITY_BEST;
+		}
+		for (int i = 0; i < YTDLP_QUALITY_LABELS.length; i++) {
+			if (YTDLP_QUALITY_LABELS[i].equals(label)) {
+				switch (i) {
+				case 1:
+					return YtDlpDownloadSettings.QUALITY_MAX_1080P;
+				case 2:
+					return YtDlpDownloadSettings.QUALITY_720P;
+				case 3:
+					return YtDlpDownloadSettings.QUALITY_AUDIO_ONLY;
+				case 4:
+					return YtDlpDownloadSettings.QUALITY_CUSTOM;
+				default:
+					return YtDlpDownloadSettings.QUALITY_BEST;
+				}
+			}
+		}
+		return YtDlpDownloadSettings.QUALITY_BEST;
+	}
+
+	private static String qualityLabelForProfile(final String profile) {
+		final String normalized = YtDlpDownloadSettings.normalizeQualityProfile(profile);
+		if (YtDlpDownloadSettings.QUALITY_MAX_1080P.equals(normalized)) {
+			return YTDLP_QUALITY_LABELS[1];
+		}
+		if (YtDlpDownloadSettings.QUALITY_720P.equals(normalized)) {
+			return YTDLP_QUALITY_LABELS[2];
+		}
+		if (YtDlpDownloadSettings.QUALITY_AUDIO_ONLY.equals(normalized)) {
+			return YTDLP_QUALITY_LABELS[3];
+		}
+		if (YtDlpDownloadSettings.QUALITY_CUSTOM.equals(normalized)) {
+			return YTDLP_QUALITY_LABELS[4];
+		}
+		return YTDLP_QUALITY_LABELS[0];
 	}
 
 	private void triggersave(final Node eventTarget, final Runnable toExecute) {

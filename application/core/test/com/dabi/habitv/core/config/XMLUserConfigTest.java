@@ -3,6 +3,7 @@ package com.dabi.habitv.core.config;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
@@ -16,6 +17,7 @@ import org.junit.Before;
 import org.junit.Ignore;
 import org.junit.Test;
 
+import com.dabi.habitv.api.plugin.holder.YtDlpDownloadSettings;
 import com.dabi.habitv.configuration.entities.Configuration;
 
 public class XMLUserConfigTest {
@@ -32,6 +34,34 @@ public class XMLUserConfigTest {
 	public void embedSubtitlesDefaultsToFalseForNewConfig() throws Exception {
 		final XMLUserConfig userConfig = newConfigInstance();
 		assertFalse(userConfig.getEmbedSubtitles());
+	}
+
+	@Test
+	public void ytDlpDownloadSettingsDefaultToSafeBaseline() throws Exception {
+		final XMLUserConfig userConfig = newConfigInstance();
+		final YtDlpDownloadSettings settings = userConfig.getYtDlpDownloadSettings();
+		assertEquals(YtDlpDownloadSettings.QUALITY_BEST, settings.getQualityProfile());
+		assertEquals(YtDlpDownloadSettings.DEFAULT_SUBTITLE_LANGUAGES, settings.getSubtitleLanguages());
+		assertFalse(settings.isWriteSubtitles());
+	}
+
+	@Test
+	public void ytDlpDownloadSettingsRoundTrip() throws Exception {
+		final File file = File.createTempFile("habitv-config-", ".xml");
+		file.deleteOnExit();
+		Files.write(file.toPath(), minimalConfigWithoutMaxConcurrent().getBytes(
+				StandardCharsets.UTF_8));
+		final XMLUserConfig config = XMLUserConfig.readConfigForTest(file);
+		config.setYtDlpDownloadSettings(new YtDlpDownloadSettings(
+				YtDlpDownloadSettings.QUALITY_720P, null, "chrome",
+				"en,fr", true, "--retries 3"));
+		XMLUserConfig.saveConfig(file, config);
+		final YtDlpDownloadSettings reloaded = XMLUserConfig.readConfigForTest(file).getYtDlpDownloadSettings();
+		assertEquals(YtDlpDownloadSettings.QUALITY_720P, reloaded.getQualityProfile());
+		assertEquals("chrome", reloaded.getCookiesFromBrowser());
+		assertEquals("en,fr", reloaded.getSubtitleLanguages());
+		assertTrue(reloaded.isWriteSubtitles());
+		assertEquals("--retries 3", reloaded.getExpertArgs());
 	}
 
 	@Test
