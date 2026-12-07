@@ -7,17 +7,15 @@ listed at the bottom.
 
 ## Current direction (modernization program)
 
-Ordered migration off the Java 8 merge baseline. Keep `develop` buildable on
-Java 8 until the platform PR series lands; **priority** is no longer “park JDK
-work until providers and backlog hygiene finish.”
+Ordered migration: **JAXB Jakarta** landed on `develop` ([#306](https://github.com/Mika3578/habitv/pull/306));
+**Java 21 + OpenJFX + packaging** is the active platform step.
 
 1. **Platform — Java 21 + OpenJFX + packaging**
    Vehicle: PR [#237](https://github.com/Mika3578/habitv/pull/237) (Draft):
    `release 21`, explicit OpenJFX dependencies, packagers back in the reactor.
-   Rebase, resolve conflicts, address Snyk, flip required CI and
-   `docs/github-rulesets/protect-develop.json` at merge. Prerequisite or tight
-   parallel: dedicated **JAXB `javax` → `jakarta`** migration (not a blind
-   Dependabot major). Then **jpackage** native installers ([#173](https://github.com/Mika3578/habitv/issues/173)).
+   Rebase onto `develop`, resolve conflicts, address Snyk, flip required CI and
+   `docs/github-rulesets/protect-develop.json` at merge. Then **jpackage** native
+   installers ([#173](https://github.com/Mika3578/habitv/issues/173)).
 2. **yt-dlp download UX** — configured tool paths ([#167](https://github.com/Mika3578/habitv/issues/167)),
    single-file mux ([#160](https://github.com/Mika3578/habitv/issues/160)), binary
    publish and Windows diagnostics, execution hardening ([#169](https://github.com/Mika3578/habitv/issues/169),
@@ -32,7 +30,7 @@ work until providers and backlog hygiene finish.”
 
 Console fat JAR remains supported; GUI shipping moves to OpenJFX + `jpackage`
 after the runtime migration. Compatibility CI on 11/17/21/25 stays diagnostic
-until JAXB/JavaFX migrations and required-check alignment complete.
+until required-check alignment completes on Java 21.
 
 ## Scope
 
