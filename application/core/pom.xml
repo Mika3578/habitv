@@ -4,7 +4,7 @@
 	<parent>
 		<groupId>com.dabi.habitv</groupId>
 		<artifactId>application</artifactId>
-		<version>4.3.2-SNAPSHOT</version>
+		<version>4.3.3-SNAPSHOT</version>
 		<relativePath>../pom.xml</relativePath>
 	</parent>
 	<artifactId>core</artifactId>
@@ -19,8 +19,8 @@
 			<scope>test</scope>
 		</dependency>		
 		<dependency>
-			<groupId>javax.xml.bind</groupId>
-			<artifactId>jaxb-api</artifactId>
+			<groupId>jakarta.xml.bind</groupId>
+			<artifactId>jakarta.xml.bind-api</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.glassfish.jaxb</groupId>
@@ -143,6 +143,25 @@
 							<packageName>com.dabi.habitv.grabconfig.entities</packageName>
 							<outputDirectory>${jaxb.generated.dir}</outputDirectory>
 							<clearOutputDir>false</clearOutputDir>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-antrun-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>jaxb-generated-javax-to-jakarta</id>
+						<phase>process-sources</phase>
+						<goals>
+							<goal>run</goal>
+						</goals>
+						<configuration>
+							<target>
+								<replace dir="${jaxb.generated.dir}" includes="**/*.java"
+									token="javax.xml.bind" value="jakarta.xml.bind" />
+							</target>
 						</configuration>
 					</execution>
 				</executions>

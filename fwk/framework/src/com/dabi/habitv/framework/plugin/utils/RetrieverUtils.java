@@ -11,8 +11,8 @@ import java.net.MalformedURLException;
 import java.net.Proxy;
 import java.net.URL;
 
-import javax.xml.bind.JAXBContext;
-import javax.xml.bind.JAXBException;
+import jakarta.xml.bind.JAXBContext;
+import jakarta.xml.bind.JAXBException;
 
 import org.jsoup.Jsoup;
 
