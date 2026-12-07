@@ -1,0 +1,99 @@
+name: SBOM
+
+# Diagnostic supply-chain job: aggregate CycloneDX SBOM for the reactor,
+# scanned with OSV-Scanner. Results go to code scanning; not a required check.
+
+on:
+  push:
+    branches:
+      - develop
+    paths:
+      - "**/pom.xml"
+      - ".github/workflows/sbom.yml"
+  pull_request:
+    branches:
+      - develop
+    paths:
+      - ".github/workflows/sbom.yml"
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sbom-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CYCLONEDX_PLUGIN_VERSION: "2.9.3"
+  OSV_SCANNER_VERSION: "v2.7.1"
+  OSV_SCANNER_SHA256: "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
+
+jobs:
+  sbom:
+    name: sbom
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Temurin JDK 21
+        uses: ./.github/actions/setup-build-jdk
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Generate aggregate CycloneDX SBOM
+        run: |
+          mvn -B -ntp \
+            "org.cyclonedx:cyclonedx-maven-plugin:${CYCLONEDX_PLUGIN_VERSION}:makeAggregateBom" \
+            -DoutputFormat=json -DoutputName=bom -DincludeTestScope=false
+          cp target/bom.json target/habitv.cdx.json
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v7
+        with:
+          name: habitv-sbom
+          path: target/habitv.cdx.json
+          if-no-files-found: error
+
+      - name: Install OSV-Scanner
+        run: |
+          curl -fsSL -o "${RUNNER_TEMP}/osv-scanner" \
+            "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          echo "${OSV_SCANNER_SHA256}  ${RUNNER_TEMP}/osv-scanner" | sha256sum --check --strict
+          chmod +x "${RUNNER_TEMP}/osv-scanner"
+
+      - name: Scan SBOM
+        run: |
+          set +e
+          "${RUNNER_TEMP}/osv-scanner" scan source \
+            -L target/habitv.cdx.json \
+            --format sarif --output target/osv-results.sarif
+          status=$?
+          set -e
+          # 0 = no findings, 1 = findings (reported via SARIF); anything else is a tool error.
+          if [[ "$status" -gt 1 ]]; then
+            echo "::error::osv-scanner failed with exit code $status"
+            exit "$status"
+          fi
+          echo "osv-scanner exit code: $status"
+
+      - name: Upload SARIF to code scanning
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: target/osv-results.sarif
+          category: osv-scanner
