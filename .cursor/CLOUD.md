@@ -18,6 +18,12 @@ New Cloud tasks and branch recovery:
 Procedure: [`.agents/skills/public-git-text/SKILL.md`](../.agents/skills/public-git-text/SKILL.md).
 Fill [`.github/pull_request_template.md`](../.github/pull_request_template.md).
 
+## Modernization program
+
+JDK 21 + OpenJFX + packaging is the first platform priority; do not park the
+Java 21 migration vehicle indefinitely. Durable order:
+[`docs/modernization.md`](../docs/modernization.md) and [`AGENTS.md`](../AGENTS.md).
+
 ## Pull request review feedback
 
 Cloud Agents working a same-repository PR load
