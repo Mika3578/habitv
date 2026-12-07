@@ -7,6 +7,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
@@ -16,12 +18,11 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import com.dabi.habitv.api.plugin.api.PluginBaseInterface;
+import com.dabi.habitv.core.plugin.fixture.DummyConfiguredScriptHelper;
 import com.dabi.habitv.core.plugin.fixture.DummyExporterPlugin;
+import com.dabi.habitv.framework.plugin.utils.ConfiguredScriptCmdExecutor;
 
 public class PluginsLoaderTest {
-
-	private static final String FIXTURE_CLASS_RESOURCE = "/"
-			+ DummyExporterPlugin.class.getName().replace('.', '/') + ".class";
 
 	@Rule
 	public TemporaryFolder temporaryFolder = new TemporaryFolder();
@@ -54,6 +55,16 @@ public class PluginsLoaderTest {
 	}
 
 	@Test
+	public void pluginJarCanLoadClassesExtendingConfiguredScriptExecutor() throws Exception {
+		final File jar = writeConfiguredScriptHelperJar("configured-script-helper.jar");
+		try (URLClassLoader loader = new URLClassLoader(new URL[] { jar.toURI().toURL() },
+				PluginsLoaderTest.class.getClassLoader())) {
+			final Class<?> loaded = Class.forName(DummyConfiguredScriptHelper.class.getName(), true, loader);
+			assertTrue(ConfiguredScriptCmdExecutor.class.isAssignableFrom(loaded));
+		}
+	}
+
+	@Test
 	public void allFailuresStillReturnEmptyListWithoutThrowing() throws Exception {
 		final File missing = new File(temporaryFolder.getRoot(), "gone.jar");
 		final File corruptJar = temporaryFolder.newFile("broken.jar");
@@ -67,15 +78,22 @@ public class PluginsLoaderTest {
 		assertTrue(plugins.isEmpty());
 	}
 
+	private File writeConfiguredScriptHelperJar(final String fileName) throws IOException {
+		return writeClassJar(fileName, DummyConfiguredScriptHelper.class);
+	}
+
 	private File writeFixturePluginJar(final String fileName) throws IOException {
+		return writeClassJar(fileName, DummyExporterPlugin.class);
+	}
+
+	private File writeClassJar(final String fileName, final Class<?> clazz) throws IOException {
 		final File jarFile = temporaryFolder.newFile(fileName);
-		final String entryName = DummyExporterPlugin.class.getName().replace('.', '/')
-				+ ".class";
-		try (InputStream classBytes = PluginsLoaderTest.class
-				.getResourceAsStream(FIXTURE_CLASS_RESOURCE);
+		final String entryName = clazz.getName().replace('.', '/') + ".class";
+		final String resource = "/" + entryName;
+		try (InputStream classBytes = PluginsLoaderTest.class.getResourceAsStream(resource);
 				JarOutputStream jarOut = new JarOutputStream(new FileOutputStream(jarFile))) {
 			if (classBytes == null) {
-				throw new IOException("Missing fixture class resource: " + FIXTURE_CLASS_RESOURCE);
+				throw new IOException("Missing fixture class resource: " + resource);
 			}
 			jarOut.putNextEntry(new JarEntry(entryName));
 			final byte[] buffer = new byte[4096];
