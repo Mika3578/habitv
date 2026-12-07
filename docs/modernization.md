@@ -273,7 +273,13 @@ per change, offline fixtures first:
    OS (Windows MSI, macOS DMG 11+, Linux DEB/RPM on GTK3) built on their own
    runners, `jlink` runtime image with platform JavaFX jmods, Docker image
    for the console fat JAR. Supersedes the JavaFX 2.x self-contained
-   packaging (#173).
+   packaging ([#173](https://github.com/Mika3578/habitv/issues/173)).
+   **Decision (#173):** defer rewrite or retirement of legacy
+   `habiTv-linux` / `habiTv-windows` on the Java 8 baseline; do not
+   re-add those modules to the default reactor until the Java 21 / OpenJFX
+   runtime lands ([#237](https://github.com/Mika3578/habitv/pull/237)); then
+   implement this `jpackage` step instead of patching obsolete `jdk.home`
+   paths.
 3. **Artifacts** — attach SHA-256 checksums (and later the signed manifest
    from phase (c)) and the CycloneDX SBOM to each GitHub Release.
 4. **Update-site republish** (`Mika3578/habitv-repo`, GitHub Pages; last
@@ -298,9 +304,11 @@ per change, offline fixtures first:
 
 - Email plugin tests and sample `config.xml` still contain illustrative
   credentials — do not reuse; dedicated cleanup later.
-- `application/habiTv-linux` / `habiTv-windows` are out of reactor and
-  still assume `${jdk.home}` + JavaFX 2.x (see phase (g) packaging and
-  [#173](https://github.com/Mika3578/habitv/issues/173)).
+- Legacy `application/habiTv-linux` / `habiTv-windows` remain out of reactor
+  with `${jdk.home}` + JavaFX 2.x paths. Tracked decision: park on Java 8;
+  packaging work resumes in phase (g) after
+  [#237](https://github.com/Mika3578/habitv/pull/237) — see phase (g)
+  packaging ([#173](https://github.com/Mika3578/habitv/issues/173)).
 - Shade duplicate-class warnings on fat JARs (JAXB/Activation overlap)
   are a known packaging smell, not a docs task.
 - Snyk findings on the migration PR and required-checks alignment to
