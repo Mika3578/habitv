@@ -33,7 +33,7 @@ public final class YtDlpMuxValidation {
 		if (downloadOutput == null || downloadOutput.trim().isEmpty()) {
 			throw new DownloadFailedException(MUX_FAILED_MESSAGE);
 		}
-		final File output = new File(downloadOutput);
+		final File output = resolveMuxedOutputFile(new File(downloadOutput));
 		final List<File> sidecars = findAudioSidecars(output);
 		if (!sidecars.isEmpty()) {
 			throw new DownloadFailedException(MUX_FAILED_MESSAGE + " Leftover: " + sidecars.get(0).getName());
@@ -41,6 +41,24 @@ public final class YtDlpMuxValidation {
 		if (!output.isFile() || output.length() <= 0L) {
 			throw new DownloadFailedException(MUX_FAILED_MESSAGE);
 		}
+	}
+
+	/**
+	 * yt-dlp may append the merge container extension to an already-suffixed
+	 * temp path (for example {@code name.mp4.tmp} → {@code name.mp4.tmp.mp4}).
+	 */
+	static File resolveMuxedOutputFile(final File downloadOutput) {
+		if (downloadOutput == null) {
+			return null;
+		}
+		if (downloadOutput.isFile()) {
+			return downloadOutput;
+		}
+		final File withMp4Suffix = new File(downloadOutput.getPath() + ".mp4");
+		if (withMp4Suffix.isFile()) {
+			return withMp4Suffix;
+		}
+		return downloadOutput;
 	}
 
 	static List<File> findAudioSidecars(final File output) {

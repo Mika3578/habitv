@@ -27,6 +27,16 @@ public class YtDlpMuxValidationTest {
 	}
 
 	@Test
+	public void assertMuxedOutputAcceptsYtDlpAppendedMp4Suffix() throws Exception {
+		final File expected = new File(temporaryFolder.getRoot(), "episode.mp4.tmp");
+		final File written = new File(temporaryFolder.getRoot(), "episode.mp4.tmp.mp4");
+		writeBytes(written, new byte[] { 1, 2, 3, 4 });
+		YtDlpMuxValidation.assertMuxedOutput(expected.getAbsolutePath());
+		assertEquals(written.getAbsolutePath(),
+				YtDlpMuxValidation.resolveMuxedOutputFile(expected).getAbsolutePath());
+	}
+
+	@Test
 	public void assertMuxedOutputFailsWhenAudioSidecarRemains() throws Exception {
 		final File output = temporaryFolder.newFile("episode.mp4");
 		writeBytes(output, new byte[] { 1, 2, 3 });
