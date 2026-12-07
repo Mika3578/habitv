@@ -33,15 +33,7 @@ public class YoutubePluginDownloader extends BaseUpdatablePlugin implements Plug
 		final String cmdParam = downloadParam.getParam(FrameworkConf.PARAMETER_ARGS);
 		String builtInDump = null;
 		if (cmdParam == null) {
-			// For video downloads, audio quality is controlled by yt-dlp format selection.
-			// --audio-quality is intentionally not used here because it only applies to
-			// audio extraction/conversion with -x.
-			// Subtitle embedding is opt-in because default downloads should stay video/audio only and must not leave subtitle sidecar files.
-			// Auto-generated subtitles are intentionally not enabled here; they should be added later as a separate advanced option.
-			builtInDump = YoutubeConf.DUMP_CMD;
-			if (isEmbedSubtitlesEnabled(downloadParam)) {
-				builtInDump += YoutubeConf.DUMP_CMD_EMBED_SUBS;
-			}
+			builtInDump = YtDlpBuiltInCommandBuilder.buildBuiltInVideoCommand(downloadParam);
 		} else if (YoutubeConf.DUMP_CMD_MP3.equals(cmdParam)) {
 			builtInDump = YoutubeConf.DUMP_CMD_MP3;
 		} else {
@@ -153,11 +145,6 @@ public class YoutubePluginDownloader extends BaseUpdatablePlugin implements Plug
 		} else {
 			return DownloadableState.IMPOSSIBLE;
 		}
-	}
-
-	private boolean isEmbedSubtitlesEnabled(final DownloadParamDTO downloadParam) {
-		return Boolean.parseBoolean(downloadParam
-				.getParam(FrameworkConf.PARAMETER_EMBED_SUBTITLES));
 	}
 
 }

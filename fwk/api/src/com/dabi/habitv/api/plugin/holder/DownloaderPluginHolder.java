@@ -20,15 +20,26 @@ public final class DownloaderPluginHolder extends AbstractPluginHolder<PluginDow
 
 	private final boolean embedSubtitles;
 
+	private final YtDlpDownloadSettings ytDlpDownloadSettings;
+
 	public DownloaderPluginHolder(final String cmdProcessor, final Map<String, PluginDownloaderInterface> downloaderName2downloader,
 			final Map<String, String> downloaderName2BinPath, final String downloadOutputDir, final String indexDir, final String binDir, final String pluginDir) {
 		this(cmdProcessor, downloaderName2downloader, downloaderName2BinPath,
-				downloadOutputDir, indexDir, binDir, pluginDir, false);
+				downloadOutputDir, indexDir, binDir, pluginDir, false,
+				YtDlpDownloadSettings.defaults());
 	}
 
 	public DownloaderPluginHolder(final String cmdProcessor, final Map<String, PluginDownloaderInterface> downloaderName2downloader,
 			final Map<String, String> downloaderName2BinPath, final String downloadOutputDir, final String indexDir, final String binDir, final String pluginDir,
 			final boolean embedSubtitles) {
+		this(cmdProcessor, downloaderName2downloader, downloaderName2BinPath,
+				downloadOutputDir, indexDir, binDir, pluginDir, embedSubtitles,
+				YtDlpDownloadSettings.defaults());
+	}
+
+	public DownloaderPluginHolder(final String cmdProcessor, final Map<String, PluginDownloaderInterface> downloaderName2downloader,
+			final Map<String, String> downloaderName2BinPath, final String downloadOutputDir, final String indexDir, final String binDir, final String pluginDir,
+			final boolean embedSubtitles, final YtDlpDownloadSettings ytDlpDownloadSettings) {
 		super(downloaderName2downloader);
 		this.cmdProcessor = cmdProcessor;
 		this.downloaderName2BinPath = downloaderName2BinPath;
@@ -37,6 +48,8 @@ public final class DownloaderPluginHolder extends AbstractPluginHolder<PluginDow
 		this.binDir = binDir;
 		this.pluginDir = pluginDir;
 		this.embedSubtitles = embedSubtitles;
+		this.ytDlpDownloadSettings = ytDlpDownloadSettings == null ? YtDlpDownloadSettings.defaults()
+				: ytDlpDownloadSettings;
 	}
 
 	public String getBinPath(final String downloaderName) {
@@ -65,6 +78,10 @@ public final class DownloaderPluginHolder extends AbstractPluginHolder<PluginDow
 
 	public boolean isEmbedSubtitlesEnabled() {
 		return embedSubtitles;
+	}
+
+	public YtDlpDownloadSettings getYtDlpDownloadSettings() {
+		return ytDlpDownloadSettings;
 	}
 
 }

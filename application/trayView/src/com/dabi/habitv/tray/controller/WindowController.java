@@ -165,6 +165,24 @@ public class WindowController {
 	@FXML
 	private CheckBox embedSubtitles;
 
+	@FXML
+	private javafx.scene.control.ComboBox<String> ytdlpQualityProfile;
+
+	@FXML
+	private TextField ytdlpCustomFormat;
+
+	@FXML
+	private TextField ytdlpCookiesFromBrowser;
+
+	@FXML
+	private TextField ytdlpSubtitleLanguages;
+
+	@FXML
+	private CheckBox ytdlpWriteSubtitles;
+
+	@FXML
+	private TextField ytdlpExpertArgs;
+
 	private boolean trayMode = false;
 
 	public WindowController() {
@@ -229,8 +247,10 @@ public class WindowController {
 			new ConfigController(downloadOuput, nbrMaxAttempts,
 					daemonCheckTimeSec, autoUpdate, youtubeApiKey, tf1plusEmail,
 					tf1plusPassword, tf1plusDevicePath, tf1plusNM3u8dlRe,
-					maxConcurrentDownloads, embedSubtitles).init(controller,
-					manager, primaryStage);
+					maxConcurrentDownloads, embedSubtitles, ytdlpQualityProfile,
+					ytdlpCustomFormat, ytdlpCookiesFromBrowser,
+					ytdlpSubtitleLanguages, ytdlpWriteSubtitles, ytdlpExpertArgs)
+					.init(controller, manager, primaryStage);
 
 			controller.startDownloadCheckDemon();
 

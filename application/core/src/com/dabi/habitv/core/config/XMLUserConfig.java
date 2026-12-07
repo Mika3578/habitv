@@ -40,6 +40,7 @@ import com.dabi.habitv.configuration.entities.Configuration.UpdateConfig;
 import com.dabi.habitv.configuration.entities.Exporter.Subexporters;
 import com.dabi.habitv.configuration.entities.ObjectFactory;
 import com.dabi.habitv.configuration.entities.PluginSupport;
+import com.dabi.habitv.api.plugin.holder.YtDlpDownloadSettings;
 import com.dabi.habitv.framework.FrameworkConf;
 import com.dabi.habitv.framework.plugin.utils.OSUtils;
 import com.dabi.habitv.utils.DirUtils;
@@ -57,6 +58,12 @@ public class XMLUserConfig implements UserConfig {
 	private static final String TF1PLUS_MEDIAFLOW_URL = "tf1plusMediaflowUrl";
 	private static final String TF1PLUS_MEDIAFLOW_PASSWORD = "tf1plusMediaflowPassword";
 	private static final String TF1PLUS_PYTHON = "tf1plusPython";
+	private static final String YTDLP_QUALITY_PROFILE = "ytdlpQualityProfile";
+	private static final String YTDLP_CUSTOM_FORMAT = "ytdlpCustomFormat";
+	private static final String YTDLP_COOKIES_FROM_BROWSER = "ytdlpCookiesFromBrowser";
+	private static final String YTDLP_SUBTITLE_LANGUAGES = "ytdlpSubtitleLanguages";
+	private static final String YTDLP_WRITE_SUBTITLES = "ytdlpWriteSubtitles";
+	private static final String YTDLP_EXPERT_ARGS = "ytdlpExpertArgs";
 
 	private static final int DEFAULT_MAX_ATTEMPTS = 5;
 
@@ -722,6 +729,69 @@ public class XMLUserConfig implements UserConfig {
 			downloaders.getAny().add(
 					XMLUtils.buildAnyElement(EMBED_SUBTITLES, Boolean.TRUE
 							.toString()));
+		}
+	}
+
+	@Override
+	public YtDlpDownloadSettings getYtDlpDownloadSettings() {
+		return new YtDlpDownloadSettings(readDownloaderTag(YTDLP_QUALITY_PROFILE),
+				readDownloaderTag(YTDLP_CUSTOM_FORMAT),
+				readDownloaderTag(YTDLP_COOKIES_FROM_BROWSER),
+				readDownloaderTag(YTDLP_SUBTITLE_LANGUAGES),
+				Boolean.parseBoolean(readDownloaderTag(YTDLP_WRITE_SUBTITLES)),
+				readDownloaderTag(YTDLP_EXPERT_ARGS));
+	}
+
+	@Override
+	public void setYtDlpDownloadSettings(final YtDlpDownloadSettings settings) {
+		if (settings == null) {
+			return;
+		}
+		final Downloaders downloaders = loadDownloaders();
+		setDownloaderTag(downloaders, YTDLP_QUALITY_PROFILE, settings.getQualityProfile(),
+				!YtDlpDownloadSettings.QUALITY_BEST.equals(settings.getQualityProfile()));
+		setDownloaderTag(downloaders, YTDLP_CUSTOM_FORMAT, settings.getCustomFormat(),
+				settings.getCustomFormat() != null);
+		setDownloaderTag(downloaders, YTDLP_COOKIES_FROM_BROWSER, settings.getCookiesFromBrowser(),
+				settings.getCookiesFromBrowser() != null);
+		setDownloaderTag(downloaders, YTDLP_SUBTITLE_LANGUAGES, settings.getSubtitleLanguages(),
+				!YtDlpDownloadSettings.DEFAULT_SUBTITLE_LANGUAGES.equals(settings.getSubtitleLanguages()));
+		setDownloaderTag(downloaders, YTDLP_WRITE_SUBTITLES, Boolean.toString(settings.isWriteSubtitles()),
+				settings.isWriteSubtitles());
+		setDownloaderTag(downloaders, YTDLP_EXPERT_ARGS, settings.getExpertArgs(),
+				settings.getExpertArgs() != null);
+	}
+
+	private String readDownloaderTag(final String tagName) {
+		final Downloaders downloaders = config.getDownloadConfig() == null ? null
+				: config.getDownloadConfig().getDownloaders();
+		if (downloaders == null) {
+			return null;
+		}
+		for (final Object downloader : downloaders.getAny()) {
+			if (tagName.equals(XMLUtils.getTagName(downloader))) {
+				return normalizeValue(XMLUtils.getTagValue(downloader));
+			}
+		}
+		return null;
+	}
+
+	private void setDownloaderTag(final Downloaders downloaders, final String tagName, final String value,
+			final boolean keepWhenTrue) {
+		final Iterator<Object> iterator = downloaders.getAny().iterator();
+		while (iterator.hasNext()) {
+			final Object downloader = iterator.next();
+			if (tagName.equals(XMLUtils.getTagName(downloader))) {
+				if (!keepWhenTrue) {
+					iterator.remove();
+				} else if (value != null) {
+					XMLUtils.setTagValue(downloader, value);
+				}
+				return;
+			}
+		}
+		if (keepWhenTrue && value != null) {
+			downloaders.getAny().add(XMLUtils.buildAnyElement(tagName, value));
 		}
 	}
 

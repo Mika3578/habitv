@@ -6,6 +6,7 @@ import java.util.Map;
 import com.dabi.habitv.api.plugin.dto.ExportDTO;
 import com.dabi.habitv.api.plugin.dto.ProxyDTO;
 import com.dabi.habitv.api.plugin.dto.ProxyDTO.ProtocolEnum;
+import com.dabi.habitv.api.plugin.holder.YtDlpDownloadSettings;
 
 public interface UserConfig {
 
@@ -74,5 +75,9 @@ public interface UserConfig {
 	void setTf1PlusNM3u8dlRe(String nM3u8dlRePath);
 
 	Tf1PlusReplayHelperSettings getTf1PlusReplayHelperSettings();
+
+	YtDlpDownloadSettings getYtDlpDownloadSettings();
+
+	void setYtDlpDownloadSettings(YtDlpDownloadSettings settings);
 
 }

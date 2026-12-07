@@ -14,6 +14,7 @@ import com.dabi.habitv.api.plugin.exception.DownloadFailedException;
 import com.dabi.habitv.api.plugin.exception.ExecutorStoppedException;
 import com.dabi.habitv.api.plugin.exception.TechnicalException;
 import com.dabi.habitv.api.plugin.holder.DownloaderPluginHolder;
+import com.dabi.habitv.api.plugin.holder.YtDlpDownloadSettings;
 import com.dabi.habitv.api.plugin.holder.ProcessHolder;
 import com.dabi.habitv.api.plugin.pub.Publisher;
 import com.dabi.habitv.core.dao.DownloadedDAO;
@@ -173,7 +174,35 @@ public class DownloadTask extends AbstractEpisodeTask {
 			downloadParam.addParam(FrameworkConf.PARAMETER_EMBED_SUBTITLES,
 					Boolean.TRUE.toString());
 		}
+		applyYtDlpDownloadSettings(downloadParam, downloaders.getYtDlpDownloadSettings());
 		return downloadParam;
+	}
+
+	private static void applyYtDlpDownloadSettings(final DownloadParamDTO downloadParam,
+			final YtDlpDownloadSettings settings) {
+		if (settings == null) {
+			return;
+		}
+		downloadParam.addParam(FrameworkConf.PARAMETER_YTDLP_QUALITY_PROFILE,
+				settings.getQualityProfile());
+		if (settings.getCustomFormat() != null) {
+			downloadParam.addParam(FrameworkConf.PARAMETER_YTDLP_CUSTOM_FORMAT,
+					settings.getCustomFormat());
+		}
+		if (settings.getCookiesFromBrowser() != null) {
+			downloadParam.addParam(FrameworkConf.PARAMETER_YTDLP_COOKIES_FROM_BROWSER,
+					settings.getCookiesFromBrowser());
+		}
+		downloadParam.addParam(FrameworkConf.PARAMETER_YTDLP_SUBTITLE_LANGUAGES,
+				settings.getSubtitleLanguages());
+		if (settings.isWriteSubtitles()) {
+			downloadParam.addParam(FrameworkConf.PARAMETER_YTDLP_WRITE_SUBTITLES,
+					Boolean.TRUE.toString());
+		}
+		if (settings.getExpertArgs() != null) {
+			downloadParam.addParam(FrameworkConf.PARAMETER_YTDLP_EXPERT_ARGS,
+					settings.getExpertArgs());
+		}
 	}
 
 	@Override
