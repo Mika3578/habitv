@@ -3,7 +3,7 @@
 	<parent>
 		<groupId>com.dabi.habitv</groupId>
 		<artifactId>parent</artifactId>
-		<version>4.3.3-SNAPSHOT</version>
+		<version>4.3.4-SNAPSHOT</version>
 		<relativePath>../pom.xml</relativePath>
 	</parent>
 
@@ -11,13 +11,15 @@
 	<packaging>pom</packaging>
 
 	<name>habiTv application part</name>
-	<version>4.3.3-SNAPSHOT</version>
+	<version>4.3.4-SNAPSHOT</version>
 
 	<modules>
 		<module>core</module>
 		<module>consoleView</module>
 		<module>trayView</module>
 		<module>habiTv</module>
+		<module>habiTv-linux</module>
+		<module>habiTv-windows</module>
 	</modules>
 
 	<dependencyManagement>
