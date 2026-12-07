@@ -27,6 +27,28 @@ public class YtDlpMuxValidationTest {
 	}
 
 	@Test
+	public void assertMuxedOutputAcceptsYtDlpMergeSuffixOnTempPath() throws Exception {
+		final File expectedPath = new File(temporaryFolder.getRoot(), "episode1234567890123_channel_category.mp4.tmp");
+		final File muxed = new File(temporaryFolder.getRoot(), "episode1234567890123_channel_category.mp4.tmp.mp4");
+		writeBytes(muxed, new byte[] { 1, 2, 3 });
+		YtDlpMuxValidation.assertMuxedOutput(expectedPath.getAbsolutePath());
+		assertEquals(muxed, YtDlpMuxValidation.resolveMuxedOutputFile(expectedPath.getAbsolutePath()));
+	}
+
+	@Test
+	public void assertMuxedOutputFailsWhenOnlySplitStreamsRemain() throws Exception {
+		final File expectedPath = new File(temporaryFolder.getRoot(), "episode.mp4.tmp");
+		writeBytes(new File(temporaryFolder.getRoot(), "episode.mp4.tmp.f136.mp4"), new byte[] { 1 });
+		writeBytes(new File(temporaryFolder.getRoot(), "episode.mp4.tmp.f140.m4a"), new byte[] { 2 });
+		try {
+			YtDlpMuxValidation.assertMuxedOutput(expectedPath.getAbsolutePath());
+			fail("expected DownloadFailedException");
+		} catch (final DownloadFailedException expected) {
+			assertTrue(expected.getMessage().contains("episode.mp4.tmp.f140.m4a"));
+		}
+	}
+
+	@Test
 	public void assertMuxedOutputFailsWhenAudioSidecarRemains() throws Exception {
 		final File output = temporaryFolder.newFile("episode.mp4");
 		writeBytes(output, new byte[] { 1, 2, 3 });

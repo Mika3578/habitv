@@ -22,6 +22,9 @@ public final class YtDlpMuxValidation {
 	private static final List<String> AUDIO_EXTENSIONS = Collections.unmodifiableList(Arrays.asList(
 			".m4a", ".aac", ".opus", ".ogg", ".mp3", ".wma"));
 
+	private static final List<String> MERGE_CONTAINER_EXTENSIONS = Collections.unmodifiableList(Arrays.asList(
+			".mp4", ".mkv", ".webm", ".mov"));
+
 	private YtDlpMuxValidation() {
 	}
 
@@ -33,14 +36,37 @@ public final class YtDlpMuxValidation {
 		if (downloadOutput == null || downloadOutput.trim().isEmpty()) {
 			throw new DownloadFailedException(MUX_FAILED_MESSAGE);
 		}
-		final File output = new File(downloadOutput);
+		final File output = resolveMuxedOutputFile(downloadOutput);
 		final List<File> sidecars = findAudioSidecars(output);
 		if (!sidecars.isEmpty()) {
 			throw new DownloadFailedException(MUX_FAILED_MESSAGE + " Leftover: " + sidecars.get(0).getName());
 		}
-		if (!output.isFile() || output.length() <= 0L) {
+		if (!isNonEmptyFile(output)) {
 			throw new DownloadFailedException(MUX_FAILED_MESSAGE);
 		}
+	}
+
+	/**
+	 * yt-dlp may append the merge container extension when the output template
+	 * already ends with a dotted segment (for example {@code episode.mp4.tmp}
+	 * becomes {@code episode.mp4.tmp.mp4}).
+	 */
+	static File resolveMuxedOutputFile(final String downloadOutput) {
+		final File expected = new File(downloadOutput);
+		if (isNonEmptyFile(expected)) {
+			return expected;
+		}
+		for (final String extension : MERGE_CONTAINER_EXTENSIONS) {
+			final File candidate = new File(downloadOutput + extension);
+			if (isNonEmptyFile(candidate)) {
+				return candidate;
+			}
+		}
+		return expected;
+	}
+
+	private static boolean isNonEmptyFile(final File file) {
+		return file.isFile() && file.length() > 0L;
 	}
 
 	static List<File> findAudioSidecars(final File output) {
