@@ -39,6 +39,7 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 | Date | Commit | Change |
 |------|--------|--------|
+| TBD | PR [#303](https://github.com/Mika3578/habitv/pull/303) | Keep TF1+ helper executors loadable: `ConfiguredScriptCmdExecutor` stays on the application classpath for plugin JARs (#300) |
 | 2026-09-17 | TBD | Move tray Search and category-clean work off the JavaFX Application Thread (FxBackgroundRunner; was .run() instead of .start()) |
 | 2026-09-18 | TBD | Marshal tray AWT notifications onto the Event Dispatch Thread (AwtUiRunner); stop duplicate RetreiveEvent progression updates from DownloadController |
 | 2026-09-18 | TBD | Keep download-check daemon running after transient cycle failures (backoff + tray ERROR; stop only on shutdown) |
