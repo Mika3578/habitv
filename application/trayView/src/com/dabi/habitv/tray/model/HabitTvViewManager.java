@@ -5,7 +5,7 @@ import java.util.Map;
 import java.util.Observable;
 import java.util.Set;
 
-import javax.xml.bind.JAXBException;
+import jakarta.xml.bind.JAXBException;
 
 import org.apache.log4j.Logger;
 
