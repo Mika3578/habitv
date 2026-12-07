@@ -18,15 +18,11 @@ updates:
         update-types:
           - "minor"
           - "patch"
-    # Major bumps are allowed (opened as individual PRs for review) except
-    # for artifacts whose major release crosses into the jakarta.* namespace.
-    # Those would violate the Java 8 / no-jakarta-migration hard rule
-    # (AGENTS.md section 2) and must not be proposed automatically.
+    # Major bumps are opened as individual PRs for review. javax JAXB artifacts
+    # are retired after the dedicated Jakarta migration PR; Dependabot may
+    # propose jakarta.xml.bind and jaxb-runtime majors separately from #237.
     ignore:
       - dependency-name: "javax.xml.bind:jaxb-api"
-        update-types:
-          - "version-update:semver-major"
-      - dependency-name: "org.glassfish.jaxb:jaxb-runtime"
         update-types:
           - "version-update:semver-major"
       - dependency-name: "javax.mail:mail"
