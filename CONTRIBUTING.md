@@ -39,7 +39,9 @@ Allowed types: `feat`, `fix`, `refactor`, `perf`, `docs`, `test`,
 ## Validation
 
 Java baseline and build details: [`docs/development.md`](docs/development.md).
-Current compiler/CI: Java 8. Target: Java 21, then Java 25.
+Current merge baseline: Java 8. Active program: Java 21 + OpenJFX + packaging
+first, then yt-dlp and provider cleanup — see
+[`docs/modernization.md`](docs/modernization.md).
 
 | Change | Minimum |
 |--------|---------|

@@ -17,16 +17,22 @@ rules: [`.cursor/rules/`](.cursor/rules/). Adapter overview:
 Maven multi-module replay app (`fwk/`, `application/`, `plugins/`).
 Remote: `Mika3578/habitv`. Integration branch: `develop`.
 
-Build/runtime baseline: **Java 8**. Modernization target: **Java 21**
-(then 25). Do not treat 21/25 as supported until compiler and required CI
-change. Module-scoped migrations only — one concern per task.
+Build/runtime baseline on `develop`: **Java 8** until the Java 21 platform
+PR series merges. **Modernization target:** **Java 21** + OpenJFX + `jpackage`
+(then **Java 25**). Do not treat 21/25 as supported runtimes until compiler
+and required CI change. Module-scoped migrations only — one concern per task.
 
-Priorities: CI health → retrieval diagnostics → yt-dlp → providers →
-JDK/packaging migration.
+**Modernization program order** (see [`docs/modernization.md`](docs/modernization.md)):
+JDK 21 + OpenJFX + packaging → yt-dlp download UX → retire obsolete provider
+scrapers → Maven/CI hygiene tooling → selective provider restoration. Finish
+in-flight CI/correctness PRs on the current baseline without blocking the
+platform track.
 
 ## Hard constraints
 
-- Stay on Java 8 unless the task is an explicit JDK migration.
+- Do not widen Java 9+ language or APIs on `develop` outside an explicit
+  JDK/platform migration PR (target **21** first). Bugfix PRs stay on the
+  current merge baseline until the Java 21 gate lands.
 - Personal-use download scope and provider rules: [`docs/providers.md`](docs/providers.md).
 - Prefer offline fixtures; live tests only with `-Plive-provider-tests`.
 - No secrets, tokens, credentials, or machine paths in git. Scratch:

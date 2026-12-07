@@ -17,8 +17,8 @@ and `${jdk.home}`.
 | | |
 |--|--|
 | **Current build / runtime baseline** | **Java 8** bytecode and required CI |
-| **Active modernization target** | **Java 21** (not the merge baseline yet) |
-| **Next target** | **Java 25** |
+| **Active modernization program** | **Java 21** + OpenJFX + `jpackage`, then yt-dlp UX, provider purge, build hygiene — [`modernization.md`](modernization.md) |
+| **Next runtime target** | **Java 25** (after 21 soaks) |
 | `maven.compiler.release` | unset |
 
 Required `develop` checks are `validate-java8`,

@@ -5,20 +5,34 @@ work lives in GitHub issues and PRs; this page records the chosen order and the
 reasoning behind each tooling decision. Sources consulted in November 2026 are
 listed at the bottom.
 
-## Current direction
+## Current direction (modernization program)
 
-1. Keep the existing Maven application working on the **current Java 8**
-   baseline ([`development.md`](development.md)).
-2. Restore providers incrementally with offline fixtures, then live checks.
-3. Treat the console fat JAR as the supported baseline; JavaFX packaging
-   later.
-4. Finish yt-dlp as the YouTube-family tool plugin (binary publish, Windows
-   diagnostics) without mixing unrelated provider rewrites.
-5. Runtime move: **Java 21 + OpenJFX 21.0.7** — implemented in PR
-   [#237](https://github.com/Mika3578/habitv/pull/237) (Draft): compiler
-   baseline `release 21`, OpenJFX as explicit Maven dependencies, packaging
-   modules back in the reactor. Required CI alignment, then merge.
-   Diagnostic CI on 11/17/21/25 is not runtime support.
+Ordered migration off the Java 8 merge baseline. Keep `develop` buildable on
+Java 8 until the platform PR series lands; **priority** is no longer “park JDK
+work until providers and backlog hygiene finish.”
+
+1. **Platform — Java 21 + OpenJFX + packaging**
+   Vehicle: PR [#237](https://github.com/Mika3578/habitv/pull/237) (Draft):
+   `release 21`, explicit OpenJFX dependencies, packagers back in the reactor.
+   Rebase, resolve conflicts, address Snyk, flip required CI and
+   `docs/github-rulesets/protect-develop.json` at merge. Prerequisite or tight
+   parallel: dedicated **JAXB `javax` → `jakarta`** migration (not a blind
+   Dependabot major). Then **jpackage** native installers ([#173](https://github.com/Mika3578/habitv/issues/173)).
+2. **yt-dlp download UX** — configured tool paths ([#167](https://github.com/Mika3578/habitv/issues/167)),
+   single-file mux ([#160](https://github.com/Mika3578/habitv/issues/160)), binary
+   publish and Windows diagnostics, execution hardening ([#169](https://github.com/Mika3578/habitv/issues/169),
+   [#170](https://github.com/Mika3578/habitv/issues/170)). One concern per PR.
+3. **Retire obsolete provider scrapers** — graceful degradation umbrella
+   ([#175](https://github.com/Mika3578/habitv/issues/175)); triage legacy provider
+   drafts; remove or disable modules that cannot be maintained.
+4. **Build and CI hygiene** — Maven Wrapper, Enforcer, reproducible builds,
+   Spotless on a JDK 21 job, supply-chain and release automation (phases below).
+5. **Selective provider restoration** — offline fixtures first, one module per
+   change, after platform and yt-dlp are stable ([#261](https://github.com/Mika3578/habitv/issues/261)).
+
+Console fat JAR remains supported; GUI shipping moves to OpenJFX + `jpackage`
+after the runtime migration. Compatibility CI on 11/17/21/25 stays diagnostic
+until JAXB/JavaFX migrations and required-check alignment complete.
 
 ## Scope
 
@@ -59,10 +73,14 @@ legacy Java 8 Maven multi-module desktop applications.
 
 ## Phased roadmap
 
-Order reflects risk and value: unblock review throughput first, then fix
-correctness, then harden the supply chain, then add developer tooling, then
-the platform move, then breadth, then shipping. One concern per task and one
-module per change remain the standing rules.
+**Program order (2026):** platform (e + g packaging) → yt-dlp UX (b items that
+survive the JDK move) → provider purge/restoration split (f) → supply chain
+and build tooling (c + d) → release/site republish (g). Phase (a) backlog
+hygiene continues in parallel but does not block reactivating #237.
+
+One concern per task and one module per change remain the standing rules.
+Phases (a)–(g) below keep historical detail; execution follows the numbered
+program in **Current direction**, not the old “JDK last” sequencing.
 
 ### Phase a — PR backlog hygiene
 
@@ -89,7 +107,7 @@ and PRs; do not treat this table as a second backlog. Recommendation per PR:
 | [#224](https://github.com/Mika3578/habitv/pull/224), [#226](https://github.com/Mika3578/habitv/pull/226), [#227](https://github.com/Mika3578/habitv/pull/227), [#229](https://github.com/Mika3578/habitv/pull/229), [#230](https://github.com/Mika3578/habitv/pull/230), [#231](https://github.com/Mika3578/habitv/pull/231), [#233](https://github.com/Mika3578/habitv/pull/233), [#265](https://github.com/Mika3578/habitv/pull/265) | provider diagnostic drafts | Park for phase (f); rebase when that phase starts, or close when superseded |
 | [#225](https://github.com/Mika3578/habitv/pull/225) | RTBF provider | Park with other provider drafts; finish with fixtures when phase (f) reaches it |
 | [#235](https://github.com/Mika3578/habitv/pull/235) | category-tree logos | Low priority UI; finish or close later |
-| [#237](https://github.com/Mika3578/habitv/pull/237) | Java 21 migration | Parked conflicts; keep as the phase (e) vehicle |
+| [#237](https://github.com/Mika3578/habitv/pull/237) | Java 21 migration | **Active** phase (e) vehicle — rebase, Snyk, merge after JAXB if split |
 | [#253](https://github.com/Mika3578/habitv/pull/253) | parent SemVer enforcement | Rebase after #262; finish — it implements #252 |
 | [#261](https://github.com/Mika3578/habitv/pull/261) | yt-dlp priority docs | Rebase; check overlap with `docs/providers.md`, then finish |
 | [#262](https://github.com/Mika3578/habitv/pull/262) | CI governance gate | Rebase and finish before #253; pairs with phase (c)/(d) gates |
@@ -216,28 +234,31 @@ first (non-required check) until it is green for a full cycle:
 
 ### Phase e — Java 21 runtime migration
 
-Vehicle: PR [#237](https://github.com/Mika3578/habitv/pull/237). Sequence:
+Vehicle: PR [#237](https://github.com/Mika3578/habitv/pull/237). **First platform
+priority** in the modernization program (not deferred behind provider breadth).
+Sequence:
 
-1. Land phase (b)/(c) correctness fixes on the Java 8 baseline first; do not
-   mix runtime migration into bugfix PRs.
-2. Mechanical migration with OpenRewrite:
+1. Do not mix runtime migration into unrelated bugfix or provider PRs. Small
+   download correctness fixes may land on Java 8 until the baseline flips.
+2. Dedicated JAXB migration when required for a green Java 21 gate.
+3. Mechanical migration with OpenRewrite:
    `org.openrewrite.java.migrate.UpgradeToJava21` (composite — includes the
    17 step), `mvn rewrite:dryRun`, review the diff, then `mvn rewrite:run`.
    Note: `rewrite-migrate-java` is source-available; binaries come from the
    Moderne/Code Genome repository — acceptable for this project, record the
    provenance.
-3. Pre-migration audit: `mvn dependency:tree`, `jdeps --jdk-internals
+4. Pre-migration audit: `mvn dependency:tree`, `jdeps --jdk-internals
    --multi-release 21` to find JDK-internal API usage; prefer fixing
    libraries over sprinkling `--add-opens`.
-4. Known blockers, each a dedicated single-concern task per policy:
+5. Known blockers, each a dedicated single-concern task per policy:
    JAXB `javax.xml.bind` → `jakarta.xml.bind` (Dependabot already blocks
    accidental majors); JavaFX 2.x `jfxrt` → OpenJFX 21 explicit dependencies
    (#237 already drafts this); out-of-reactor `habiTv-linux` /
    `habiTv-windows` packagers (#173).
-5. CI alignment: after #237 lands, flip required checks from `java8` to
-   `java21` in `ci-maven.yml` and the rulesets, and retire the diagnostic
-   status of the compatibility jobs for 17/21.
-6. Java 25 is the next step after 21 soaks; OpenRewrite provides
+6. CI alignment: in the same PR series as #237, flip required checks from
+   `java8` to `java21` in `ci-maven.yml` and import the ruleset payload;
+   maintainers apply `protect-develop.json` on merge.
+7. Java 25 is the next step after 21 soaks; OpenRewrite provides
    `UpgradeToJava25`.
 
 ### Phase f — provider restoration
@@ -316,13 +337,18 @@ per change, offline fixtures first:
 
 ## Sequencing notes
 
-- Phases (a) and (b) can proceed in parallel; (c) items 1–2 are small and
-  unblock #166; (d) items 1–3 are safe groundwork independent of the
-  runtime move.
-- Do not start (e) before (b) is largely done: bug fixes land on the Java 8
-  baseline and must not chase a moving compiler.
-- Everything in (c) and (d) is additive tooling — each piece lands as its
-  own diagnostic CI job before any of it becomes required.
+- **Platform track:** phase (e) + packaging slice of (g) run first (#237,
+  then #173 / `jpackage`). Do not leave #237 parked for provider drafts.
+- **yt-dlp / download UX:** phase (b) high-impact items ([#167](https://github.com/Mika3578/habitv/issues/167),
+  [#160](https://github.com/Mika3578/habitv/issues/160)) follow or tightly
+  parallel stable Java 21 CI; avoid mixing into #237.
+- **Providers:** purge obsolete scrapers before large restoration pushes;
+  phase (f) restoration is last in the program order.
+- Phases (a) and open CI hygiene PRs proceed in parallel with (e) planning/rebase.
+- Phase (c) items 1–2 are small and unblock #166; (d) items 1–3 are best after
+  required CI uses JDK 21 (Spotless and similar need JVM 17+).
+- Everything in (c) and (d) is additive tooling — diagnostic CI first, then
+  required when green on `develop`.
 
 ## Sources
 
