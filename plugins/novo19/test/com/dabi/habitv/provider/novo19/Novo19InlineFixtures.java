@@ -25,6 +25,13 @@ final class Novo19InlineFixtures {
 			+ "\"title\":\"Episode Beta\",\"source\":{\"provider\":\"redbee\",\"type\":\"EPISODE\","
 			+ "\"id\":\"asset-series-beta-episode-beta\"}}},\"version\":\"0.9.1\"}";
 
+	static final String PLAYER_EPISODE_OBJECT_PLAYBACK_INFOS = "{\"page\":{\"type\":\"PLAYER\",\"id\":\"BFF|episode-player\","
+			+ "\"title\":\"Episode Gamma\",\"content\":{\"id\":\"asset-series-gamma-episode-gamma\",\"type\":\"EPISODE\","
+			+ "\"title\":\"Episode Gamma\",\"source\":{\"provider\":\"redbee\",\"type\":\"EPISODE\","
+			+ "\"id\":\"asset-series-gamma-episode-gamma\"}},\"playbackInfos\":{\"type\":\"COMPLETE\","
+			+ "\"assetId\":\"asset-series-gamma-episode-gamma\",\"player\":\"/player/series-gamma-episode-gamma\"}},"
+			+ "\"version\":\"0.9.1\"}";
+
 	static final String PLAYER_PODCAST_EPISODE_PAGE = "{\"page\":{\"type\":\"PLAYER\",\"id\":\"podcast-alpha-episode-alpha\","
 			+ "\"title\":\"Episode Alpha\",\"content\":{\"id\":\"asset-podcast-alpha-episode-alpha\",\"type\":\"PODCAST\","
 			+ "\"title\":\"Episode Alpha\",\"href\":\"/player/podcast-alpha-episode-alpha\",\"source\":{"
@@ -36,6 +43,14 @@ final class Novo19InlineFixtures {
 			+ "\"player\":\"/player/film-beta\"},{\"type\":\"TRAILER\",\"assetId\":\"asset-film-beta-trailer\","
 			+ "\"player\":\"/player/film-beta-trailer\"}],\"rails\":[{\"id\":\"reco\",\"title\":\"Recommendations\","
 			+ "\"src\":\"/api/1/public/frontends/web/pages/BFF%7Casset-details,film-beta/sections/reco/tiles\"}]},\"version\":\"0.9.1\"}";
+
+	/** Series detail: content.id is the show id; COMPLETE carries the playable episode asset. */
+	static final String SERIES_DETAILS_SHOW_ID_WITH_COMPLETE_PLAYBACK = "{\"page\":{\"type\":\"DETAILS\","
+			+ "\"id\":\"series-delta\",\"title\":\"Series Delta\",\"content\":{\"id\":\"series-delta_565BFFb\","
+			+ "\"type\":\"SERIE\",\"title\":\"Series Delta\",\"source\":{\"provider\":\"redbee\",\"type\":\"TV_SHOW\","
+			+ "\"id\":\"series-delta_565BFFb\"}},\"playbackInfos\":[{\"type\":\"COMPLETE\","
+			+ "\"assetId\":\"asset-series-delta-episode-delta\",\"player\":\"/player/series-delta-episode-delta\"}],"
+			+ "\"rails\":[]},\"version\":\"0.9.1\"}";
 
 	static final String HISTOIRE_PAGINATION_PAGE_1 = "{\"tiles\":[{\"id\":\"asset-theme-gamma\",\"type\":\"SERIE\","
 			+ "\"title\":\"Theme Gamma Programme\",\"href\":\"/details/theme-gamma-programme\",\"source\":{"
