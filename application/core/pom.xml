@@ -92,6 +92,19 @@
 							</target>
 						</configuration>
 					</execution>
+					<execution>
+						<id>jaxb-generated-javax-to-jakarta</id>
+						<phase>process-sources</phase>
+						<goals>
+							<goal>run</goal>
+						</goals>
+						<configuration>
+							<target>
+								<replace dir="${jaxb.generated.dir}" includes="**/*.java"
+									token="javax.xml.bind" value="jakarta.xml.bind" />
+							</target>
+						</configuration>
+					</execution>
 				</executions>
 			</plugin>
 			<plugin>
@@ -143,25 +156,6 @@
 							<packageName>com.dabi.habitv.grabconfig.entities</packageName>
 							<outputDirectory>${jaxb.generated.dir}</outputDirectory>
 							<clearOutputDir>false</clearOutputDir>
-						</configuration>
-					</execution>
-				</executions>
-			</plugin>
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-antrun-plugin</artifactId>
-				<executions>
-					<execution>
-						<id>jaxb-generated-javax-to-jakarta</id>
-						<phase>process-sources</phase>
-						<goals>
-							<goal>run</goal>
-						</goals>
-						<configuration>
-							<target>
-								<replace dir="${jaxb.generated.dir}" includes="**/*.java"
-									token="javax.xml.bind" value="jakarta.xml.bind" />
-							</target>
 						</configuration>
 					</execution>
 				</executions>
