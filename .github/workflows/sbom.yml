@@ -79,16 +79,23 @@ jobs:
 
       - name: Scan SBOM
         run: |
+          log="${RUNNER_TEMP}/osv-scanner.log"
           set +e
           "${RUNNER_TEMP}/osv-scanner" scan source \
             -L target/habitv.cdx.json \
-            --format sarif --output target/osv-results.sarif
-          status=$?
+            --format sarif --output target/osv-results.sarif 2>&1 | tee "$log"
+          status=${PIPESTATUS[0]}
           set -e
           # 0 = no findings, 1 = findings (reported via SARIF); anything else is a tool error.
           if [[ "$status" -gt 1 ]]; then
             echo "::error::osv-scanner failed with exit code $status"
             exit "$status"
+          fi
+          # Exit 1 can still carry an incomplete scan (for example a query timeout
+          # logged next to partial findings): treat logged errors as tool errors.
+          if [[ "$status" -eq 1 ]] && grep -qiE 'error|deadline exceeded|timed? ?out' "$log"; then
+            echo "::error::osv-scanner reported errors; scan may be incomplete"
+            exit 1
           fi
           echo "osv-scanner exit code: $status"
 
