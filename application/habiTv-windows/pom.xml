@@ -50,7 +50,20 @@
 								</goals>
 								<configuration>
 									<includeScope>runtime</includeScope>
-									<outputDirectory>${project.build.directory}/lib</outputDirectory>
+									<excludeGroupIds>org.openjfx</excludeGroupIds>
+									<outputDirectory>${project.build.directory}/jpackage-input</outputDirectory>
+								</configuration>
+							</execution>
+							<execution>
+								<id>copy-javafx-modules</id>
+								<phase>prepare-package</phase>
+								<goals>
+									<goal>copy-dependencies</goal>
+								</goals>
+								<configuration>
+									<includeGroupIds>org.openjfx</includeGroupIds>
+									<includeClassifiers>win</includeClassifiers>
+									<outputDirectory>${project.build.directory}/jpackage-input/javafx</outputDirectory>
 								</configuration>
 							</execution>
 						</executions>
@@ -80,9 +93,15 @@
 										<argument>--main-jar</argument>
 										<argument>habiTv-${project.version}.jar</argument>
 										<argument>--input</argument>
-										<argument>${project.build.directory}/lib</argument>
+										<argument>${project.build.directory}/jpackage-input</argument>
 										<argument>--dest</argument>
 										<argument>${project.build.directory}/installer</argument>
+										<argument>--java-options</argument>
+										<argument>-p</argument>
+										<argument>--java-options</argument>
+										<argument>$APPDIR/javafx</argument>
+										<argument>--java-options</argument>
+										<argument>--add-modules=javafx.controls,javafx.fxml,javafx.graphics,javafx.base</argument>
 									</arguments>
 								</configuration>
 							</execution>
