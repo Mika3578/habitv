@@ -168,30 +168,38 @@ public abstract class MyCheckBoxTreeCell<T> extends TreeCell<T> {
 		if (empty) {
 			setText(null);
 			setGraphic(null);
+			setTooltip(null);
 		} else {
 			StringConverter<TreeItem<T>> c = getConverter();
 			Callback<TreeItem<T>, ObservableValue<Boolean>> callback = getSelectedStateCallback();
 
 			// update the node content
 			String value = c.toString(getTreeItem());
+			// Cells are reused: rebuild the tooltip from scratch so a stale
+			// explanation never sticks to another category.
+			final StringBuilder tooltip = new StringBuilder();
 			if (isNew(item)) {
 				value += "*";
-				setTooltip(new Tooltip(
-						"Cette catégorie a été ajoutée ou modifiée lors de la dernière mise à jour."));
+				appendLine(tooltip,
+						"* : catégorie ajoutée ou modifiée lors de la dernière mise à jour.");
 			}
 			setText(value);
 			if (isBold(item)) {
 				setFont(Font.font(null, FontWeight.BOLD, getFont().getSize()));
-				setTooltip(new Tooltip(
-						"Des sous-catégories sont sélectionnées pour le téléchargement auto."));
+				appendLine(tooltip,
+						"Des sous-catégories sont sélectionnées pour le téléchargement auto.");
 			} else {
 				setFont(Font.font(null, FontWeight.NORMAL, getFont().getSize()));
 			}
 
 			if (isDeleted(item)) {
+				appendLine(tooltip,
+						"Cette catégorie n'est plus présente chez le fournisseur.");
+			}
+			setTooltip(tooltip.length() == 0 ? null : new Tooltip(tooltip.toString()));
+
+			if (isDeleted(item)) {
 				setTextFill(Color.GRAY);
-				setTooltip(new Tooltip(
-						"Cette catégorie n'est plus présente chez le fournisseur."));
 			} else {
 				if (isFailed(item)) {
 					setTextFill(Color.RED);
@@ -235,6 +243,13 @@ public abstract class MyCheckBoxTreeCell<T> extends TreeCell<T> {
 				}
 			}
 		}
+	}
+
+	private static void appendLine(final StringBuilder builder, final String line) {
+		if (builder.length() > 0) {
+			builder.append('\n');
+		}
+		builder.append(line);
 	}
 
 	protected abstract boolean isFailed(T item);
