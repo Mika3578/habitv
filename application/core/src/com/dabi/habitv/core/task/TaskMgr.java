@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.apache.log4j.Logger;
 
+import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
 import com.dabi.habitv.api.plugin.exception.TechnicalException;
 
 public class TaskMgr<T extends AbstractTask<R>, R> {
@@ -38,11 +39,22 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 		this.category2PoolSize = category2PoolSize;
 	}
 
+	/**
+	 * Canonical map key so equal episode instances share one queue entry.
+	 */
+	static Object resolveTaskKey(final Object object) {
+		if (object instanceof EpisodeDTO) {
+			return EpisodeIdentity.fromEpisode((EpisodeDTO) object);
+		}
+		return object;
+	}
+
 	public void addTask(final Object object, final T task) {
 		addTask(object, task, DEFAULT);
 	}
 
 	public synchronized void addTask(final Object object, final T task, final String category) {
+		final Object key = resolveTaskKey(object);
 		task.adding();
 		ExecutorService executorService = category2ExecutorService.get(category);
 		if (executorService == null) {
@@ -56,11 +68,11 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 					+ category);
 		}
 		task.addedTo(category, executorService.submit(task));
-		object2Task.put(object, task);
+		object2Task.put(key, task);
 	}
 
 	public synchronized boolean hasQueuedOrActiveTask(final Object object) {
-		final T task = object2Task.get(object);
+		final T task = object2Task.get(resolveTaskKey(object));
 		return task != null && task.isQueuedOrActive();
 	}
 
@@ -137,7 +149,7 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 	}
 
 	public void cancelTask(Object object) {
-		T task = object2Task.get(object);
+		T task = object2Task.get(resolveTaskKey(object));
 		if (task != null) {
 			task.cancel();
 		}

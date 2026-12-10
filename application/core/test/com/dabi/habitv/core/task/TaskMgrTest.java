@@ -15,6 +15,8 @@ import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import com.dabi.habitv.api.plugin.dto.CategoryDTO;
+import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
 import com.dabi.habitv.api.plugin.exception.TechnicalException;
 
 public class TaskMgrTest {
@@ -93,7 +95,7 @@ public class TaskMgrTest {
 
 			@Override
 			protected void canceled() {
-				
+
 			}
 
 		};
@@ -344,6 +346,62 @@ public class TaskMgrTest {
 				return name;
 			}
 		};
+	}
+
+	@Test
+	public final void hasQueuedOrActiveTaskUsesEpisodeIdentity() {
+		taskMgr = new TaskMgr<AbstractTask<Object>, Object>(1, new TaskMgrListener() {
+
+			@Override
+			public void onAllTreatmentDone() {
+				allTreatmentDone = true;
+			}
+
+			@Override
+			public void onFailed(final Throwable throwable) {
+				allTreatmentDone = false;
+			}
+		}, null);
+		final CategoryDTO category = new CategoryDTO("plugin", "show", "show-id", "mp4");
+		final EpisodeDTO first = new EpisodeDTO(category, "episode", "http://example/ep-1");
+		final EpisodeDTO equalOtherInstance = new EpisodeDTO(category, "episode",
+				"http://example/ep-1");
+		final AbstractTask<Object> task = buildSleepTask("identity-task", 500);
+		taskMgr.addTask(first, task);
+		assertTrue(taskMgr.hasQueuedOrActiveTask(equalOtherInstance));
+		assertEquals(EpisodeIdentity.fromEpisode(first),
+				TaskMgr.resolveTaskKey(equalOtherInstance));
+		taskMgr.shutdown(2000);
+	}
+
+	@Test
+	public final void cancelTaskUsesEpisodeIdentity() {
+		taskMgr = new TaskMgr<AbstractTask<Object>, Object>(1, new TaskMgrListener() {
+
+			@Override
+			public void onAllTreatmentDone() {
+				allTreatmentDone = true;
+			}
+
+			@Override
+			public void onFailed(final Throwable throwable) {
+				allTreatmentDone = false;
+			}
+		}, null);
+		final CategoryDTO category = new CategoryDTO("plugin", "show", "show-id", "mp4");
+		final EpisodeDTO first = new EpisodeDTO(category, "episode", "http://example/ep-2");
+		final EpisodeDTO equalOtherInstance = new EpisodeDTO(category, "episode",
+				"http://example/ep-2");
+		final AbstractTask<Object> task = buildSleepTask("cancel-identity-task", 2000);
+		taskMgr.addTask(first, task);
+		taskMgr.cancelTask(equalOtherInstance);
+		assertTrue(waitForCondition(new Callable<Boolean>() {
+			@Override
+			public Boolean call() {
+				return !taskMgr.hasQueuedOrActiveTask(first);
+			}
+		}, 2000));
+		taskMgr.shutdown(1000);
 	}
 
 	@Test

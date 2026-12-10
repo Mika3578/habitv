@@ -95,16 +95,23 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		this.maxAttempts = maxAttempts;
 	}
 
-	void retreiveEpisode(final Map<String, CategoryDTO> categoriesToGrab) {
+	synchronized void retreiveEpisode(final Map<String, CategoryDTO> categoriesToGrab) {
 		Collection<PluginProviderInterface> providerPlugins = getProviderPluginHolder().getPlugins();
 		searchPublisher.addNews(new SearchEvent(SearchStateEnum.STARTING, String.valueOf(providerPlugins.size())));
 		boolean oneTask = false;
+		boolean skippedOverlap = false;
 		for (final PluginProviderInterface provider : providerPlugins) {
 			CategoryDTO categoryPlugin = categoriesToGrab.get(provider.getName());
 			if (categoryPlugin != null) {
 				final Set<CategoryDTO> categories = categoryPlugin.getSubCategories();
 				if (categories != null && !categories.isEmpty()) {
-					searchMgr.addTask(categories, new SearchTask(provider, categories, this, searchPublisher, retreivePublisher,
+					final String providerKey = provider.getName();
+					if (searchMgr.hasQueuedOrActiveTask(providerKey)) {
+						LOG.info("Skipping overlapping refresh for provider " + providerKey);
+						skippedOverlap = true;
+						continue;
+					}
+					searchMgr.addTask(providerKey, new SearchTask(provider, categories, this, searchPublisher, retreivePublisher,
 							downloader, exporter));
 					oneTask = true;
 				} else {
@@ -112,7 +119,7 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 				}
 			}
 		}
-		if (!oneTask) {
+		if (!oneTask && !skippedOverlap) {
 			searchPublisher.addNews(new SearchEvent(SearchStateEnum.ALL_SEARCH_DONE));
 		}
 	}
