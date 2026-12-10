@@ -11,6 +11,7 @@ import com.dabi.habitv.api.plugin.dto.CategoryDTO;
 import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
 import com.dabi.habitv.api.plugin.dto.ProxyDTO;
 import com.dabi.habitv.api.plugin.dto.ProxyDTO.ProtocolEnum;
+import com.dabi.habitv.api.plugin.holder.HelperVideoQuality;
 import com.dabi.habitv.core.config.HabitTvConf;
 import com.dabi.habitv.core.config.UserConfig;
 import com.dabi.habitv.core.config.Tf1PlusReplayHelperProperties;
@@ -39,6 +40,7 @@ public final class CoreManager {
 		TokenReplacer.setCutSize(config.getFileNameCutSize());
 		applyYoutubeApiKey(config.getYoutubeApiKey());
 		applyTf1PlusPremiumReplay(config.getTf1PlusReplayHelperSettings());
+		HelperVideoQuality.applyConfiguredProfile(config.getHelperVideoQuality());
 		pluginManager = new PluginManager(config);
 		episodeManager = new EpisodeManager(pluginManager.getDownloadersHolder(), pluginManager.getExportersHolder(),
 		        pluginManager.getProvidersHolder(), taskName2PoolSizeMap, config.getMaxAttempts(),

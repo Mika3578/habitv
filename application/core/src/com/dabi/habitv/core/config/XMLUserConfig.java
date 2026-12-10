@@ -40,6 +40,7 @@ import com.dabi.habitv.configuration.entities.Configuration.UpdateConfig;
 import com.dabi.habitv.configuration.entities.Exporter.Subexporters;
 import com.dabi.habitv.configuration.entities.ObjectFactory;
 import com.dabi.habitv.configuration.entities.PluginSupport;
+import com.dabi.habitv.api.plugin.holder.HelperVideoQuality;
 import com.dabi.habitv.api.plugin.holder.YtDlpDownloadSettings;
 import com.dabi.habitv.framework.FrameworkConf;
 import com.dabi.habitv.framework.plugin.utils.OSUtils;
@@ -64,6 +65,7 @@ public class XMLUserConfig implements UserConfig {
 	private static final String YTDLP_SUBTITLE_LANGUAGES = "ytdlpSubtitleLanguages";
 	private static final String YTDLP_WRITE_SUBTITLES = "ytdlpWriteSubtitles";
 	private static final String YTDLP_EXPERT_ARGS = "ytdlpExpertArgs";
+	private static final String HELPER_VIDEO_QUALITY = "helperVideoQuality";
 
 	private static final int DEFAULT_MAX_ATTEMPTS = 5;
 
@@ -760,6 +762,19 @@ public class XMLUserConfig implements UserConfig {
 				settings.isWriteSubtitles());
 		setDownloaderTag(downloaders, YTDLP_EXPERT_ARGS, settings.getExpertArgs(),
 				settings.getExpertArgs() != null);
+	}
+
+	@Override
+	public String getHelperVideoQuality() {
+		return HelperVideoQuality.normalize(readDownloaderTag(HELPER_VIDEO_QUALITY));
+	}
+
+	@Override
+	public void setHelperVideoQuality(final String qualityProfile) {
+		final String normalized = HelperVideoQuality.normalize(qualityProfile);
+		final Downloaders downloaders = loadDownloaders();
+		setDownloaderTag(downloaders, HELPER_VIDEO_QUALITY, normalized,
+				!HelperVideoQuality.BEST.equals(normalized));
 	}
 
 	private String readDownloaderTag(final String tagName) {
