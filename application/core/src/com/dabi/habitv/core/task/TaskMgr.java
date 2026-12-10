@@ -148,7 +148,7 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 		}
 	}
 
-	public void cancelTask(Object object) {
+	public synchronized void cancelTask(Object object) {
 		T task = object2Task.get(resolveTaskKey(object));
 		if (task != null) {
 			task.cancel();
