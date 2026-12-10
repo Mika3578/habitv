@@ -43,14 +43,21 @@
 						<version>3.8.1</version>
 						<executions>
 							<execution>
-								<id>copy-installer-input</id>
-								<phase>prepare-package</phase>
+								<id>copy-main-jar</id>
+								<phase>package</phase>
 								<goals>
-									<goal>copy-dependencies</goal>
+									<goal>copy</goal>
 								</goals>
 								<configuration>
-									<includeScope>runtime</includeScope>
-									<excludeGroupIds>org.openjfx</excludeGroupIds>
+									<artifactItems>
+										<artifactItem>
+											<groupId>com.dabi.habitv</groupId>
+											<artifactId>habiTv</artifactId>
+											<version>${project.version}</version>
+											<type>jar</type>
+											<destFileName>habiTv-${project.version}.jar</destFileName>
+										</artifactItem>
+									</artifactItems>
 									<outputDirectory>${project.build.directory}/jpackage-input</outputDirectory>
 								</configuration>
 							</execution>
