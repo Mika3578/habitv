@@ -55,6 +55,11 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 
 	public synchronized void addTask(final Object object, final T task, final String category) {
 		final Object key = resolveTaskKey(object);
+		final T existing = object2Task.get(key);
+		if (existing != null && existing.isQueuedOrActive()) {
+			LOG.info("Skipping duplicate task for " + object + " because an equivalent task is already queued or active");
+			return;
+		}
 		task.adding();
 		ExecutorService executorService = category2ExecutorService.get(category);
 		if (executorService == null) {

@@ -44,6 +44,7 @@ public class EpisodeManagerRefreshSerializationTest {
 	public void retreiveEpisodeSkipsOverlappingProviderSearch() throws Exception {
 		final CountDownLatch enteredFindEpisode = new CountDownLatch(1);
 		final CountDownLatch releaseFindEpisode = new CountDownLatch(1);
+		final CountDownLatch firstSearchFinished = new CountDownLatch(1);
 		final CountDownLatch secondFindEpisode = new CountDownLatch(1);
 		final AtomicInteger findEpisodeCalls = new AtomicInteger();
 
@@ -63,6 +64,8 @@ public class EpisodeManagerRefreshSerializationTest {
 					} catch (final InterruptedException e) {
 						Thread.currentThread().interrupt();
 						throw new AssertionError("Interrupted while holding search", e);
+					} finally {
+						firstSearchFinished.countDown();
 					}
 				} else {
 					secondFindEpisode.countDown();
@@ -87,17 +90,21 @@ public class EpisodeManagerRefreshSerializationTest {
 		assertEquals("overlapping refresh must not enqueue a second search", 1,
 				findEpisodeCalls.get());
 		assertFalse("second SearchTask must not reach findEpisode while first is active",
-				secondFindEpisode.await(300, TimeUnit.MILLISECONDS));
+				secondFindEpisode.await(200, TimeUnit.MILLISECONDS));
 		assertEquals(1, findEpisodeCalls.get());
 
 		releaseFindEpisode.countDown();
-		assertFalse("no deferred second search after first completes",
-				secondFindEpisode.await(300, TimeUnit.MILLISECONDS));
+		assertTrue("first search should finish after release",
+				firstSearchFinished.await(5, TimeUnit.SECONDS));
+		assertFalse("skipped overlap must not leave a deferred second search",
+				secondFindEpisode.await(200, TimeUnit.MILLISECONDS));
 		assertEquals(1, findEpisodeCalls.get());
 	}
 
 	@Test
 	public void retreiveEpisodeAllowsRefreshAfterSearchCompletes() throws Exception {
+		final CountDownLatch firstFindEpisode = new CountDownLatch(1);
+		final CountDownLatch firstSearchFinished = new CountDownLatch(1);
 		final AtomicInteger findEpisodeCalls = new AtomicInteger();
 		final PluginProviderInterface provider = new PluginProviderInterface() {
 			@Override
@@ -107,7 +114,11 @@ public class EpisodeManagerRefreshSerializationTest {
 
 			@Override
 			public Set<EpisodeDTO> findEpisode(final CategoryDTO category) {
-				findEpisodeCalls.incrementAndGet();
+				final int call = findEpisodeCalls.incrementAndGet();
+				if (call == 1) {
+					firstFindEpisode.countDown();
+					firstSearchFinished.countDown();
+				}
 				return Collections.emptySet();
 			}
 
@@ -121,12 +132,14 @@ public class EpisodeManagerRefreshSerializationTest {
 		final Map<String, CategoryDTO> categoriesToGrab = buildCategoriesToGrab();
 		episodeManager.retreiveEpisode(categoriesToGrab);
 		assertTrue("first refresh should call findEpisode",
-				waitUntilCallsAtLeast(findEpisodeCalls, 1, 5000));
+				firstFindEpisode.await(5, TimeUnit.SECONDS));
+		assertTrue("first search should finish",
+				firstSearchFinished.await(5, TimeUnit.SECONDS));
 
 		final long deadline = System.currentTimeMillis() + 5000;
 		while (findEpisodeCalls.get() < 2 && System.currentTimeMillis() < deadline) {
-			Thread.sleep(25);
 			episodeManager.retreiveEpisode(categoriesToGrab);
+			Thread.sleep(25);
 		}
 		assertTrue("a later refresh must be allowed after the first search finishes",
 				findEpisodeCalls.get() >= 2);
@@ -143,18 +156,6 @@ public class EpisodeManagerRefreshSerializationTest {
 				new ExporterPluginHolder(Collections.emptyMap(), Collections.emptyList()),
 				new ProviderPluginHolder(providers), Collections.emptyMap(), null, 1,
 				indexDirRel + "-app");
-	}
-
-	private static boolean waitUntilCallsAtLeast(final AtomicInteger calls, final int expected,
-			final long timeoutMs) throws InterruptedException {
-		final long deadline = System.currentTimeMillis() + timeoutMs;
-		while (System.currentTimeMillis() < deadline) {
-			if (calls.get() >= expected) {
-				return true;
-			}
-			Thread.sleep(25);
-		}
-		return calls.get() >= expected;
 	}
 
 	private static Map<String, CategoryDTO> buildCategoriesToGrab() {
