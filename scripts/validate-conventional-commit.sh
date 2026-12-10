@@ -35,7 +35,7 @@ FIRST_LINE=$(echo "$MSG" | head -1)
 # Pattern: type(scope)[!]: subject (non-empty)
 COMMIT_HEADER_RE="^(${COMMIT_TYPES})\([a-z0-9\-]+\)!?: .+"
 if ! echo "$FIRST_LINE" | grep -qE "$COMMIT_HEADER_RE"; then
-    echo "❌ Invalid commit format"
+    echo "Invalid commit format"
     echo ""
     echo "Got: '$FIRST_LINE'"
     echo ""
@@ -51,17 +51,24 @@ if ! echo "$FIRST_LINE" | grep -qE "$COMMIT_HEADER_RE"; then
     exit 1
 fi
 
+# Subject line length (Conventional Commits / AGENTS.md)
+if [[ ${#FIRST_LINE} -gt 72 ]]; then
+    echo "Commit subject exceeds 72 characters (${#FIRST_LINE})"
+    echo "Got: '$FIRST_LINE'"
+    exit 1
+fi
+
 # Warn if breaking change via ! syntax
 if echo "$FIRST_LINE" | grep -qE "^(${COMMIT_TYPES})\([a-z0-9\-]+\)!:"; then
-    echo "⚠️  BREAKING CHANGE detected via ! syntax"
-    echo "   → This commit will bump MAJOR version"
+    echo "BREAKING CHANGE detected via ! syntax"
+    echo "  This commit will bump MAJOR version"
 fi
 
 # Warn if BREAKING CHANGE footer present
 if echo "$MSG" | grep -q "BREAKING CHANGE:"; then
-    echo "⚠️  BREAKING CHANGE detected"
-    echo "   → This commit will bump MAJOR version"
+    echo "BREAKING CHANGE detected"
+    echo "  This commit will bump MAJOR version"
 fi
 
-echo "✅ Valid Conventional Commit format"
+echo "Valid Conventional Commit format"
 exit 0

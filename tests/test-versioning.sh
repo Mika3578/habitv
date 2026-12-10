@@ -281,6 +281,14 @@ run_test "Invalid: empty message" \
     "$VALIDATE_SCRIPT ''" \
     1
 
+run_test "Invalid: subject longer than 72 characters" \
+    "$VALIDATE_SCRIPT 'fix(novo19): add a clearly oversized subject line that exceeds seventy-two chars'" \
+    1
+
+run_test "Valid: subject under 72 characters" \
+    "$VALIDATE_SCRIPT 'fix(novo19): restore download path when tools exist locally now'" \
+    0
+
 test_validate_message "Valid: multiline body with parentheses, quotes, backticks, and \$() text" \
     $'feat(test): validate message\n\nBody with (#260), "quotes", `backticks`, and $(literal text)' \
     0
