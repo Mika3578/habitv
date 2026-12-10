@@ -50,6 +50,22 @@ Native installers (opt-in profiles):
 `mvn -B -ntp -P linux-jpackage package` or
 `mvn -B -ntp -P windows-jpackage package`.
 
+## Run (GUI)
+
+The GUI fat JAR (`application/habiTv/target/habiTv-*-SNAPSHOT.jar`) does not
+shade OpenJFX. Copy runtime dependencies and the platform OpenJFX JARs
+(`javafx-*-linux.jar` or `javafx-*-win.jar`) into a `javafx/` directory, put
+the remaining JARs beside the GUI JAR, then launch:
+
+```bash
+java -p javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics,javafx.base \
+  -cp 'habiTv-4.3.4-SNAPSHOT.jar:…' com.dabi.habitv.HabitvLauncher
+```
+
+`mvn -B -ntp -pl application/trayView javafx:run` is an alternative during
+development. Native installers from `-P linux-jpackage` / `-P windows-jpackage`
+use the same module-path layout (`$APPDIR/javafx`) via `jpackage`.
+
 ## Run (console)
 
 Copy the fat JAR and the plugin JARs you need into a runtime directory
@@ -121,10 +137,15 @@ Ruleset JSON payloads (admin): `docs/github-rulesets/`.
 
 | Kind | GitHub context / job | Notes |
 |------|----------------------|--------|
+<<<<<<< HEAD
 | Required (stable aggregates) | `validate`, `deterministic-tests`, `compile-and-package` | Fixed names; each `needs` the current baseline worker |
 | Required (transition workers) | `validate-java8`, `deterministic-tests-java8`, `compile-and-package-java8` | Keep until ruleset drops them after the Java 21 baseline lands |
 | Required (other) | `dependency-review`, `Validate Version Bump Consistency` | Unchanged |
 | Aggregate (optional ruleset) | `habitv-ci-gate` | Rollup of the three stable aggregates |
+=======
+| Required (ruleset `protect-develop`) | `validate-java21`, `deterministic-tests-java21`, `compile-and-package-java21`, `dependency-review` | Must pass before merge to `develop` |
+| Aggregate (optional ruleset) | `habitv-ci-gate` | Single rollup of the three Java 21 jobs; add to ruleset when adopted |
+>>>>>>> 16f3f243 (fix(packaging): wire OpenJFX module path for GUI and jpackage)
 | Diagnostic | `compatibility-java17`, `compatibility-java21`, … | `continue-on-error`; not a supported runtime |
 | Diagnostic | `validate-macos`, `full-test-suite` | Signal only |
 | Organization | Snyk, optional review bots | Policy outside the repo; Dependabot JAXB majors via dedicated PRs |
