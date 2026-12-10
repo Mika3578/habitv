@@ -95,6 +95,9 @@ The update manifest may include an optional per-artifact SHA-256 checksum
 digest before replacing the local file and keeps the previous file on
 mismatch. When absent, download remains best-effort without integrity
 verification.
+The static-repository generators
+(`publish-repository-extras.ps1`, `generate_repository_metadata.py`) write
+the checksum for every plugin and tool entry.
 
 See [`development.md`](development.md). Disable with
 `-Dhabitv.update.enabled=false`. The old `dabiboo.free.fr` HTTP
