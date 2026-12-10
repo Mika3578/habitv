@@ -5,8 +5,10 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
@@ -22,6 +24,9 @@ import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
 import com.dabi.habitv.api.plugin.holder.DownloaderPluginHolder;
 import com.dabi.habitv.api.plugin.holder.ExporterPluginHolder;
 import com.dabi.habitv.api.plugin.holder.ProviderPluginHolder;
+import com.dabi.habitv.api.plugin.pub.Subscriber;
+import com.dabi.habitv.core.event.SearchEvent;
+import com.dabi.habitv.core.event.SearchStateEnum;
 
 /**
  * Overlapping refresh cycles must not start a second SearchTask for the same
@@ -80,11 +85,20 @@ public class EpisodeManagerRefreshSerializationTest {
 		};
 
 		episodeManager = buildEpisodeManager(provider, "target/test-refresh-serialization-index");
+		final List<SearchStateEnum> searchStates = new ArrayList<>();
+		episodeManager.getSearchPublisher().attach(new Subscriber<SearchEvent>() {
+			@Override
+			public void update(final SearchEvent event) {
+				searchStates.add(event.getState());
+			}
+		});
 		final Map<String, CategoryDTO> categoriesToGrab = buildCategoriesToGrab();
 		episodeManager.retreiveEpisode(categoriesToGrab);
 		assertTrue("first refresh should reach provider findEpisode",
 				enteredFindEpisode.await(5, TimeUnit.SECONDS));
 		assertEquals(1, findEpisodeCalls.get());
+		assertTrue(searchStates.contains(SearchStateEnum.STARTING));
+		final int startingBeforeOverlap = countStates(searchStates, SearchStateEnum.STARTING);
 
 		episodeManager.retreiveEpisode(categoriesToGrab);
 		assertEquals("overlapping refresh must not enqueue a second search", 1,
@@ -92,6 +106,9 @@ public class EpisodeManagerRefreshSerializationTest {
 		assertFalse("second SearchTask must not reach findEpisode while first is active",
 				secondFindEpisode.await(200, TimeUnit.MILLISECONDS));
 		assertEquals(1, findEpisodeCalls.get());
+		assertEquals("full skip must not publish another STARTING", startingBeforeOverlap,
+				countStates(searchStates, SearchStateEnum.STARTING));
+		assertFalse(searchStates.contains(SearchStateEnum.ALL_SEARCH_DONE));
 
 		releaseFindEpisode.countDown();
 		assertTrue("first search should finish after release",
@@ -99,6 +116,16 @@ public class EpisodeManagerRefreshSerializationTest {
 		assertFalse("skipped overlap must not leave a deferred second search",
 				secondFindEpisode.await(200, TimeUnit.MILLISECONDS));
 		assertEquals(1, findEpisodeCalls.get());
+	}
+
+	private static int countStates(final List<SearchStateEnum> states, final SearchStateEnum wanted) {
+		int count = 0;
+		for (final SearchStateEnum state : states) {
+			if (state == wanted) {
+				count++;
+			}
+		}
+		return count;
 	}
 
 	@Test
