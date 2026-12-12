@@ -18,7 +18,14 @@ public class MLSSoccerListingOfflineTest {
 			@Override
 			protected String getUrlContent(final String url) {
 				return "<!DOCTYPE html><html><body><p>no node-title</p></body></html>";
-			
+			}
+		};
+		final CategoryDTO category = new CategoryDTO(MLSSoccerConf.NAME, "Highlights",
+				"https://www.mlssoccer.com/videos/full-highlights", MLSSoccerConf.EXTENSION);
+		final Set<EpisodeDTO> episodes = plugin.findEpisode(category);
+		assertTrue(episodes.isEmpty());
+	}
+
 	@Test
 	public void findEpisodeReturnsEmptyWhenRetrievalFails() {
 		final MLSSoccerPluginManager plugin = new MLSSoccerPluginManager() {
@@ -30,12 +37,5 @@ public class MLSSoccerListingOfflineTest {
 		final CategoryDTO category = new CategoryDTO(MLSSoccerConf.NAME, "Highlights",
 				"https://www.mlssoccer.com/videos/full-highlights", MLSSoccerConf.EXTENSION);
 		assertTrue(plugin.findEpisode(category).isEmpty());
-	}
-}
-		};
-		final CategoryDTO category = new CategoryDTO(MLSSoccerConf.NAME, "Highlights",
-				"https://www.mlssoccer.com/videos/full-highlights", MLSSoccerConf.EXTENSION);
-		final Set<EpisodeDTO> episodes = plugin.findEpisode(category);
-		assertTrue(episodes.isEmpty());
 	}
 }
