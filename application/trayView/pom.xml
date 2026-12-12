@@ -4,7 +4,7 @@
 	<parent>
 		<groupId>com.dabi.habitv</groupId>
 		<artifactId>application</artifactId>
-		<version>4.3.3-SNAPSHOT</version>
+		<version>4.3.4-SNAPSHOT</version>
 		<relativePath>../pom.xml</relativePath>
 	</parent>
 	<artifactId>trayView</artifactId>
@@ -30,20 +30,18 @@
 		<!--
 		  On JDK 11+, JavaFX is no longer bundled with the JDK. Supply the
 		  JavaFX API as compile-only ("provided") dependencies so the reactor
-		  compiles on JDK 11+ build hosts. This is not a runtime migration:
-		  Java 8 remains the baseline. At runtime, HabitvLauncher still adds
+		  compiles on JDK 11+ build hosts. ${openjfx.version} is set by the
+		  JDK-banded profiles on application/pom.xml (never a single too-new
+		  OpenJFX for every JDK). This is not a runtime migration: Java 8
+		  remains the baseline. At runtime, HabitvLauncher still adds
 		  jfxrt.jar (or -Dhabitv.jfxrt.path) to the classpath, not JPMS
-		  module-path bootstrapping. See AGENTS.md hard rules
-		  ("javafx-modernization").
+		  module-path bootstrapping.
 		-->
 		<profile>
 			<id>javafx-openjfx-compile</id>
 			<activation>
 				<jdk>[11,)</jdk>
 			</activation>
-			<properties>
-				<openjfx.version>27.0.1.1</openjfx.version>
-			</properties>
 			<dependencies>
 				<dependency>
 					<groupId>org.openjfx</groupId>

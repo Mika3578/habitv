@@ -3,7 +3,7 @@
 	<parent>
 		<groupId>com.dabi.habitv</groupId>
 		<artifactId>application</artifactId>
-		<version>4.3.3-SNAPSHOT</version>
+		<version>4.3.4-SNAPSHOT</version>
 		<relativePath>../pom.xml</relativePath>
 	</parent>
 
@@ -31,22 +31,17 @@
 	</dependencies>
 	<profiles>
 		<!--
-		  On JDK 11+, JavaFX is no longer bundled with the JDK. Supply the
-		  JavaFX API as compile-only ("provided") dependencies so this module
-		  compiles on JDK 11+ build hosts. HabitvLauncher does not import
-		  JavaFX directly, but trayView does; match trayView's
-		  javafx-openjfx-compile profile. Not a runtime migration: Java 8
-		  remains the baseline and runtime still uses jfxrt.jar classpath
-		  bootstrapping via HabitvLauncher.
+		  On JDK 11+, supply OpenJFX as compile-only ("provided") deps so this
+		  module builds when trayView is on the classpath. ${openjfx.version}
+		  comes from application/pom.xml JDK-banded pins. Not a runtime
+		  migration: Java 8 remains the baseline; HabitvLauncher still uses
+		  jfxrt.jar classpath bootstrapping.
 		-->
 		<profile>
 			<id>javafx-openjfx-compile</id>
 			<activation>
 				<jdk>[11,)</jdk>
 			</activation>
-			<properties>
-				<openjfx.version>27.0.1.1</openjfx.version>
-			</properties>
 			<dependencies>
 				<dependency>
 					<groupId>org.openjfx</groupId>

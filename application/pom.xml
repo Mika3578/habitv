@@ -3,7 +3,7 @@
 	<parent>
 		<groupId>com.dabi.habitv</groupId>
 		<artifactId>parent</artifactId>
-		<version>4.3.3-SNAPSHOT</version>
+		<version>4.3.4-SNAPSHOT</version>
 		<relativePath>../pom.xml</relativePath>
 	</parent>
 
@@ -11,7 +11,7 @@
 	<packaging>pom</packaging>
 
 	<name>habiTv application part</name>
-	<version>4.3.3-SNAPSHOT</version>
+	<version>4.3.4-SNAPSHOT</version>
 
 	<modules>
 		<module>core</module>
@@ -29,4 +29,50 @@
 		</dependency>
 	</dependencies>
 	</dependencyManagement>
+
+	<!--
+	  OpenJFX compile-only pins by build JDK. GUI modules activate
+	  javafx-openjfx-compile on JDK 11+ and consume ${openjfx.version}.
+	  Do not pin a single newer OpenJFX for all JDKs (classfile mismatch).
+	  Mapping: docs/development.md (OpenJFX compile pins).
+	-->
+	<profiles>
+		<profile>
+			<id>openjfx-pin-jdk11</id>
+			<activation>
+				<jdk>[11,17)</jdk>
+			</activation>
+			<properties>
+				<!-- OpenJFX 17 min JDK 11; preferred over EOL 11.0.2 for JDK 11 hosts. -->
+				<openjfx.version>17.0.21</openjfx.version>
+			</properties>
+		</profile>
+		<profile>
+			<id>openjfx-pin-jdk17</id>
+			<activation>
+				<jdk>[17,21)</jdk>
+			</activation>
+			<properties>
+				<openjfx.version>17.0.21</openjfx.version>
+			</properties>
+		</profile>
+		<profile>
+			<id>openjfx-pin-jdk21</id>
+			<activation>
+				<jdk>[21,25)</jdk>
+			</activation>
+			<properties>
+				<openjfx.version>21.0.13.1</openjfx.version>
+			</properties>
+		</profile>
+		<profile>
+			<id>openjfx-pin-jdk25</id>
+			<activation>
+				<jdk>[25,)</jdk>
+			</activation>
+			<properties>
+				<openjfx.version>25.0.5.1</openjfx.version>
+			</properties>
+		</profile>
+	</profiles>
 </project>

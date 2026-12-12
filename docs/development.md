@@ -5,21 +5,22 @@ instead of restating compiler flags.
 
 ## Java baseline (current vs target)
 
-Verified against: root `pom.xml` `maven-compiler-plugin` (`<source>1.8</source>`
-`<target>1.8</target>`), no `maven.compiler.release`, no toolchains file,
-required jobs in `.github/workflows/ci-maven.yml` (`java-version: "8"`,
-Liberica `jdk+fx`), `.github/workflows/build.yml` (Temurin 8),
+Verified against: root `pom.xml` `maven-compiler-plugin`
+(`<release>${maven.compiler.release}</release>` with
+`maven.compiler.release` **8**), no toolchains file, required jobs in
+`.github/workflows/ci-maven.yml` (`java-version: "8"`, Liberica
+`jdk+fx`), `.github/workflows/build.yml` (Temurin 8),
 `.github/workflows/codeql.yml` (Liberica 8 `jdk+fx`). GUI modules still
-use JavaFX 2.x / `jfxrt` on Java 8. Out-of-reactor
-`habiTv-linux` / `habiTv-windows` pin `maven.compiler.source/target` 1.8
-and `${jdk.home}`.
+use JavaFX 2.x / `jfxrt` on Java 8 at **runtime**. Out-of-reactor
+`habiTv-linux` / `habiTv-windows` still pin source/target 1.8 and
+`${jdk.home}` until packaging migrates.
 
 | | |
 |--|--|
 | **Current build / runtime baseline** | **Java 8** bytecode and required CI |
 | **Active modernization program** | **Java 21** + OpenJFX + `jpackage`, then yt-dlp UX, provider purge, build hygiene — [`modernization.md`](modernization.md) |
 | **Next runtime target** | **Java 25** (after 21 soaks) |
-| `maven.compiler.release` | unset |
+| `maven.compiler.release` | `8` |
 
 Required `develop` checks are `validate-java8`,
 `deterministic-tests-java8`, `compile-and-package-java8`,
@@ -31,8 +32,26 @@ Do not introduce Java 9+ language or APIs until a dedicated migration
 changes the compiler and required CI.
 
 GUI work needs a **JavaFX-capable JDK 8** (Liberica Full 8 or Zulu 8 with
-FX). Plain Temurin 8 often has no JavaFX. JDK 11+ may compile via
-`javafx-openjfx-compile`; that is not a runtime migration.
+FX) for the supported runtime. Plain Temurin 8 often has no JavaFX.
+JDK 11+ **compile** uses profile `javafx-openjfx-compile` with a
+JDK-banded OpenJFX pin (below); that is not a runtime migration.
+
+### OpenJFX compile pins (JDK 11+ build hosts)
+
+Set on `application/pom.xml` profiles; consumed as `${openjfx.version}`
+by `trayView` / `habiTv`. Pins follow Gluon/OpenJFX min-JDK rules so a
+newer OpenJFX is never forced onto an older build JDK.
+
+| Build JDK | Profile id | OpenJFX pin | Notes |
+|-----------|------------|-------------|-------|
+| 8 | *(none)* | JDK-bundled `jfxrt` | Liberica/Zulu FX |
+| 11–16 | `openjfx-pin-jdk11` | **17.0.21** | OpenJFX 17 min JDK 11 |
+| 17–20 | `openjfx-pin-jdk17` | **17.0.21** | same LTS line |
+| 21–24 | `openjfx-pin-jdk21` | **21.0.13.1** | OpenJFX 21 min JDK 17 |
+| 25+ | `openjfx-pin-jdk25` | **25.0.5.1** | OpenJFX 25 min JDK 23 |
+
+Raise a pin only in a dedicated PR; do not let Dependabot bump OpenJFX
+across a min-JDK boundary without updating these bands.
 
 Prerequisites: JDK 8, Maven 3.6+, Git.
 Default reactor: **35** modules. Out of reactor:
