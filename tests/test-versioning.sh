@@ -478,6 +478,150 @@ else
 fi
 
 echo ""
+echo "=== validate-version-consistency.sh ==="
+CONSISTENCY_SCRIPT="$SCRIPT_DIR/scripts/validate-version-consistency.sh"
+
+# Repair stale child so the fixture is consistent at 1.1.0-SNAPSHOT again.
+python3 - "$APPLY_FIXTURE/application/app/pom.xml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read().replace("1.0.0-SNAPSHOT", "1.1.0-SNAPSHOT", 1)
+open(path, "w", encoding="utf-8", newline="\n").write(text)
+PY
+
+echo -n "Testing: consistency OK for aligned fixture with plugin override ... "
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: consistency fails on stale child parent ... "
+python3 - "$APPLY_FIXTURE/application/app/pom.xml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read().replace("1.1.0-SNAPSHOT", "1.0.0-SNAPSHOT", 1)
+open(path, "w", encoding="utf-8", newline="\n").write(text)
+PY
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+# restore
+python3 - "$APPLY_FIXTURE/application/app/pom.xml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read().replace("1.0.0-SNAPSHOT", "1.1.0-SNAPSHOT", 1)
+open(path, "w", encoding="utf-8", newline="\n").write(text)
+PY
+
+echo -n "Testing: consistency fails when non-plugin diverges ... "
+python3 - "$APPLY_FIXTURE/application/pom.xml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+# Change only the project version after </parent>, leave parent block alone.
+import re
+def repl(m):
+    return m.group(1) + "9.9.9-SNAPSHOT" + m.group(2)
+text2, n = re.subn(
+    r"(</parent>\s*<artifactId>\s*application\s*</artifactId>\s*<version>\s*)[^<]+(\s*</version>)",
+    repl,
+    text,
+    count=1,
+    flags=re.I | re.S,
+)
+if n != 1:
+    raise SystemExit("fixture rewrite failed")
+open(path, "w", encoding="utf-8", newline="\n").write(text2)
+PY
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+
+echo -n "Testing: consistency fails on hard-coded internal plugin dep ... "
+python3 - "$APPLY_FIXTURE/plugins/demo/pom.xml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+if "<dependencies>" not in text:
+    text = text.replace(
+        "</project>",
+        """  <dependencies>
+    <dependency>
+      <groupId>com.dabi.habitv</groupId>
+      <artifactId>framework</artifactId>
+      <version>1.0.0-SNAPSHOT</version>
+    </dependency>
+  </dependencies>
+</project>""",
+    )
+else:
+    text = text.replace(
+        "</dependencies>",
+        """    <dependency>
+      <groupId>com.dabi.habitv</groupId>
+      <artifactId>framework</artifactId>
+      <version>1.0.0-SNAPSHOT</version>
+    </dependency>
+  </dependencies>""",
+    )
+open(path, "w", encoding="utf-8", newline="\n").write(text)
+PY
+# Restore application project version so only the plugin dep fails.
+python3 - "$APPLY_FIXTURE/application/pom.xml" <<'PY'
+import sys, re
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+text2, n = re.subn(
+    r"(</parent>\s*<artifactId>\s*application\s*</artifactId>\s*<version>\s*)[^<]+(\s*</version>)",
+    r"\g<1>1.1.0-SNAPSHOT\2",
+    text,
+    count=1,
+    flags=re.I | re.S,
+)
+open(path, "w", encoding="utf-8", newline="\n").write(text2)
+PY
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+
+echo -n "Testing: consistency accepts parent bump already on tree ... "
+# Simulate a PR that already bumped parent: whole tree at 1.2.0-SNAPSHOT
+# except plugin override remains 1.0.1-SNAPSHOT.
+bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.2.0-SNAPSHOT >/dev/null
+# Fix demo plugin dep to use property after previous hard-code test.
+python3 - "$APPLY_FIXTURE/plugins/demo/pom.xml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read().replace(
+    "<version>1.0.0-SNAPSHOT</version>",
+    "<version>${project.parent.version}</version>",
+)
+open(path, "w", encoding="utf-8", newline="\n").write(text)
+PY
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo ""
 echo "=== Test Summary ==="
 echo "Passed: $TESTS_PASSED"
 echo "Failed: $TESTS_FAILED"

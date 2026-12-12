@@ -53,24 +53,39 @@ provider tests are opt-in (`-Plive-provider-tests`), not default CI.
 
 ## Parent / application versioning
 
-The reactor parent version in the root `pom.xml` drives `habiTv`,
-`trayView`, `core`, `framework`, and other modules that inherit it.
+`develop` stays on the current parent SNAPSHOT between releases. Do
+**not** bump the parent on ordinary product PRs. Raise the version
+deliberately at **release time**.
 
-Conventional Commit type on the PR title selects the SemVer bump
-(`feat` → minor, `fix` / `refactor` / `perf` → patch, breaking →
-major). CI **Validate Version Bump Consistency** enforces it.
+| Family | Modules | Version on `develop` |
+|--------|---------|----------------------|
+| Parent | root `pom.xml` | Shared SNAPSHOT (source of truth) |
+| Framework | `fwk/api`, `fwk/framework`, `fwk` | Aligned with parent |
+| Application | `application`, `core`, `consoleView`, `trayView`, `habiTv`, … | Aligned with parent |
+| Aggregators / helpers | `plugins/pom.xml`, `plugin-tester`, build publishers | Aligned with parent |
+| Provider / tool plugins | most `plugins/<id>` | Own override SNAPSHOT when set; else inherit parent |
 
-Apply a missing bump without rewriting plugin overrides:
+CI **Validate Version Bump Consistency** checks that every child
+`<parent><version>` matches the root, that non-plugin modules stay
+aligned, and that plugin overrides follow the rules below. It does
+**not** require a SemVer bump relative to the PR base. A PR that
+already carries a parent bump still passes when the tree is consistent.
+
+### Release-time parent bump
 
 ```bash
+# From Conventional Commit type (feat → minor, fix → patch, …):
 bash scripts/apply-parent-version-bump.sh --type feat
-bash scripts/apply-parent-version-bump.sh --to 4.2.0-SNAPSHOT --check
+# Or set an explicit next SNAPSHOT:
+bash scripts/apply-parent-version-bump.sh --to 4.4.0-SNAPSHOT
+bash scripts/apply-parent-version-bump.sh --to 4.4.0-SNAPSHOT --check
+bash scripts/validate-version-consistency.sh
 ```
 
-`--type … --check` probes whether a bump is still needed (fails until
-applied). After apply, verify with `--to <version> --check`.
-
-`chore`, `docs`, `test`, `ci`, and similar types do not bump the parent.
+`calculate-version-bump.sh` remains available for release planning.
+Follow-ups (not in this change): Maven `${revision}` + flatten, or
+release-please — see `docs/modernization.md` phase g and
+`docs/development.md`.
 
 ## Plugin versioning
 
@@ -82,11 +97,15 @@ requires an override:
 - user-facing configuration
 
 Do not bump for fixtures, CI, docs, or internal-only refactors.
-Inside a bumped plugin, depend on `api` / `framework` /
-`plugin-tester` with `${project.parent.version}`.
+Inside an overridden plugin, depend on `api` / `framework` /
+`plugin-tester` with `${project.parent.version}` (or omit the version
+when dependencyManagement supplies it). Never hard-code those versions.
 
-When the parent version changes, keep the plugin override as-is unless
-that plugin itself needs a user-visible bump.
+When the parent version changes at release, keep each plugin override
+as-is unless that plugin itself needs a user-visible bump. Plugin JARs
+ship and update separately via the HTTPS update repository: at plugin
+release time, raise only that module’s override, build its JAR, and
+republish the update site (`scripts/static-repo/`).
 
 ## Out of scope unless explicitly requested
 

@@ -62,7 +62,7 @@ become the required migration gate.
 | SBOM + OSV scan | Diagnostic: aggregate CycloneDX SBOM (artifact) scanned by OSV-Scanner, SARIF to code scanning; weekly and on `develop` POM changes | [`sbom.yml`](../.github/workflows/sbom.yml) |
 | Dependency review on PRs | `actions/dependency-review-action`, fails on high severity | `dependency-review.yml` |
 | Dependency updates | Dependabot: Maven weekly (grouped minor/patch, Jakarta-namespace majors ignored) + grouped GitHub Actions | [`dependabot.yml`](../.github/dependabot.yml) |
-| Conventional Commits + version bump consistency | CI validated | `validate-versions.yml` |
+| Conventional Commits + reactor version consistency | CI validated | `validate-versions.yml` (parent bump at release, not per PR) |
 | Agent policy layout checks | `agent-policy`, `agent-policy (windows)` | `agent-policy.yml` |
 | Branch protection | squash only, linear history, review-thread resolution, CodeQL and code-quality gates, no bypass actors | [`github-rulesets/`](github-rulesets/README.md) |
 | Editor formatting | `.editorconfig`, `.vscode/java-formatter.xml` (Eclipse formatter) | repository config |
