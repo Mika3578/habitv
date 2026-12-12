@@ -6,8 +6,11 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.After;
 import org.junit.AfterClass;
@@ -15,6 +18,8 @@ import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 
+import com.dabi.habitv.api.plugin.dto.CategoryDTO;
+import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
 import com.dabi.habitv.api.plugin.exception.TechnicalException;
 
 public class TaskMgrTest {
@@ -93,7 +98,7 @@ public class TaskMgrTest {
 
 			@Override
 			protected void canceled() {
-				
+
 			}
 
 		};
@@ -344,6 +349,160 @@ public class TaskMgrTest {
 				return name;
 			}
 		};
+	}
+
+	private AbstractTask<Object> buildLatchTask(final String name, final CountDownLatch entered,
+			final CountDownLatch release) {
+		return new AbstractTaskForTest() {
+
+			@Override
+			protected Object doCall() {
+				entered.countDown();
+				try {
+					assertTrue(release.await(5, TimeUnit.SECONDS));
+				} catch (final InterruptedException e) {
+					Thread.currentThread().interrupt();
+					fail();
+				}
+				return null;
+			}
+
+			@Override
+			protected void failed(final Throwable e) {
+				throw new TechnicalException(e);
+			}
+
+			@Override
+			public String toString() {
+				return name;
+			}
+		};
+	}
+
+	private TaskMgrListener countingListener() {
+		return new TaskMgrListener() {
+
+			@Override
+			public void onAllTreatmentDone() {
+				allTreatmentDone = true;
+			}
+
+			@Override
+			public void onFailed(final Throwable throwable) {
+				allTreatmentDone = false;
+			}
+		};
+	}
+
+	@Test
+	public final void hasQueuedOrActiveTaskUsesEpisodeIdentity() throws Exception {
+		taskMgr = new TaskMgr<AbstractTask<Object>, Object>(1, countingListener(), null);
+		final CategoryDTO category = new CategoryDTO("plugin", "show", "show-id", "mp4");
+		final EpisodeDTO first = new EpisodeDTO(category, "episode", "http://example/ep-1");
+		final EpisodeDTO equalOtherInstance = new EpisodeDTO(category, "episode",
+				"http://example/ep-1");
+		final CountDownLatch entered = new CountDownLatch(1);
+		final CountDownLatch release = new CountDownLatch(1);
+		final AbstractTask<Object> task = buildLatchTask("identity-task", entered, release);
+		taskMgr.addTask(first, task);
+		assertTrue(entered.await(5, TimeUnit.SECONDS));
+		try {
+			assertTrue(taskMgr.hasQueuedOrActiveTask(equalOtherInstance));
+			assertEquals(EpisodeIdentity.fromEpisode(first),
+					TaskMgr.resolveTaskKey(equalOtherInstance));
+		} finally {
+			release.countDown();
+		}
+		taskMgr.shutdown(2000);
+	}
+
+	@Test
+	public final void cancelTaskUsesEpisodeIdentity() throws Exception {
+		taskMgr = new TaskMgr<AbstractTask<Object>, Object>(1, countingListener(), null);
+		final CategoryDTO category = new CategoryDTO("plugin", "show", "show-id", "mp4");
+		final EpisodeDTO first = new EpisodeDTO(category, "episode", "http://example/ep-2");
+		final EpisodeDTO equalOtherInstance = new EpisodeDTO(category, "episode",
+				"http://example/ep-2");
+		final CountDownLatch entered = new CountDownLatch(1);
+		final CountDownLatch release = new CountDownLatch(1);
+		final AbstractTask<Object> task = buildLatchTask("cancel-identity-task", entered, release);
+		taskMgr.addTask(first, task);
+		assertTrue(entered.await(5, TimeUnit.SECONDS));
+		try {
+			taskMgr.cancelTask(equalOtherInstance);
+			assertTrue(waitForCondition(new Callable<Boolean>() {
+				@Override
+				public Boolean call() {
+					return !taskMgr.hasQueuedOrActiveTask(first);
+				}
+			}, 2000));
+		} finally {
+			release.countDown();
+		}
+		taskMgr.shutdown(1000);
+	}
+
+	@Test
+	public final void addTaskSkipsDuplicateEpisodeIdentityWhileActive() throws Exception {
+		taskMgr = new TaskMgr<AbstractTask<Object>, Object>(1, countingListener(), null);
+		final CategoryDTO category = new CategoryDTO("plugin", "show", "show-id", "mp4");
+		final EpisodeDTO first = new EpisodeDTO(category, "episode", "http://example/ep-3");
+		final EpisodeDTO equalOtherInstance = new EpisodeDTO(category, "episode",
+				"http://example/ep-3");
+		final CountDownLatch entered = new CountDownLatch(1);
+		final CountDownLatch release = new CountDownLatch(1);
+		final AtomicInteger runCount = new AtomicInteger();
+		final AbstractTask<Object> firstTask = new AbstractTaskForTest() {
+			@Override
+			protected Object doCall() {
+				runCount.incrementAndGet();
+				entered.countDown();
+				try {
+					assertTrue(release.await(5, TimeUnit.SECONDS));
+				} catch (final InterruptedException e) {
+					Thread.currentThread().interrupt();
+					fail();
+				}
+				return null;
+			}
+
+			@Override
+			protected void failed(final Throwable e) {
+				throw new TechnicalException(e);
+			}
+
+			@Override
+			public String toString() {
+				return "first-identity-task";
+			}
+		};
+		final AtomicInteger secondStarted = new AtomicInteger();
+		final AbstractTask<Object> secondTask = new AbstractTaskForTest() {
+			@Override
+			protected Object doCall() {
+				secondStarted.incrementAndGet();
+				return null;
+			}
+
+			@Override
+			protected void failed(final Throwable e) {
+				throw new TechnicalException(e);
+			}
+
+			@Override
+			public String toString() {
+				return "duplicate-identity-task";
+			}
+		};
+		taskMgr.addTask(first, firstTask);
+		assertTrue(entered.await(5, TimeUnit.SECONDS));
+		taskMgr.addTask(equalOtherInstance, secondTask);
+		assertEquals(1, runCount.get());
+		assertEquals(0, secondStarted.get());
+		assertTrue(taskMgr.hasQueuedOrActiveTask(equalOtherInstance));
+		release.countDown();
+		taskMgr.shutdown(2000);
+		assertEquals(0, secondStarted.get());
 	}
 
 	@Test

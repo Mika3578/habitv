@@ -1,0 +1,198 @@
+package com.dabi.habitv.core.mgr;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.junit.After;
+import org.junit.Test;
+
+import com.dabi.habitv.api.plugin.api.PluginProviderInterface;
+import com.dabi.habitv.api.plugin.dto.CategoryDTO;
+import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
+import com.dabi.habitv.api.plugin.holder.DownloaderPluginHolder;
+import com.dabi.habitv.api.plugin.holder.ExporterPluginHolder;
+import com.dabi.habitv.api.plugin.holder.ProviderPluginHolder;
+import com.dabi.habitv.api.plugin.pub.Subscriber;
+import com.dabi.habitv.core.event.SearchEvent;
+import com.dabi.habitv.core.event.SearchStateEnum;
+
+/**
+ * Overlapping refresh cycles must not start a second SearchTask for the same
+ * provider while one is still queued or active. Offline and latch-driven.
+ */
+public class EpisodeManagerRefreshSerializationTest {
+
+	private static final String PROVIDER = "test-provider";
+
+	private EpisodeManager episodeManager;
+
+	@After
+	public void tearDown() {
+		if (episodeManager != null) {
+			episodeManager.forceEnd();
+		}
+	}
+
+	@Test
+	public void retreiveEpisodeSkipsOverlappingProviderSearch() throws Exception {
+		final CountDownLatch enteredFindEpisode = new CountDownLatch(1);
+		final CountDownLatch releaseFindEpisode = new CountDownLatch(1);
+		final CountDownLatch firstSearchFinished = new CountDownLatch(1);
+		final CountDownLatch secondFindEpisode = new CountDownLatch(1);
+		final AtomicInteger findEpisodeCalls = new AtomicInteger();
+
+		final PluginProviderInterface provider = new PluginProviderInterface() {
+			@Override
+			public String getName() {
+				return PROVIDER;
+			}
+
+			@Override
+			public Set<EpisodeDTO> findEpisode(final CategoryDTO category) {
+				final int call = findEpisodeCalls.incrementAndGet();
+				if (call == 1) {
+					enteredFindEpisode.countDown();
+					try {
+						assertTrue(releaseFindEpisode.await(5, TimeUnit.SECONDS));
+					} catch (final InterruptedException e) {
+						Thread.currentThread().interrupt();
+						throw new AssertionError("Interrupted while holding search", e);
+					} finally {
+						firstSearchFinished.countDown();
+					}
+				} else {
+					secondFindEpisode.countDown();
+				}
+				return Collections.emptySet();
+			}
+
+			@Override
+			public Set<CategoryDTO> findCategory() {
+				return Collections.emptySet();
+			}
+		};
+
+		episodeManager = buildEpisodeManager(provider, "target/test-refresh-serialization-index");
+		final List<SearchStateEnum> searchStates = new ArrayList<>();
+		episodeManager.getSearchPublisher().attach(new Subscriber<SearchEvent>() {
+			@Override
+			public void update(final SearchEvent event) {
+				searchStates.add(event.getState());
+			}
+		});
+		final Map<String, CategoryDTO> categoriesToGrab = buildCategoriesToGrab();
+		episodeManager.retreiveEpisode(categoriesToGrab);
+		assertTrue("first refresh should reach provider findEpisode",
+				enteredFindEpisode.await(5, TimeUnit.SECONDS));
+		assertEquals(1, findEpisodeCalls.get());
+		assertTrue(searchStates.contains(SearchStateEnum.STARTING));
+		final int startingBeforeOverlap = countStates(searchStates, SearchStateEnum.STARTING);
+
+		episodeManager.retreiveEpisode(categoriesToGrab);
+		assertEquals("overlapping refresh must not enqueue a second search", 1,
+				findEpisodeCalls.get());
+		assertFalse("second SearchTask must not reach findEpisode while first is active",
+				secondFindEpisode.await(200, TimeUnit.MILLISECONDS));
+		assertEquals(1, findEpisodeCalls.get());
+		assertEquals("full skip must not publish another STARTING", startingBeforeOverlap,
+				countStates(searchStates, SearchStateEnum.STARTING));
+		assertFalse(searchStates.contains(SearchStateEnum.ALL_SEARCH_DONE));
+
+		releaseFindEpisode.countDown();
+		assertTrue("first search should finish after release",
+				firstSearchFinished.await(5, TimeUnit.SECONDS));
+		assertFalse("skipped overlap must not leave a deferred second search",
+				secondFindEpisode.await(200, TimeUnit.MILLISECONDS));
+		assertEquals(1, findEpisodeCalls.get());
+	}
+
+	private static int countStates(final List<SearchStateEnum> states, final SearchStateEnum wanted) {
+		int count = 0;
+		for (final SearchStateEnum state : states) {
+			if (state == wanted) {
+				count++;
+			}
+		}
+		return count;
+	}
+
+	@Test
+	public void retreiveEpisodeAllowsRefreshAfterSearchCompletes() throws Exception {
+		final CountDownLatch firstFindEpisode = new CountDownLatch(1);
+		final CountDownLatch firstSearchFinished = new CountDownLatch(1);
+		final AtomicInteger findEpisodeCalls = new AtomicInteger();
+		final PluginProviderInterface provider = new PluginProviderInterface() {
+			@Override
+			public String getName() {
+				return PROVIDER;
+			}
+
+			@Override
+			public Set<EpisodeDTO> findEpisode(final CategoryDTO category) {
+				final int call = findEpisodeCalls.incrementAndGet();
+				if (call == 1) {
+					firstFindEpisode.countDown();
+					firstSearchFinished.countDown();
+				}
+				return Collections.emptySet();
+			}
+
+			@Override
+			public Set<CategoryDTO> findCategory() {
+				return Collections.emptySet();
+			}
+		};
+
+		episodeManager = buildEpisodeManager(provider, "target/test-refresh-serialization-index-2");
+		final Map<String, CategoryDTO> categoriesToGrab = buildCategoriesToGrab();
+		episodeManager.retreiveEpisode(categoriesToGrab);
+		assertTrue("first refresh should call findEpisode",
+				firstFindEpisode.await(5, TimeUnit.SECONDS));
+		assertTrue("first search should finish",
+				firstSearchFinished.await(5, TimeUnit.SECONDS));
+
+		final long deadline = System.currentTimeMillis() + 5000;
+		while (findEpisodeCalls.get() < 2 && System.currentTimeMillis() < deadline) {
+			episodeManager.retreiveEpisode(categoriesToGrab);
+			Thread.sleep(25);
+		}
+		assertTrue("a later refresh must be allowed after the first search finishes",
+				findEpisodeCalls.get() >= 2);
+	}
+
+	private static EpisodeManager buildEpisodeManager(final PluginProviderInterface provider,
+			final String indexDirRel) {
+		final String indexDir = new File(indexDirRel).getAbsolutePath();
+		final HashMap<String, PluginProviderInterface> providers = new HashMap<>();
+		providers.put(PROVIDER, provider);
+		return new EpisodeManager(
+				new DownloaderPluginHolder("cmd", Collections.emptyMap(), Collections.emptyMap(),
+						indexDirRel + "-out", indexDir, "bin", "plugins"),
+				new ExporterPluginHolder(Collections.emptyMap(), Collections.emptyList()),
+				new ProviderPluginHolder(providers), Collections.emptyMap(), null, 1,
+				indexDirRel + "-app");
+	}
+
+	private static Map<String, CategoryDTO> buildCategoriesToGrab() {
+		final CategoryDTO root = new CategoryDTO(PROVIDER, "root", "root", "mp4");
+		final CategoryDTO selected = new CategoryDTO(PROVIDER, "show", "show-id", "mp4");
+		selected.setDownloadable(true);
+		selected.setSelected(true);
+		root.addSubCategory(selected);
+		final Map<String, CategoryDTO> categoriesToGrab = new HashMap<>();
+		categoriesToGrab.put(PROVIDER, root);
+		return categoriesToGrab;
+	}
+}
