@@ -4,7 +4,7 @@ import com.dabi.habitv.framework.FrameworkConf;
 
 public interface MLSSoccerConf {
 
-	String NAME = "mlssoccer";
+	String NAME = "MLSSoccerConf";
 
 	String VIDEO_HOME_URL = "https://www.mlssoccer.com";
 
