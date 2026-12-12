@@ -59,6 +59,7 @@ become the required migration gate.
 | Compatibility matrix 11/17/21/25, macOS + Windows validate | Present (diagnostic) | `ci-maven.yml`, `build.yml` |
 | Maven dependency cache in CI | Present (`setup-java` `cache: maven` in the shared JDK action) | [`.github/actions/setup-build-jdk`](../.github/actions/setup-build-jdk/action.yml) |
 | Static analysis | CodeQL + SonarCloud + Snyk | `codeql.yml`, SonarCloud, Snyk checks |
+| SBOM + OSV scan | Diagnostic: aggregate CycloneDX SBOM (artifact) scanned by OSV-Scanner, SARIF to code scanning; weekly and on `develop` POM changes | [`sbom.yml`](../.github/workflows/sbom.yml) |
 | Dependency review on PRs | `actions/dependency-review-action`, fails on high severity | `dependency-review.yml` |
 | Dependency updates | Dependabot: Maven weekly (grouped minor/patch, Jakarta-namespace majors ignored) + grouped GitHub Actions | [`dependabot.yml`](../.github/dependabot.yml) |
 | Conventional Commits + version bump consistency | CI validated | `validate-versions.yml` |
