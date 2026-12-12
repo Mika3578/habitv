@@ -1,0 +1,50 @@
+name: jpackage artifacts
+
+# Diagnostic CI: build Linux installer outputs as workflow artifacts only.
+# Does not publish GitHub Releases, tags, or release binaries.
+
+on:
+  pull_request:
+    branches:
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jpackage-artifacts-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-jpackage-artifact:
+    name: linux-jpackage-artifact
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Temurin JDK 21
+        uses: ./.github/actions/setup-build-jdk
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install jpackage Linux prerequisites
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fakeroot
+
+      - name: Build Linux installer (linux-jpackage profile)
+        run: mvn -B -ntp -pl application/habiTv-linux -am -P linux-jpackage package
+
+      - name: Upload installer output
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-jpackage-installer
+          path: application/habiTv-linux/target/installer/**
+          if-no-files-found: warn
+          retention-days: 7
