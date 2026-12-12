@@ -17,6 +17,7 @@ import com.dabi.habitv.api.plugin.dto.DownloadParamDTO;
 import com.dabi.habitv.api.plugin.exception.DownloadFailedException;
 import com.dabi.habitv.api.plugin.exception.ExecutorFailedException;
 import com.dabi.habitv.api.plugin.holder.DownloaderPluginHolder;
+import com.dabi.habitv.api.plugin.holder.HelperVideoQuality;
 import com.dabi.habitv.api.plugin.holder.ProcessHolder;
 
 final class Tf1PlusReplayHelperExecutor {
@@ -71,6 +72,8 @@ final class Tf1PlusReplayHelperExecutor {
 			argv.add("--n-m3u8dl-re");
 			argv.add(nM3u8);
 		}
+		argv.add("--quality");
+		argv.add(HelperVideoQuality.resolveConfigured());
 		return argv.toArray(new String[argv.size()]);
 	}
 

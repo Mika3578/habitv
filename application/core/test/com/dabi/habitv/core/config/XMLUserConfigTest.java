@@ -17,6 +17,7 @@ import org.junit.Before;
 import org.junit.Ignore;
 import org.junit.Test;
 
+import com.dabi.habitv.api.plugin.holder.HelperVideoQuality;
 import com.dabi.habitv.api.plugin.holder.YtDlpDownloadSettings;
 import com.dabi.habitv.configuration.entities.Configuration;
 
@@ -43,6 +44,24 @@ public class XMLUserConfigTest {
 		assertEquals(YtDlpDownloadSettings.QUALITY_BEST, settings.getQualityProfile());
 		assertEquals(YtDlpDownloadSettings.DEFAULT_SUBTITLE_LANGUAGES, settings.getSubtitleLanguages());
 		assertFalse(settings.isWriteSubtitles());
+	}
+
+	@Test
+	public void helperVideoQualityDefaultsToBest() throws Exception {
+		assertEquals(HelperVideoQuality.BEST, newConfigInstance().getHelperVideoQuality());
+	}
+
+	@Test
+	public void helperVideoQualityRoundTrip() throws Exception {
+		final File file = File.createTempFile("habitv-config-", ".xml");
+		file.deleteOnExit();
+		Files.write(file.toPath(), minimalConfigWithoutMaxConcurrent().getBytes(
+				StandardCharsets.UTF_8));
+		final XMLUserConfig config = XMLUserConfig.readConfigForTest(file);
+		config.setHelperVideoQuality(HelperVideoQuality.P720);
+		XMLUserConfig.saveConfig(file, config);
+		assertEquals(HelperVideoQuality.P720,
+				XMLUserConfig.readConfigForTest(file).getHelperVideoQuality());
 	}
 
 	@Test

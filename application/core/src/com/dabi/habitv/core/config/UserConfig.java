@@ -80,4 +80,8 @@ public interface UserConfig {
 
 	void setYtDlpDownloadSettings(YtDlpDownloadSettings settings);
 
+	String getHelperVideoQuality();
+
+	void setHelperVideoQuality(String qualityProfile);
+
 }
