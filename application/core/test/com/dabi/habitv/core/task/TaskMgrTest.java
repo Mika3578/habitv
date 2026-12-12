@@ -406,10 +406,13 @@ public class TaskMgrTest {
 		final AbstractTask<Object> task = buildLatchTask("identity-task", entered, release);
 		taskMgr.addTask(first, task);
 		assertTrue(entered.await(5, TimeUnit.SECONDS));
-		assertTrue(taskMgr.hasQueuedOrActiveTask(equalOtherInstance));
-		assertEquals(EpisodeIdentity.fromEpisode(first),
-				TaskMgr.resolveTaskKey(equalOtherInstance));
-		release.countDown();
+		try {
+			assertTrue(taskMgr.hasQueuedOrActiveTask(equalOtherInstance));
+			assertEquals(EpisodeIdentity.fromEpisode(first),
+					TaskMgr.resolveTaskKey(equalOtherInstance));
+		} finally {
+			release.countDown();
+		}
 		taskMgr.shutdown(2000);
 	}
 
@@ -425,14 +428,17 @@ public class TaskMgrTest {
 		final AbstractTask<Object> task = buildLatchTask("cancel-identity-task", entered, release);
 		taskMgr.addTask(first, task);
 		assertTrue(entered.await(5, TimeUnit.SECONDS));
-		taskMgr.cancelTask(equalOtherInstance);
-		assertTrue(waitForCondition(new Callable<Boolean>() {
-			@Override
-			public Boolean call() {
-				return !taskMgr.hasQueuedOrActiveTask(first);
-			}
-		}, 2000));
-		release.countDown();
+		try {
+			taskMgr.cancelTask(equalOtherInstance);
+			assertTrue(waitForCondition(new Callable<Boolean>() {
+				@Override
+				public Boolean call() {
+					return !taskMgr.hasQueuedOrActiveTask(first);
+				}
+			}, 2000));
+		} finally {
+			release.countDown();
+		}
 		taskMgr.shutdown(1000);
 	}
 
