@@ -66,15 +66,18 @@ During a review cycle for one PR, **only the orchestrating agent** may:
 - edit PR title/body or Draft/Ready;
 - post disposition replies on review threads;
 - resolve threads;
-- request reviewers.
+- request reviewers;
+- post **reviewer-trigger comments**.
 
 **Independent reviewers** (subagents, Copilot, humans as consulted) are
 **read-only** on GitHub. They may inspect diff, tests, and context and
 return findings. They must not post duplicate PR comments, resolve threads,
-change PR metadata, request reviewers, or merge.
+change PR metadata, request reviewers, post reviewer-trigger comments,
+or merge.
 
 The orchestrator deduplicates, adjudicates, batches fixes, publishes,
-replies, resolves, and reconciles live state.
+replies, resolves, posts reviewer-trigger comments, and reconciles live
+state.
 
 ## Local durable state (resumability)
 
@@ -141,6 +144,10 @@ leave Draft. Marking Ready requires a separate explicit user phrase
 Still requires separate approval: merge, mark Ready, unrelated
 issues/PRs, branch deletion, unrelated force operations, creating GitHub
 issues (unless explicitly authorized).
+
+Agents must never enable auto-merge, never merge, and never approve the
+`merge-develop` environment deployment. Never treat CodeRabbit `APPROVED`
+as merge authorization. Do not request Copilot before Ready.
 
 ## Proactive trigger
 
@@ -255,13 +262,46 @@ Pick the **smallest** tier that safely covers the diff.
 Independent reviewers must not inherit the implementer's conclusions.
 Launch with fresh context and diff evidence only.
 
+## Agent-owned reviewer triggering
+
+When write-capable on a named PR, the orchestrator **must** post the
+next appropriate reviewer-trigger comment. Do not ask the maintainer to
+type routine review commands.
+
+| Command | When |
+|---------|------|
+| `@coderabbitai review` | After an ordinary published fix batch if CodeRabbit has no clean result on the new HEAD |
+| `@coderabbitai full review` | Before Draft → Ready: required CI green and ordinary Draft findings closed |
+| `/q review` plus `<!-- habitv-head:<40-char-sha> -->` | After CodeRabbit Draft stabilization on the current HEAD (Amazon Q) |
+| `@sourcery-ai review` | After Amazon Q findings are closed; HIGH_RISK or extra opinion; quota allowing |
+| Copilot (`request_copilot_review`) | **After Ready only**, on that exact HEAD |
+
+**Dedup before posting:** fetch live comments, reviews, and HEAD. Skip a
+command when that exact `request_command` was already posted for the same
+HEAD/round, or when that command already produced a usable result for that
+HEAD. Ordinary `@coderabbitai review` does **not** satisfy the required
+`@coderabbitai full review` before Ready: allow the first full-review
+request on a HEAD after an ordinary review there. Never duplicate the same
+command on the same HEAD unless the previous request explicitly failed and
+policy allows **one** retry. Independent reviewers **must not independently post** these commands.
+
+`SKIPPED`, `RATE_LIMITED`, `PENDING`, `SUMMARY_ONLY`, and `STALE` are
+not clean reviews. Do not spam an unavailable bot; record the state and
+follow fallback (next sequenced reviewer, human `APPROVED` on HEAD, or
+escalation). Do not request Copilot before Ready. Do not fire CodeRabbit,
+Amazon Q, and Sourcery on the same push.
+
+If a fix creates a new HEAD, prior reviews and requests are stale.
+
 ## Inventory (every round, start and end)
 
 Fetch live GitHub state:
 
 - HEAD SHA, base, branch, draft flag, title, body;
 - review submissions and requested reviewers;
-- Copilot **inline/thread** comments (code findings);
+- CodeRabbit **inline/thread** comments and reviews (Draft iterative
+  findings); skip/status comments are `SKIPPED`, not a clean review;
+- Copilot **inline/thread** comments (final-review code findings);
 - Copilot overview text only to classify whether it is meta/footer-only
   (`Findings: None`) or points at open code findings;
 - top-level issue/PR comments when they contain actionable code notes;
@@ -325,18 +365,23 @@ Record `execution_state` per source in `agent_space/pr-<n>/state.json`.
 ### HabiTV defaults (from real PR experience)
 
 - **Amazon Q:** valuable in Draft rounds; treat as substantive when findings
-  exist; becomes `STALE` when `commit_id ≠ HEAD`.
-- **CodeRabbit:** often `SKIPPED` on this repo (&lt;10 stars) — never count as
-  clean review because status is green.
+  exist; becomes `STALE` when `commit_id ≠ HEAD`. Classifier `PENDING`
+  requires `/q review` with `<!-- habitv-head:<40-char-sha> -->` matching
+  current HEAD (or legacy `/q review <head-sha>`). Bare `/q review` is
+  unknown association, not PENDING.
+- **CodeRabbit:** Draft iterative reviewer (`.coderabbit.yaml`). Status
+  green alone is not a clean review; often `SKIPPED` on this repo
+  (&lt;10 stars). `APPROVED` is iterative only — never merge authorization.
 - **Sourcery:** `SUMMARY_ONLY` / `RATE_LIMITED` — opportunistic, not a gate.
 - **SonarCloud:** `STATIC_ANALYSIS` only.
 - **Cursor Approval Agent:** `APPROVAL_ONLY` when it approves from checks
   without Bugbot/substantive diff review — **does not** satisfy final review.
-- **Copilot:** preferred substantive reviewer for code. Adjudicate inline
-  findings on HEAD. A human `APPROVED` on HEAD also satisfies the final
-  review gate when Copilot cannot review. Cursor Approval Agent alone
+- **Copilot:** preferred final substantive reviewer after Ready. Adjudicate
+  inline findings on HEAD. A human `APPROVED` on HEAD also satisfies the
+  final review gate when Copilot cannot review. Cursor Approval Agent alone
   does not. Overview badges alone never block merge. User authorization
   to mark Ready or merge remains a separate required step.
+
 ## PR body ownership
 
 The orchestrator owns the canonical PR description (template sections).
@@ -358,7 +403,9 @@ when convenient ([`docs/github-rulesets/README.md`](../../../docs/github-ruleset
 **Objective:** code is good and findings on the diff are handled so the
 user can merge. Not: endless body/overview cleanup.
 
-**Draft phase:** implementation, validation, fix real code findings.
+**Draft phase:** implementation, validation, CodeRabbit iterative review,
+fix real code findings. Agents never merge, enable auto-merge, or approve
+`merge-develop` before Ready.
 
 **Final phase:**
 
@@ -367,18 +414,26 @@ required CI green on HEAD
     ↓
 actionable code threads adjudicated (fix or reject + resolve)
     ↓
-substantive signal on HEAD:
-  Copilot review with findings handled, OR human APPROVED on HEAD
+@coderabbitai full review on HEAD (Draft iterative complete)
     ↓
-user authorizes Ready / merge
+/q review on that stabilized HEAD when Amazon Q is available
+    ↓
+user authorizes Ready
+    ↓
+one Copilot review on that Ready HEAD (findings handled), OR human APPROVED
+    ↓
+maintainer merge-develop environment approval on current HEAD
+    ↓
+maintainer squash merge (auto-merge stays off)
 ```
 
 Quota / "unable to review" is not a blocker when CI is green and a human
 approved on HEAD (or code threads are clean and the user authorizes).
 
-Do not request Copilot after every intermediate commit.
+Do not request Copilot before Ready or after every intermediate commit.
 Do not block merge on overview-only "Changes recommended" with
-`Findings: None`.
+`Findings: None`. CodeRabbit `APPROVED` is not merge authorization. A new
+commit invalidates prior `merge-develop` environment approval.
 
 ## Live reconciliation (READY_GATE prerequisites)
 
@@ -388,12 +443,16 @@ On current HEAD, confirm:
 - full reactor validation when required ([`docs/development.md`](../../../docs/development.md));
 - required GitHub checks pass;
 - zero actionable unresolved **code** threads;
-- substantive signal on HEAD: Copilot findings adjudicated, or human
-  `APPROVED` on HEAD (Cursor Approval Agent alone is insufficient);
+- Draft iterative review: `@coderabbitai full review` handled (or
+  skip/quota treated as not a clean review with fallback);
+- Amazon Q `/q review` on that stabilized HEAD when available;
+- substantive signal on HEAD: Copilot findings adjudicated after Ready, or
+  human `APPROVED` on HEAD (Cursor Approval Agent alone is insufficient);
 - functional test: user **explicitly confirms success in the current
   conversation** when runtime behavior may change — else report
   `Functional validation: PENDING USER TEST`;
-- explicit user authorization to mark Ready / merge.
+- explicit user authorization to mark Ready / merge;
+- merge only after a successful `merge-develop` deployment on this HEAD.
 
 ```bash
 scripts/pr-gh-snapshot.sh Mika3578/habitv <pr>
@@ -419,11 +478,18 @@ All items apply to **current PR HEAD** only:
 8. No actionable unresolved code threads.
 9. History cleaned when practical; title current. Third-party body
    footers ignored.
-10. Substantive signal on HEAD: Copilot findings handled, or human
-    `APPROVED` on HEAD.
-11. User functional confirmation when applicable.
-12. No newer commit invalidates the above.
-13. Explicit authorization to mark Ready / merge.
+10. `@coderabbitai full review` posted by the orchestrator; result on
+    HEAD handled (or skip/quota with documented fallback).
+11. `/q review` posted after that stabilization when Amazon Q is
+    available.
+12. Substantive signal on HEAD after Ready: Copilot findings handled, or
+    human `APPROVED` on HEAD.
+13. User functional confirmation when applicable.
+14. No newer commit invalidates the above.
+15. Explicit authorization to mark Ready / merge.
+16. Merge is a maintainer squash after a successful `merge-develop`
+    deployment on this HEAD; CodeRabbit `APPROVED` is not merge
+    authorization.
 
 ## Continuing an existing PR
 
@@ -431,7 +497,8 @@ All items apply to **current PR HEAD** only:
    head) or read-only inventory.
 2. SNAPSHOT — `REVIEW_HEAD`, `pr-gh-snapshot`, update `agent_space/pr-<n>/state.json`.
 3. INVENTORY + ADJUDICATE — all sources; map duplicates.
-4. If work remains: FIX_BATCH through RESOLVE; one review request when round complete.
+4. If work remains: FIX_BATCH through RESOLVE; post the next sequenced
+   Draft reviewer. Do not request Copilot in this step.
 5. LIVE_RECONCILE + FINAL_REVIEW + READY_GATE.
 
 ## Deferred (not in every PR)
@@ -442,5 +509,6 @@ All items apply to **current PR HEAD** only:
 
 ## Forbidden without conversation authorization
 
-Merge, marking Ready before READY_GATE, unrelated GitHub mutations,
-destructive branch ops, force-push outside approved workflow.
+Merge, enabling auto-merge, approving `merge-develop`, marking Ready
+before READY_GATE, unrelated GitHub mutations, destructive branch ops,
+force-push outside approved workflow.

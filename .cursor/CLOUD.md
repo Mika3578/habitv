@@ -29,5 +29,6 @@ Java 21 migration vehicle indefinitely. Durable order:
 Cloud Agents working a same-repository PR load
 [pr-review](../.agents/skills/pr-review/SKILL.md) (not the full `AGENTS.md`
 procedure). Load policy from `origin/develop` when the task is event-driven
-triage. Never merge or mark Ready unless the conversation explicitly authorizes
-it.
+triage. Never merge, never enable GitHub auto-merge, and never approve the
+`merge-develop` environment. Mark Ready only when the conversation
+explicitly authorizes it.
