@@ -7,7 +7,7 @@
 
 <VBox xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1">
 	<children>
-		<TabPane minHeight="480.0" minWidth="640.0" prefHeight="600.0"
+		<TabPane VBox.vgrow="ALWAYS" minHeight="480.0" minWidth="640.0" prefHeight="600.0"
 			prefWidth="800.0" tabClosingPolicy="UNAVAILABLE"
 			AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0"
 			AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0">
@@ -109,10 +109,11 @@
 									AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0"
 									AnchorPane.topAnchor="0.0">
 									<top>
-										<HBox maxHeight="30.0" BorderPane.alignment="CENTER">
+										<HBox alignment="CENTER_LEFT" spacing="5.0" BorderPane.alignment="CENTER">
 											<children>
-												<ProgressIndicator fx:id="searchCategoryProgress"
-													progress="0.0" />
+												<ProgressBar fx:id="searchCategoryProgress"
+													prefWidth="120.0" progress="0.0" />
+												<Label fx:id="searchCategoryStatus" minWidth="-Infinity" />
 												<Button fx:id="refreshCategoryButton" minWidth="70.0"
 													mnemonicParsing="false" text="Rafraichir">
 													<HBox.margin>
@@ -133,12 +134,12 @@
 												</Label>
 											</children>
 											<BorderPane.margin>
-												<Insets top="10.0" />
+												<Insets bottom="5.0" left="5.0" top="5.0" />
 											</BorderPane.margin>
 										</HBox>
 									</top>
 									<center>
-										<SplitPane dividerPositions="0.7" focusTraversable="true"
+										<SplitPane dividerPositions="0.3" focusTraversable="true"
 											maxHeight="1.7976931348623157E308">
 											<items>
 												<AnchorPane>
@@ -155,7 +156,7 @@
 															AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.0"
 															AnchorPane.topAnchor="0.0">
 															<children>
-																<HBox spacing="5.0">
+																<HBox alignment="CENTER_LEFT" spacing="5.0">
 																	<children>
 																		<Button fx:id="downloadSelectedButton"
 																			disable="true" mnemonicParsing="false"
@@ -165,6 +166,7 @@
 																		<Button fx:id="clearSelectionButton"
 																			disable="true" mnemonicParsing="false"
 																			text="Effacer la sélection" />
+																		<Label fx:id="episodeSelectionHint" />
 																	</children>
 																	<padding>
 																		<Insets bottom="5.0" left="5.0" right="5.0"
