@@ -93,11 +93,18 @@ Ruleset JSON payloads (admin): `docs/github-rulesets/`.
 
 | Kind | GitHub context / job | Notes |
 |------|----------------------|--------|
-| Required (ruleset `protect-develop`) | `validate-java8`, `deterministic-tests-java8`, `compile-and-package-java8`, `dependency-review` | Must pass before merge to `develop` |
-| Aggregate (optional ruleset) | `habitv-ci-gate` | Single rollup of the three Java 8 jobs; add to ruleset when adopted |
+| Required (stable aggregates) | `validate`, `deterministic-tests`, `compile-and-package` | Fixed names; each `needs` the current baseline worker |
+| Required (transition workers) | `validate-java8`, `deterministic-tests-java8`, `compile-and-package-java8` | Keep until ruleset drops them after the Java 21 baseline lands |
+| Required (other) | `dependency-review`, `Validate Version Bump Consistency` | Unchanged |
+| Aggregate (optional ruleset) | `habitv-ci-gate` | Rollup of the three stable aggregates |
 | Diagnostic | `compatibility-java17`, `compatibility-java21`, … | `continue-on-error`; not a supported runtime |
 | Diagnostic | `validate-macos`, `full-test-suite` | Signal only |
 | Organization | Snyk, optional review bots | Policy outside the repo; Dependabot JAXB majors via dedicated PRs |
+
+Ruleset transition (add/remove order, merge-ref / strict up-to-date notes):
+see the Project store runbook `internal/generic-checks-migration-runbook.md`.
+Do not import `protect-develop.json` until the workflow that defines the
+stable aggregates is already on `develop`.
 
 ### Sourcery reviews
 
