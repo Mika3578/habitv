@@ -105,6 +105,9 @@ Ruleset JSON payloads (admin): `docs/github-rulesets/`.
 2. Wait for required CI contexts to pass (including `dependency-review`).
 3. When `docs/github-rulesets/protect-develop.json` changes, import the JSON into GitHub **Rulesets** (Settings → Rules → `protect-develop`).
 4. Squash-merge into `develop` when checks and review policy are satisfied.
+   Maintainer merge uses a successful `merge-develop` environment deployment
+   on the current HEAD (see `docs/github-rulesets/`); agents never approve
+   that environment or enable auto-merge.
 
 ## Editor (Cursor / VS Code)
 

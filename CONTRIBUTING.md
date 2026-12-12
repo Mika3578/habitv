@@ -26,6 +26,8 @@ branches (rebase, no merge commits).
 
 Before merging, follow the **Merge checklist** in
 [`docs/development.md`](docs/development.md) (required CI, ruleset sync).
+Merge authorization is a successful `merge-develop` deployment; do not
+use auto-merge.
 
 ```
 <type>(<scope>): <subject>
