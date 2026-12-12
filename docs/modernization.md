@@ -136,9 +136,9 @@ and PRs; do not treat this table as a second backlog. Recommendation per PR:
 | [#285](https://github.com/Mika3578/habitv/pull/285) | modernization roadmap docs | Superseded in part by #302 / this page; close or fold leftovers |
 | [#286](https://github.com/Mika3578/habitv/pull/286) | queued-download restart guard | Keep Draft; phase (b) vehicle for #256 |
 | [#287](https://github.com/Mika3578/habitv/pull/287) | JAXB plugin major bump | Closed; replaced by merged [#306](https://github.com/Mika3578/habitv/pull/306) |
-| [#214–#223](https://github.com/Mika3578/habitv/pulls), [#228](https://github.com/Mika3578/habitv/pull/228) | provider drafts added 2026-09-20 | Park; triage one by one later against the provider priority list (#261). Do not batch-merge |
+| [#214–#223](https://github.com/Mika3578/habitv/pulls), [#225](https://github.com/Mika3578/habitv/pull/225), [#228](https://github.com/Mika3578/habitv/pull/228) | provider feat drafts (closed 2026-12-12) | Closed unmerged; selective restore later via fresh PRs (#261). Branches kept until inventory delete pass |
 | [#224](https://github.com/Mika3578/habitv/pull/224), [#226](https://github.com/Mika3578/habitv/pull/226), [#227](https://github.com/Mika3578/habitv/pull/227), [#229](https://github.com/Mika3578/habitv/pull/229), [#230](https://github.com/Mika3578/habitv/pull/230), [#231](https://github.com/Mika3578/habitv/pull/231), [#233](https://github.com/Mika3578/habitv/pull/233), [#265](https://github.com/Mika3578/habitv/pull/265) | provider diagnostic drafts | Park for phase (f); rebase when that phase starts, or close when superseded |
-| [#225](https://github.com/Mika3578/habitv/pull/225) | RTBF provider | Park with other provider drafts; finish with fixtures when phase (f) reaches it |
+| [#225](https://github.com/Mika3578/habitv/pull/225) | RTBF provider | Closed with other stale feat drafts; restore later with fixtures |
 | [#235](https://github.com/Mika3578/habitv/pull/235) | category-tree logos | Low priority UI; finish or close later |
 | [#237](https://github.com/Mika3578/habitv/pull/237) | Java 21 migration | **Ready** phase (e) vehicle — maintainer merge + ruleset import |
 | [#318](https://github.com/Mika3578/habitv/pull/318) | refresh serialize / TaskMgr keys | **Ready** lifecycle F-01/F-02 |
