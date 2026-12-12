@@ -18,6 +18,7 @@ import javafx.scene.control.Tooltip;
 
 import com.dabi.habitv.api.plugin.exception.TechnicalException;
 import com.dabi.habitv.api.plugin.pub.UpdatablePluginEvent;
+import com.dabi.habitv.core.dao.DlErrorDAO;
 import com.dabi.habitv.core.event.EpisodeStateEnum;
 import com.dabi.habitv.core.event.RetreiveEvent;
 import com.dabi.habitv.core.event.SearchCategoryEvent;
@@ -224,6 +225,7 @@ public class DownloadController extends BaseController implements
 
 			@Override
 			public void handle(ActionEvent event) {
+				new DlErrorDAO().ensureErrorFile();
 				getController().openErrorFile();
 			}
 		});
