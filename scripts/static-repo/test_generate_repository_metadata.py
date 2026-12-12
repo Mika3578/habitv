@@ -3,6 +3,7 @@
 
 from __future__ import print_function
 
+import hashlib
 import os
 import shutil
 import sys
@@ -13,7 +14,7 @@ import unittest
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
 
-from generate_repository_metadata import latest_jar  # noqa: E402
+from generate_repository_metadata import build_manifest_lines, latest_jar  # noqa: E402
 from validate_manifest_freshness import build_sort_key  # noqa: E402
 
 
@@ -61,6 +62,44 @@ class GenerateRepositoryMetadataSnapshotTest(unittest.TestCase):
         ):
             self.write_jar(name)
         self.assertEqual(main_jar, latest_jar(self.temp_dir))
+
+
+class GenerateRepositoryMetadataChecksumTest(unittest.TestCase):
+    def setUp(self):
+        self.repo_root = tempfile.mkdtemp(prefix="habitv-manifest-test-")
+
+    def tearDown(self):
+        shutil.rmtree(self.repo_root, ignore_errors=True)
+
+    def write_file(self, segments, content):
+        path = os.path.join(self.repo_root, *segments)
+        os.makedirs(os.path.dirname(path))
+        with open(path, "wb") as handle:
+            handle.write(content)
+
+    def test_manifest_lines_carry_sha256_of_artifact_bytes(self):
+        jar_bytes = b"plugin jar bytes"
+        zip_bytes = b"tool zip bytes"
+        self.write_file(
+            ["com", "dabi", "habitv", "sample", "4.1.0-SNAPSHOT",
+             "sample-4.1.0-20260530.144853-2.jar"],
+            jar_bytes,
+        )
+        self.write_file(["tools", "sampletool", "1.0", "sampletool.zip"], zip_bytes)
+
+        lines = build_manifest_lines(self.repo_root, ["sample"])
+        entries = [line for line in lines if not line.startswith("#")]
+
+        self.assertEqual(
+            [
+                "plugin|com.dabi.habitv|sample|4.1.0-SNAPSHOT|jar|"
+                "com/dabi/habitv/sample/4.1.0-SNAPSHOT/sample-4.1.0-20260530.144853-2.jar|"
+                "sha256:" + hashlib.sha256(jar_bytes).hexdigest(),
+                "tool|com.dabi.habitv|sampletool|1.0|zip|tools/sampletool/1.0/sampletool.zip|"
+                "sha256:" + hashlib.sha256(zip_bytes).hexdigest(),
+            ],
+            entries,
+        )
 
 
 if __name__ == "__main__":
