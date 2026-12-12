@@ -96,7 +96,7 @@ Ruleset JSON payloads (admin): `docs/github-rulesets/`.
 | Required (ruleset `protect-develop`) | `validate-java8`, `deterministic-tests-java8`, `compile-and-package-java8`, `dependency-review` | Must pass before merge to `develop` |
 | Aggregate (optional ruleset) | `habitv-ci-gate` | Single rollup of the three Java 8 jobs; add to ruleset when adopted |
 | Diagnostic | `compatibility-java17`, `compatibility-java21`, … | `continue-on-error`; not a supported runtime |
-| Diagnostic | `validate-macos`, `full-test-suite` | Signal only |
+| Diagnostic | `validate-windows`, `validate-macos`, `full-test-suite` | Signal only |
 | Organization | Snyk, optional review bots | Policy outside the repo; Dependabot JAXB majors via dedicated PRs |
 
 ### Merge checklist
