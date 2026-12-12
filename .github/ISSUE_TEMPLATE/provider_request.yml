@@ -1,0 +1,56 @@
+name: Provider request
+description: Request or restore a catalogue provider module
+title: "feat(provider): "
+labels:
+  - enhancement
+  - provider
+  - triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use English. Keep the title short and generic. Do not paste secrets,
+        tokens, or session cookies. A compiling module is not a claim that
+        live retrieval works.
+
+  - type: input
+    id: provider_name
+    attributes:
+      label: Provider name
+      description: Short plugin id or public service name
+      placeholder: example-provider
+    validations:
+      required: true
+
+  - type: input
+    id: catalogue_url
+    attributes:
+      label: Public catalogue URL
+      description: Entry page or documented public API base used for listing
+      placeholder: https://example.invalid/
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: Why this provider
+      description: User value and how it fits personal-use recording
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: fixtures
+    attributes:
+      label: Offline fixtures
+      options:
+        - label: Willing to help capture or maintain offline fixtures
+        - label: Live network access is required to reproduce
+
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Constraints
+      options:
+        - label: Stays within the current Java 8 merge baseline unless a dedicated platform PR exists
+        - label: Credentials or cookies stay local and out of git

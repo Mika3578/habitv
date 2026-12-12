@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Discussions Q&A
+    url: https://github.com/Mika3578/habitv/discussions/categories/q-a
+    about: Ask install and configuration questions outside the issue tracker
   - name: Modernization direction
     url: https://github.com/Mika3578/habitv/blob/develop/docs/modernization.md
     about: High-level modernization direction before opening a feature request
