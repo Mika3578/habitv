@@ -13,6 +13,7 @@ import com.dabi.habitv.api.plugin.dto.CategoryDTO;
 import com.dabi.habitv.api.plugin.dto.DownloadParamDTO;
 import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
 import com.dabi.habitv.api.plugin.exception.DownloadFailedException;
+import com.dabi.habitv.api.plugin.exception.TechnicalException;
 import com.dabi.habitv.api.plugin.holder.DownloaderPluginHolder;
 import com.dabi.habitv.api.plugin.holder.ProcessHolder;
 import com.dabi.habitv.framework.FrameworkConf;
@@ -33,11 +34,24 @@ public class MLSSoccerPluginManager extends BasePluginWithProxy implements Plugi
 	@Override
 	public Set<EpisodeDTO> findEpisode(final CategoryDTO category) {
 		final Set<EpisodeDTO> episodeList = new LinkedHashSet<>();
-		final Document doc = Jsoup.parse(getUrlContent(category.getId()));
+		final Document doc;
+		try {
+			doc = Jsoup.parse(getUrlContent(category.getId()));
+		} catch (final TechnicalException e) {
+			getLog().warn("provider=mlssoccer operation=episodes sourceUrl=" + category.getId()
+					+ " rootCause=endpoint-unavailable cookiesEnabled=false cause=" + e.getClass().getSimpleName()
+					+ ": " + e.getMessage());
+			return episodeList;
+		}
 		for (final Element aHref : doc.select("div.content div.node-title a")) {
 			final String hRef = aHref.attr("href");
 			final String name = aHref.text();
 			episodeList.add(new EpisodeDTO(category, name, MLSSoccerConf.VIDEO_HOME_URL + hRef));
+		}
+		if (episodeList.isEmpty()) {
+			getLog().warn("provider=mlssoccer operation=episodes sourceUrl=" + category.getId()
+					+ " rootCause=listing-selectors-obsolete cookiesEnabled=false"
+					+ " note=public-highlights-html-no-longer-matches-legacy-scraper");
 		}
 		return episodeList;
 	}
