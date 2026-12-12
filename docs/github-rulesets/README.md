@@ -33,6 +33,11 @@ Optional: disable Sourcery **Enable pull request summary** in the dashboard
 to reduce noise. cubic: no in-repo `cubic.yaml`; use the cubic dashboard if
 needed.
 
+Agent Ready gate for title, commit subjects, and template body structure:
+[`scripts/validate-pr-public-git-text.sh`](../../scripts/validate-pr-public-git-text.sh)
+(format only; no forbidden-word lists). Local clones may enable
+`git config core.hooksPath .githooks` for commit-msg checks.
+
 ## Merge queue (deferred)
 
 GitHub merge queues can reduce integration friction when many provider PRs

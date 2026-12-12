@@ -353,6 +353,10 @@ this policy. Advisory helper only:
 Optional: disable Sourcery **Enable pull request summary** in the dashboard
 when convenient ([`docs/github-rulesets/README.md`](../../../docs/github-rulesets/README.md)).
 
+Ready gate for titles/commits/body structure:
+[`scripts/validate-pr-public-git-text.sh`](../../../scripts/validate-pr-public-git-text.sh)
+/ `.ps1` (exit non-zero blocks Ready). Footer tolerance unchanged.
+
 ## Copilot and merge (HabiTV model)
 
 **Objective:** code is good and findings on the diff are handled so the
@@ -419,11 +423,17 @@ All items apply to **current PR HEAD** only:
 8. No actionable unresolved code threads.
 9. History cleaned when practical; title current. Third-party body
    footers ignored.
-10. Substantive signal on HEAD: Copilot findings handled, or human
+10. Public git text Ready check:
+    `scripts/validate-pr-public-git-text.sh --pr <n>` (or `.ps1`).
+    Title and every commit subject must pass Conventional Commits
+    (scoped, ≤ 72). Body must keep Summary / Scope / Changes /
+    Validation (commands in backticks). Failure is **BLOCKING** for
+    Ready until rewritten. Tool footers remain tolerated noise.
+11. Substantive signal on HEAD: Copilot findings handled, or human
     `APPROVED` on HEAD.
-11. User functional confirmation when applicable.
-12. No newer commit invalidates the above.
-13. Explicit authorization to mark Ready / merge.
+12. User functional confirmation when applicable.
+13. No newer commit invalidates the above.
+14. Explicit authorization to mark Ready / merge.
 
 ## Continuing an existing PR
 

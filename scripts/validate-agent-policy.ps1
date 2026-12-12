@@ -213,6 +213,9 @@ if (-not (Test-Path $prReviewSkill)) {
     if ($prReviewText -notmatch "validate-pr-public-body") {
         Fail "pr-review skill must reference validate-pr-public-body scripts"
     }
+    if ($prReviewText -notmatch "validate-pr-public-git-text") {
+        Fail "pr-review skill must reference validate-pr-public-git-text Ready gate"
+    }
     if ($prReviewText -notmatch "READY_GATE") {
         Fail "pr-review skill must document READY_GATE orchestration"
     }
@@ -236,13 +239,29 @@ if (-not (Test-Path $prReviewSkill)) {
 @(
     "scripts/validate-pr-public-body.sh",
     "scripts/validate-pr-public-body.ps1",
+    "scripts/validate-pr-public-git-text.sh",
+    "scripts/validate-pr-public-git-text.ps1",
     "scripts/pr-gh-snapshot.sh",
     "scripts/pr-gh-snapshot.ps1",
     "scripts/pr-classify-review-sources.sh",
-    "scripts/pr-classify-review-sources.ps1"
+    "scripts/pr-classify-review-sources.ps1",
+    ".githooks/commit-msg"
 ) | ForEach-Object {
     if (-not (Test-Path $_)) {
         Fail "missing PR orchestration script: $_"
+    }
+}
+
+$publicGitSkill = ".agents/skills/public-git-text/SKILL.md"
+if (-not (Test-Path $publicGitSkill)) {
+    Fail "missing public-git-text skill: $publicGitSkill"
+} else {
+    $publicGitText = Get-Content -Raw -LiteralPath $publicGitSkill
+    if ($publicGitText -notmatch "validate-pr-public-git-text") {
+        Fail "public-git-text skill must reference validate-pr-public-git-text"
+    }
+    if ($publicGitText -notmatch "core\.hooksPath \.githooks") {
+        Fail "public-git-text skill must document core.hooksPath .githooks"
     }
 }
 
