@@ -1,0 +1,10 @@
+# Legacy GitHub-bot options only.
+# Review noise (PR summary, reviewer guide, tips, Quiet/Balanced/Verbose)
+# is set in the Sourcery dashboard Review Settings, not here:
+# https://docs.sourcery.ai/reviews/configure/
+# Wiki reference for these keys:
+# https://github.com/sourcery-ai/sourcery/wiki/Sourcery-configuration
+
+github:
+  ignore_labels:
+    - sourcery-ignore
