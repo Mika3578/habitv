@@ -81,3 +81,7 @@ local/
 
 # Loose class files outside target/
 *.class
+
+# Python bytecode
+__pycache__/
+*.py[cod]
