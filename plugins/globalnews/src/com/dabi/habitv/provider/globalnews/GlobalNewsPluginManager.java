@@ -7,7 +7,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang.StringUtils;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -18,6 +18,7 @@ import com.dabi.habitv.api.plugin.dto.CategoryDTO;
 import com.dabi.habitv.api.plugin.dto.DownloadParamDTO;
 import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
 import com.dabi.habitv.api.plugin.exception.DownloadFailedException;
+import com.dabi.habitv.api.plugin.exception.TechnicalException;
 import com.dabi.habitv.api.plugin.holder.DownloaderPluginHolder;
 import com.dabi.habitv.api.plugin.holder.ProcessHolder;
 import com.dabi.habitv.framework.FrameworkConf;
@@ -54,10 +55,20 @@ public class GlobalNewsPluginManager extends BasePluginWithProxy implements Plug
 		return episodeList;
 	}
 
+	static final String EMPTY_CATALOGUE_ROOT_CAUSE = "empty-catalogue";
+
 	@Override
 	public Set<CategoryDTO> findCategory() {
 		final Set<CategoryDTO> categoryDTOs = new LinkedHashSet<>();
-		final Document doc = Jsoup.parse(getUrlContent(GlobalNewsConf.VIDEO_HOME_URL));
+		final Document doc;
+		try {
+			doc = Jsoup.parse(getUrlContent(GlobalNewsConf.VIDEO_HOME_URL));
+		} catch (final TechnicalException e) {
+			getLog().warn("provider=globalnews operation=catalogue sourceUrl=" + GlobalNewsConf.VIDEO_HOME_URL
+					+ " rootCause=endpoint-unavailable cookiesEnabled=false cause=" + e.getClass().getSimpleName()
+					+ ": " + e.getMessage());
+			return categoryDTOs;
+		}
 
 		for (final Element aHref : doc.select("div.video-navigation a")) {
 			final String href = aHref.attr("href");
@@ -69,7 +80,16 @@ public class GlobalNewsPluginManager extends BasePluginWithProxy implements Plug
 			}
 
 		}
+		if (categoryDTOs.isEmpty()) {
+			getLog().warn(emptyCatalogueWarning(GlobalNewsConf.VIDEO_HOME_URL));
+		}
 		return categoryDTOs;
+	}
+
+	static String emptyCatalogueWarning(final String sourceUrl) {
+		return "provider=globalnews operation=catalogue sourceUrl=" + sourceUrl
+				+ " rootCause=" + EMPTY_CATALOGUE_ROOT_CAUSE + " cookiesEnabled=false"
+				+ " note=no-categories-matched-current-selectors";
 	}
 
 	@Override
