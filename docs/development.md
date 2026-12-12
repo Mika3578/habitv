@@ -148,7 +148,7 @@ names (see [git-workflow](../.agents/skills/git-workflow/SKILL.md)).
 | [`.agents/skills/`](../.agents/skills/) | On-demand procedures (PR, bug, modernization, git text, …) |
 | `.cursor/skills/*/SKILL.md` | Thin stubs that point at `.agents/skills/` (required by policy checks) |
 | `docs/` | Technical reference; URLs/tool flags belong here, not long source comments |
-| Tool adapters (`.continue/`, `.github/copilot-instructions.md`, `.cursor/CLOUD.md`) | Thin; point to `AGENTS.md` |
+| Tool adapters (`.github/copilot-instructions.md`, `.cursor/CLOUD.md`) | Thin; point to `AGENTS.md` |
 | `scripts/validate-agent-policy.*` + CI `agent-policy` | Deterministic policy layout checks |
 | `docs/github-rulesets/` | Branch protection payloads (hard enforcement) |
 

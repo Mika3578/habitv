@@ -48,7 +48,7 @@ platform track.
   (load only for PR work).
 - Default validate: `mvn -B -ntp -DskipTests validate`. Targeted:
   `mvn -B -ntp -pl <module> -am test`. Docs-only: `git diff --check`.
-- Tool adapters (`.cursor/`, `.continue/`, `.github/copilot-instructions.md`)
+- Tool adapters (`.cursor/`, `.github/copilot-instructions.md`)
   stay thin and point here. No nested `AGENTS.md` / competing constitutions.
 
 ## Routing
