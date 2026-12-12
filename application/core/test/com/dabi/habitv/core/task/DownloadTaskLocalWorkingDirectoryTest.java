@@ -1,0 +1,153 @@
+package com.dabi.habitv.core.task;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Set;
+
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import com.dabi.habitv.api.plugin.api.PluginProviderDownloaderInterface;
+import com.dabi.habitv.api.plugin.dto.CategoryDTO;
+import com.dabi.habitv.api.plugin.dto.DownloadParamDTO;
+import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
+import com.dabi.habitv.api.plugin.exception.DownloadFailedException;
+import com.dabi.habitv.api.plugin.exception.TechnicalException;
+import com.dabi.habitv.api.plugin.holder.DownloaderPluginHolder;
+import com.dabi.habitv.api.plugin.holder.ProcessHolder;
+import com.dabi.habitv.api.plugin.holder.YtDlpDownloadSettings;
+import com.dabi.habitv.api.plugin.pub.Publisher;
+import com.dabi.habitv.core.dao.DownloadedDAO;
+import com.dabi.habitv.core.event.RetreiveEvent;
+import com.dabi.habitv.core.fs.FinishedMediaPublisher;
+
+public class DownloadTaskLocalWorkingDirectoryTest {
+
+	@Rule
+	public TemporaryFolder temporaryFolder = new TemporaryFolder();
+
+	@Test
+	public void downloadsInWorkDirThenPublishesToDestination() throws Exception {
+		final File workRoot = temporaryFolder.newFolder("work");
+		final File destRoot = temporaryFolder.newFolder("dest");
+		final String destTemplate = new File(destRoot, "#EPISODE_NAME#.mp4").getAbsolutePath();
+		final CategoryDTO category = new CategoryDTO("channel", "category", "id", "mp4");
+		final EpisodeDTO episode = new EpisodeDTO(category, "epOne", "http://example/video");
+
+		final PluginProviderDownloaderInterface provider = providerWritingPayload("payload-bytes");
+		final DownloaderPluginHolder holders = new DownloaderPluginHolder(null, null, null,
+				destTemplate, "indexDir", "bin", "plugins", false,
+				YtDlpDownloadSettings.defaults(), workRoot.getAbsolutePath());
+		final DownloadTask task = new DownloadTask(episode, provider, holders,
+				new Publisher<RetreiveEvent>(), new DownloadedDAO(category, ".") {
+					@Override
+					public void addDownloadedFiles(final boolean manual,
+							final EpisodeDTO... episodes) {
+						// no-op
+					}
+				}, false);
+
+		task.addedTo("download", null);
+		task.call();
+
+		final File published = new File(destRoot, "epOne.mp4");
+		assertTrue(published.isFile());
+		assertEquals("payload-bytes",
+				new String(Files.readAllBytes(published.toPath()), StandardCharsets.UTF_8));
+		assertFalse(new File(published.getAbsolutePath()
+				+ FinishedMediaPublisher.PARTIAL_SUFFIX).exists());
+	}
+
+	@Test
+	public void keepsLocalWhenDestinationAlreadyExists() throws Exception {
+		final File workRoot = temporaryFolder.newFolder("work-keep");
+		final File destRoot = temporaryFolder.newFolder("dest-keep");
+		final File existing = new File(destRoot, "epTwo.mp4");
+		Files.write(existing.toPath(), "existing".getBytes(StandardCharsets.UTF_8));
+
+		final String destTemplate = new File(destRoot, "#EPISODE_NAME#.mp4").getAbsolutePath();
+		final CategoryDTO category = new CategoryDTO("channel", "category", "id", "mp4");
+		final EpisodeDTO episode = new EpisodeDTO(category, "epTwo", "http://example/video");
+
+		final PluginProviderDownloaderInterface provider = providerWritingPayload("new-bytes");
+		final DownloaderPluginHolder holders = new DownloaderPluginHolder(null, null, null,
+				destTemplate, "indexDir", "bin", "plugins", false,
+				YtDlpDownloadSettings.defaults(), workRoot.getAbsolutePath());
+		final DownloadTask task = new DownloadTask(episode, provider, holders,
+				new Publisher<RetreiveEvent>(), new DownloadedDAO(category, ".") {
+					@Override
+					public void addDownloadedFiles(final boolean manual,
+							final EpisodeDTO... episodes) {
+						// no-op
+					}
+				}, false);
+
+		task.addedTo("download", null);
+		try {
+			task.call();
+			fail("expected failure when destination exists");
+		} catch (TaskFailedException expected) {
+			Throwable cause = expected.getCause();
+			while (cause != null && !(cause instanceof TechnicalException)) {
+				cause = cause.getCause();
+			}
+			assertTrue(cause instanceof TechnicalException);
+			assertTrue(cause.getMessage().contains("already exists"));
+		}
+		assertEquals("existing",
+				new String(Files.readAllBytes(existing.toPath()), StandardCharsets.UTF_8));
+	}
+
+	private static PluginProviderDownloaderInterface providerWritingPayload(
+			final String payload) {
+		return new PluginProviderDownloaderInterface() {
+
+			@Override
+			public String getName() {
+				return "provider";
+			}
+
+			@Override
+			public Set<EpisodeDTO> findEpisode(final CategoryDTO category) {
+				return null;
+			}
+
+			@Override
+			public Set<CategoryDTO> findCategory() {
+				return null;
+			}
+
+			@Override
+			public ProcessHolder download(final DownloadParamDTO downloadParam,
+					final DownloaderPluginHolder downloaders)
+					throws DownloadFailedException {
+				final MockProcessHolder processHolder = new MockProcessHolder() {
+					@Override
+					public void start() {
+						try (FileOutputStream out = new FileOutputStream(
+								downloadParam.getDownloadOutput())) {
+							out.write(payload.getBytes(StandardCharsets.UTF_8));
+						} catch (IOException e) {
+							throw new TechnicalException(e);
+						}
+					}
+				};
+				return processHolder;
+			}
+
+			@Override
+			public DownloadableState canDownload(final String downloadInput) {
+				return DownloadableState.IMPOSSIBLE;
+			}
+		};
+	}
+}
