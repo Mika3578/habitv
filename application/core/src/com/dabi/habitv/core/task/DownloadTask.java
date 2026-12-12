@@ -20,6 +20,9 @@ import com.dabi.habitv.api.plugin.pub.Publisher;
 import com.dabi.habitv.core.dao.DownloadedDAO;
 import com.dabi.habitv.core.event.EpisodeStateEnum;
 import com.dabi.habitv.core.event.RetreiveEvent;
+import com.dabi.habitv.core.fs.DiskSpaceCheck;
+import com.dabi.habitv.core.fs.FinishedMediaPublisher;
+import com.dabi.habitv.core.fs.LocalWorkingDirectory;
 import com.dabi.habitv.core.metadata.MediaNamingService;
 import com.dabi.habitv.framework.FrameworkConf;
 import com.dabi.habitv.framework.plugin.utils.DownloadFailureDiagnostics;
@@ -97,10 +100,22 @@ public class DownloadTask extends AbstractEpisodeTask {
 	protected Object doCall() throws DownloadFailedException {
 		final String outputFilename = MediaNamingService.resolveOutputPath(
 				downloaders.getDownloadOutput(), getEpisode());
+		final String workDir = downloaders.getLocalWorkingDirectory();
+		if (LocalWorkingDirectory.isEnabled(workDir)) {
+			downloadViaLocalWorkingDirectory(workDir, outputFilename);
+		} else {
+			downloadDirectlyToOutput(outputFilename);
+		}
+		return null;
+	}
+
+	/**
+	 * Legacy path: download and merge write under the final output directory.
+	 */
+	private void downloadDirectlyToOutput(final String outputFilename)
+			throws DownloadFailedException {
 		final String outputTmpFileName = outputFilename + TMP;
-		// delete to prevent resuming since most of the download can't resume
 		final File outputFile = new File(outputFilename);
-		// create download dir if doesn't exist (nested MEDIA_SERVER paths need mkdirs)
 		if (outputFile.getParentFile() != null
 				&& !outputFile.getParentFile().exists()) {
 			outputFile.getParentFile().mkdirs();
@@ -121,7 +136,40 @@ public class DownloadTask extends AbstractEpisodeTask {
 		} catch (IOException e) {
 			throw new TechnicalException(e);
 		}
-		return null;
+	}
+
+	/**
+	 * Optional path: download/merge in a local working directory, then publish
+	 * only the finished file to the final destination.
+	 */
+	private void downloadViaLocalWorkingDirectory(final String workDir,
+			final String outputFilename) throws DownloadFailedException {
+		final File workRoot = new File(workDir);
+		DiskSpaceCheck.requireUsableSpace(workRoot);
+
+		final File workTempFile = LocalWorkingDirectory.resolveWorkTempFile(workDir,
+				new File(outputFilename).getAbsolutePath());
+		final File workParent = workTempFile.getParentFile();
+		if (workParent != null && !workParent.exists() && !workParent.mkdirs()
+				&& !workParent.exists()) {
+			throw new TechnicalException("Cannot create working directory: "
+					+ workParent.getAbsolutePath());
+		}
+		if (workTempFile.exists() && !workTempFile.delete()) {
+			throw new TechnicalException("Cannot clear previous working file: "
+					+ workTempFile.getAbsolutePath());
+		}
+
+		download(workTempFile.getAbsolutePath());
+		File finished = workTempFile;
+		if (!finished.exists()) {
+			finished = findFileWithoutExtension(workTempFile.getAbsolutePath());
+		}
+		if (finished == null || !finished.exists()) {
+			throw new TechnicalException("Working download finished file missing under "
+					+ workTempFile.getAbsolutePath());
+		}
+		FinishedMediaPublisher.publish(finished, new File(outputFilename));
 	}
 
 	static File findFileWithoutExtension(String outputFilename) {
