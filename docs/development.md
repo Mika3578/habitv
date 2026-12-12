@@ -109,6 +109,15 @@ Ruleset JSON payloads (admin): `docs/github-rulesets/`.
 | Diagnostic | `validate-macos`, `full-test-suite` | Signal only |
 | Organization | Snyk, optional review bots | Policy outside the repo; Dependabot JAXB majors via dedicated PRs |
 
+### Sourcery reviews
+
+Root `.sourcery.yaml` only documents the legacy GitHub-bot
+`github.ignore_labels` opt-out (`sourcery-ignore`). PR summary, reviewer
+guide, tips/commands comments, and comment volume (Quiet / Balanced /
+Verbose) are dashboard Review Settings, not YAML keys — see
+https://docs.sourcery.ai/reviews/configure/ and
+[`github-rulesets/README.md`](github-rulesets/README.md).
+
 ### Merge checklist
 
 1. Rebase the PR branch onto `origin/develop` (linear history).
