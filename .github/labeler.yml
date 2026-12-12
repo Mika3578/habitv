@@ -13,6 +13,15 @@ docs:
           - ".cursor/skills/**"
           - ".cursor/CLOUD.md"
 
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "docs/**"
+          - "*.md"
+          - ".cursor/rules/**"
+          - ".cursor/skills/**"
+          - ".cursor/CLOUD.md"
+
 maven:
   - changed-files:
       - any-glob-to-any-file:
@@ -75,3 +84,15 @@ packaging:
           - "application/habiTv-linux/**"
           - "application/habiTv-windows/**"
           - "scripts/static-repo/**"
+
+ui:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "application/trayView/**"
+          - "application/**/src/main/**/ui/**"
+
+download-queue:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "**/download/**"
+          - "**/Download*.java"
