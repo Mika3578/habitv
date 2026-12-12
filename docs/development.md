@@ -18,6 +18,7 @@ and `${jdk.home}`.
 |--|--|
 | **Current build / runtime baseline** | **Java 8** bytecode and required CI |
 | **Active modernization program** | **Java 21** + OpenJFX + `jpackage`, then yt-dlp UX, provider purge, build hygiene — [`modernization.md`](modernization.md) |
+| **XML binding on `develop`** | Jakarta XML Binding 3.x ([#306](https://github.com/Mika3578/habitv/pull/306)); JavaFX still 2.x/`jfxrt` until #237 |
 | **Next runtime target** | **Java 25** (after 21 soaks) |
 | `maven.compiler.release` | unset |
 
@@ -105,6 +106,11 @@ Ruleset JSON payloads (admin): `docs/github-rulesets/`.
 2. Wait for required CI contexts to pass (including `dependency-review`).
 3. When `docs/github-rulesets/protect-develop.json` changes, import the JSON into GitHub **Rulesets** (Settings → Rules → `protect-develop`).
 4. Squash-merge into `develop` when checks and review policy are satisfied.
+
+Merges to protected branches, ruleset imports, secrets, and security-sensitive
+Actions settings stay **maintainer-gated** (agents open Draft PRs and validate;
+they do not merge or change org security configuration). See
+[`modernization.md`](modernization.md#agent-autonomy-boundaries).
 
 ## Editor (Cursor / VS Code)
 
