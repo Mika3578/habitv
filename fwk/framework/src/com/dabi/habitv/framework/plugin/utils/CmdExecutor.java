@@ -282,8 +282,8 @@ public class CmdExecutor implements ProcessHolder {
 					String line = "";
 					try {
 						while ((line = reader.readLine()) != null && !hungThread) {
-							fullOutput.append(line);
-							fullOutput.append("\n");
+							// Keep each line intact when stdout and stderr arrive together.
+							fullOutput.append(line + "\n");
 							lastOutputLine = line;
 							synchronized (getProgressLock()) {
 								final String lastActivity = progressionActivityToken;

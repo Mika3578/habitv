@@ -113,6 +113,21 @@ public class DownloadFailureDiagnosticsTest {
 	}
 
 	@Test
+	public void buildUserMessageIgnoresTrailingDownloadProgressAfterError() {
+		final ExecutorFailedException failure = new ExecutorFailedException("yt-dlp",
+				"ERROR: first attempt\nERROR: merge failed\n[download] 100%\n", "[download] 100%", null);
+		assertEquals("ERROR: merge failed", DownloadFailureDiagnostics.buildUserMessage(null, failure));
+	}
+
+	@Test
+	public void resolveMeaningfulLastLinePreservesFallbackAndNonProgressMessages() {
+		assertEquals("[download] 42.5%", DownloadFailureDiagnostics.resolveMeaningfulLastLine(
+				"ERROR:\n[download] 42.5%", "[download] 42.5%"));
+		assertEquals("[download] aborted", DownloadFailureDiagnostics.resolveMeaningfulLastLine(
+				"ERROR: first attempt\n[download] aborted", "[download] aborted"));
+	}
+
+	@Test
 	public void buildUserMessageExplainsHungProcess() {
 		final HungProcessException hung = new HungProcessException("yt-dlp \"url\"",
 				"[Merger] Merging formats into \"out.mp4\"\n", "[Merger] Merging formats into \"out.mp4\"", 180000L);

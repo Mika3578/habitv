@@ -182,11 +182,11 @@ public final class DownloadFailureDiagnostics {
 	}
 
 	/**
-	 * Picks a useful last line for exceptions and UI. Blank {@code ERROR:} markers
-	 * are ignored in favour of a later substantive ERROR line from full output.
+	 * Progress on stdout can arrive after an error on stderr. Prefer the last
+	 * substantive error over a trailing progress update or blank error marker.
 	 */
 	public static String resolveMeaningfulLastLine(final String fullOutput, final String lastLine) {
-		if (isMeaningfulFailureLine(lastLine)) {
+		if (isMeaningfulFailureLine(lastLine) && !lastLine.trim().matches("\\[download\\]\\s+\\d+(?:\\.\\d+)?%.*")) {
 			return lastLine.trim();
 		}
 		final String fromOutput = findLastSubstantiveErrorLine(fullOutput);
