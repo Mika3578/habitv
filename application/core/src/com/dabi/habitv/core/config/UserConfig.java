@@ -26,6 +26,13 @@ public interface UserConfig {
 
 	String getDownloadOuput();
 
+	/**
+	 * Optional local working directory for download/merge intermediates.
+	 * {@code null} or blank means disabled (download directly to the final
+	 * output path).
+	 */
+	String getLocalWorkingDirectory();
+
 	List<ExportDTO> getExporter();
 
 	Integer getMaxAttempts();
@@ -51,6 +58,8 @@ public interface UserConfig {
 	void setUpdateOnStartup(boolean updateOnStartup);
 
 	void setDownloadOuput(String downloadOuput);
+
+	void setLocalWorkingDirectory(String localWorkingDirectory);
 
 	void setDemonCheckTime(int demonCheckTime);
 

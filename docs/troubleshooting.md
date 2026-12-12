@@ -31,4 +31,10 @@ Do not delete user media files or indexes while debugging. Index files
 store composite episode keys; older files may still use display names.
 Sample `application/consoleView/config.xml` is illustrative only.
 
+| Symptom | Likely cause | What to do |
+|---------|--------------|------------|
+| `Insufficient free space in working directory` | Local work volume nearly full | Free space on the local working directory, or clear leftover `*.tmp` under it |
+| `Destination already exists` / local file kept | Final path already has a non-empty file | Rename or move the existing destination file; the local finished file is kept |
+| Slow merge when output is on a network share | Merge writing over the network | Set `localWorkingDirectory` to a local disk; see [`local-working-directory.md`](local-working-directory.md) |
+
 Vulnerabilities: [`../SECURITY.md`](../SECURITY.md).
