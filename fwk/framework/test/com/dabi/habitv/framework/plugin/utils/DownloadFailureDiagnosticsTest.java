@@ -10,6 +10,7 @@ import com.dabi.habitv.api.plugin.dto.CategoryDTO;
 import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
 import com.dabi.habitv.api.plugin.exception.DownloadFailedException;
 import com.dabi.habitv.api.plugin.exception.ExecutorFailedException;
+import com.dabi.habitv.framework.plugin.exception.HungProcessException;
 
 public class DownloadFailureDiagnosticsTest {
 
@@ -92,5 +93,31 @@ public class DownloadFailureDiagnosticsTest {
 		assertEquals("Episode retrieval failed. See the log for sanitized diagnostics.",
 				DownloadFailureDiagnostics.buildUserMessage(null,
 						new ExecutorFailedException("yt-dlp \"url\"", "", "", null)));
+	}
+
+	@Test
+	public void resolveMeaningfulLastLinePrefersSubstantiveErrorOverBlankMarker() {
+		final String fullOutput = "[download] 100%\nERROR: Unable to merge files\nERROR: \n";
+		assertEquals("ERROR: Unable to merge files",
+				DownloadFailureDiagnostics.resolveMeaningfulLastLine(fullOutput, "ERROR: "));
+		assertEquals("ERROR: Unable to merge files",
+				DownloadFailureDiagnostics.resolveMeaningfulLastLine(fullOutput, "ERROR:"));
+	}
+
+	@Test
+	public void buildUserMessageSurfacesSubstantiveErrorWhenLastLineBlank() {
+		final ExecutorFailedException failure = new ExecutorFailedException("yt-dlp \"url\"",
+				"[generic] Extracting URL\nERROR: giving up after 3 retries\nERROR: \n", "ERROR: ", null);
+		assertEquals("ERROR: giving up after 3 retries",
+				DownloadFailureDiagnostics.buildUserMessage(null, failure));
+	}
+
+	@Test
+	public void buildUserMessageExplainsHungProcess() {
+		final HungProcessException hung = new HungProcessException("yt-dlp \"url\"",
+				"[Merger] Merging formats into \"out.mp4\"\n", "[Merger] Merging formats into \"out.mp4\"", 180000L);
+		final String message = DownloadFailureDiagnostics.buildUserMessage(null, hung);
+		assertTrue(message.contains("stalled"));
+		assertTrue(message.toLowerCase().contains("merge") || message.toLowerCase().contains("remux"));
 	}
 }

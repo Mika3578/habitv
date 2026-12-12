@@ -181,7 +181,8 @@ public class CmdExecutor implements ProcessHolder {
 
 	protected ExecutorFailedException buildFailureException(final String failedCmd, final String fullOutput,
 			final String lastLine, final Throwable cause) {
-		return new ExecutorFailedException(failedCmd, fullOutput, lastLine, cause);
+		final String resolvedLastLine = DownloadFailureDiagnostics.resolveMeaningfulLastLine(fullOutput, lastLine);
+		return new ExecutorFailedException(failedCmd, fullOutput, resolvedLastLine, cause);
 	}
 
 	protected Process buildProcess() throws ExecutorFailedException {
