@@ -56,7 +56,7 @@ become the required migration gate.
 | Concern | Status | Where |
 |---------|--------|-------|
 | Required Java 8 CI: validate, deterministic test subset, package | Present | [`ci-maven.yml`](../.github/workflows/ci-maven.yml) |
-| Compatibility matrix 11/17/21/25, macOS + Windows validate | Present (diagnostic) | `ci-maven.yml`, `build.yml` |
+| Compatibility matrix 11/17/21/25, macOS + Windows validate | Present (diagnostic) | `ci-maven.yml` (`validate-macos`, `validate-windows`); `build.yml` keeps master Windows |
 | Maven dependency cache in CI | Present (`setup-java` `cache: maven` in the shared JDK action) | [`.github/actions/setup-build-jdk`](../.github/actions/setup-build-jdk/action.yml) |
 | Static analysis | CodeQL + SonarCloud + Snyk | `codeql.yml`, SonarCloud, Snyk checks |
 | Dependency review on PRs | `actions/dependency-review-action`, fails on high severity | `dependency-review.yml` |
