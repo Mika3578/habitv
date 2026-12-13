@@ -101,4 +101,20 @@ public class FinishedMediaPublisherTest {
 			localDir.setWritable(true);
 		}
 	}
+
+	@Test
+	public void exclusiveCopyFailsWhenDestinationExists() throws Exception {
+		final File partial = temporaryFolder.newFile("partial.mp4");
+		Files.write(partial.toPath(), "new".getBytes(StandardCharsets.UTF_8));
+		final File destination = temporaryFolder.newFile("dest-exists.mp4");
+		Files.write(destination.toPath(), "old".getBytes(StandardCharsets.UTF_8));
+		try {
+			FinishedMediaPublisher.exclusiveCopy(partial, destination);
+			fail("expected FileAlreadyExistsException");
+		} catch (java.nio.file.FileAlreadyExistsException expected) {
+			// CREATE_NEW must not clobber
+		}
+		assertEquals("old",
+				new String(Files.readAllBytes(destination.toPath()), StandardCharsets.UTF_8));
+	}
 }

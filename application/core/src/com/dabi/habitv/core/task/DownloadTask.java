@@ -147,8 +147,11 @@ public class DownloadTask extends AbstractEpisodeTask {
 		final File workRoot = new File(workDir);
 		DiskSpaceCheck.requireUsableSpace(workRoot);
 
+		final String destinationAbsolute = new File(outputFilename).getAbsolutePath();
 		final File workTempFile = LocalWorkingDirectory.resolveWorkTempFile(workDir,
-				new File(outputFilename).getAbsolutePath());
+				destinationAbsolute);
+		final File workCompletedFile = LocalWorkingDirectory.resolveWorkCompletedFile(workDir,
+				destinationAbsolute);
 		final File workParent = workTempFile.getParentFile();
 		if (workParent != null && !workParent.exists() && !workParent.mkdirs()
 				&& !workParent.exists()) {
@@ -156,7 +159,7 @@ public class DownloadTask extends AbstractEpisodeTask {
 					+ workParent.getAbsolutePath());
 		}
 		final File destination = new File(outputFilename);
-		if (retryPublishRetainedCompleted(workTempFile, destination)) {
+		if (retryPublishRetainedCompleted(workCompletedFile, destination)) {
 			return;
 		}
 		clearIncompleteWorkFile(workTempFile);
@@ -170,33 +173,48 @@ public class DownloadTask extends AbstractEpisodeTask {
 			throw new TechnicalException("Working download finished file missing under "
 					+ workTempFile.getAbsolutePath());
 		}
-		FinishedMediaPublisher.publish(finished, destination);
+		final File completed = markWorkFileCompleted(finished, workCompletedFile);
+		FinishedMediaPublisher.publish(completed, destination);
 	}
 
 	/**
-	 * If a previous attempt left a completed local file after a publish
-	 * failure, retry publication instead of discarding the recovery copy.
+	 * If a previous attempt left a completed local recovery copy (distinct
+	 * {@link LocalWorkingDirectory#WORK_COMPLETED_SUFFIX} marker), retry
+	 * publication instead of discarding it.
 	 *
 	 * @return {@code true} when publication succeeded and the download is done
 	 */
-	private static boolean retryPublishRetainedCompleted(final File workTempFile,
+	private static boolean retryPublishRetainedCompleted(final File workCompletedFile,
 			final File destination) {
-		File retained = null;
-		if (workTempFile.isFile() && workTempFile.length() > 0L) {
-			retained = workTempFile;
-		} else {
-			final File alt = findFileWithoutExtension(workTempFile.getAbsolutePath());
-			if (alt != null && alt.isFile() && alt.length() > 0L) {
-				retained = alt;
-			}
-		}
-		if (retained == null) {
+		if (!workCompletedFile.isFile() || workCompletedFile.length() <= 0L) {
 			return false;
 		}
-		// Non-empty retained file is a recovery copy: any TechnicalException from
-		// publish must propagate so clearIncompleteWorkFile never deletes it.
-		FinishedMediaPublisher.publish(retained, destination);
+		// Completed recovery copy: any TechnicalException must propagate so
+		// incomplete .tmp cleanup never deletes it.
+		FinishedMediaPublisher.publish(workCompletedFile, destination);
 		return true;
+	}
+
+	/**
+	 * Promote a finished download to the completed recovery name before
+	 * publish so incomplete nonempty {@code .tmp} files are never treated as
+	 * publishable on the next attempt.
+	 */
+	static File markWorkFileCompleted(final File finished, final File workCompletedFile) {
+		if (finished.equals(workCompletedFile)) {
+			return workCompletedFile;
+		}
+		if (workCompletedFile.exists() && !workCompletedFile.delete()) {
+			throw new TechnicalException("Cannot replace previous completed work file: "
+					+ workCompletedFile.getAbsolutePath());
+		}
+		try {
+			Files.move(finished.toPath(), workCompletedFile.toPath());
+		} catch (IOException e) {
+			throw new TechnicalException("Cannot mark working download as completed: "
+					+ workCompletedFile.getAbsolutePath(), e);
+		}
+		return workCompletedFile;
 	}
 
 	private static void clearIncompleteWorkFile(final File workTempFile) {

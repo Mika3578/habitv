@@ -15,8 +15,10 @@ When `localWorkingDirectory` is set under `downloadConfig` in
 If the copy fails, the local finished file is kept and the error message
 names both paths. A non-empty destination file is never overwritten: the
 final commit uses a no-clobber primitive (hard link when possible, otherwise
-a create-without-replace copy). If local cleanup fails after a successful
-commit, the download still counts as published and the retained local path is
+an exclusive CREATE_NEW copy). Incomplete downloads stay as `.tmp` under the
+work directory; only a distinct `.habitv-finished` recovery copy is retried
+on the next attempt. If local or partial cleanup fails after a successful
+commit, the download still counts as published and the retained path is
 logged.
 
 See also [`configuration.md`](configuration.md) and

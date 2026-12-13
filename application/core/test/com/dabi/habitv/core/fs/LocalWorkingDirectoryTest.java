@@ -49,6 +49,19 @@ public class LocalWorkingDirectoryTest {
 	}
 
 	@Test
+	public void completedMarkerDistinctFromTemp() throws Exception {
+		final File workRoot = temporaryFolder.newFolder("work-completed");
+		final String dest = "/videos/show/ep.mp4";
+		final File temp = LocalWorkingDirectory.resolveWorkTempFile(
+				workRoot.getAbsolutePath(), dest);
+		final File completed = LocalWorkingDirectory.resolveWorkCompletedFile(
+				workRoot.getAbsolutePath(), dest);
+		assertTrue(temp.getName().endsWith(LocalWorkingDirectory.WORK_TEMP_SUFFIX));
+		assertTrue(completed.getName().endsWith(LocalWorkingDirectory.WORK_COMPLETED_SUFFIX));
+		assertFalse(temp.equals(completed));
+	}
+
+	@Test
 	public void normalizesDotDotBeforeMirroring() throws Exception {
 		final File workRoot = temporaryFolder.newFolder("work-dotdot");
 		final File appDir = temporaryFolder.newFolder("srv", "app");

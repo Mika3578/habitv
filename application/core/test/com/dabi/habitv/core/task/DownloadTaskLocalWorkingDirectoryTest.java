@@ -116,10 +116,12 @@ public class DownloadTaskLocalWorkingDirectoryTest {
 		final CategoryDTO category = new CategoryDTO("channel", "category", "id", "mp4");
 		final EpisodeDTO episode = new EpisodeDTO(category, "epRetry", "http://example/video");
 
-		final File workTemp = com.dabi.habitv.core.fs.LocalWorkingDirectory.resolveWorkTempFile(
-				workRoot.getAbsolutePath(), destination.getAbsolutePath());
-		assertTrue(workTemp.getParentFile().mkdirs() || workTemp.getParentFile().isDirectory());
-		Files.write(workTemp.toPath(), "retained-bytes".getBytes(StandardCharsets.UTF_8));
+		final File workCompleted = com.dabi.habitv.core.fs.LocalWorkingDirectory
+				.resolveWorkCompletedFile(workRoot.getAbsolutePath(),
+						destination.getAbsolutePath());
+		assertTrue(workCompleted.getParentFile().mkdirs()
+				|| workCompleted.getParentFile().isDirectory());
+		Files.write(workCompleted.toPath(), "retained-bytes".getBytes(StandardCharsets.UTF_8));
 
 		final int[] downloadCalls = new int[] { 0 };
 		final PluginProviderDownloaderInterface provider = new PluginProviderDownloaderInterface() {
@@ -171,7 +173,7 @@ public class DownloadTaskLocalWorkingDirectoryTest {
 		assertTrue(destination.isFile());
 		assertEquals("retained-bytes",
 				new String(Files.readAllBytes(destination.toPath()), StandardCharsets.UTF_8));
-		assertFalse(workTemp.exists());
+		assertFalse(workCompleted.exists());
 	}
 
 	@Test
@@ -185,10 +187,12 @@ public class DownloadTaskLocalWorkingDirectoryTest {
 		final CategoryDTO category = new CategoryDTO("channel", "category", "id", "mp4");
 		final EpisodeDTO episode = new EpisodeDTO(category, "epKeep", "http://example/video");
 
-		final File workTemp = com.dabi.habitv.core.fs.LocalWorkingDirectory.resolveWorkTempFile(
-				workRoot.getAbsolutePath(), destination.getAbsolutePath());
-		assertTrue(workTemp.getParentFile().mkdirs() || workTemp.getParentFile().isDirectory());
-		Files.write(workTemp.toPath(), "retained-keep".getBytes(StandardCharsets.UTF_8));
+		final File workCompleted = com.dabi.habitv.core.fs.LocalWorkingDirectory
+				.resolveWorkCompletedFile(workRoot.getAbsolutePath(),
+						destination.getAbsolutePath());
+		assertTrue(workCompleted.getParentFile().mkdirs()
+				|| workCompleted.getParentFile().isDirectory());
+		Files.write(workCompleted.toPath(), "retained-keep".getBytes(StandardCharsets.UTF_8));
 
 		final int[] downloadCalls = new int[] { 0 };
 		final PluginProviderDownloaderInterface provider = new PluginProviderDownloaderInterface() {
@@ -250,9 +254,50 @@ public class DownloadTaskLocalWorkingDirectoryTest {
 			destRoot.setWritable(true);
 		}
 		assertEquals(0, downloadCalls[0]);
-		assertTrue("retained completed file must not be cleared", workTemp.isFile());
+		assertTrue("retained completed file must not be cleared", workCompleted.isFile());
 		assertEquals("retained-keep",
-				new String(Files.readAllBytes(workTemp.toPath()), StandardCharsets.UTF_8));
+				new String(Files.readAllBytes(workCompleted.toPath()), StandardCharsets.UTF_8));
+	}
+
+	@Test
+	public void clearsIncompleteNonEmptyTempInsteadOfPublishingIt() throws Exception {
+		final File workRoot = temporaryFolder.newFolder("work-incomplete");
+		final File destRoot = temporaryFolder.newFolder("dest-incomplete");
+		final String destTemplate = new File(destRoot, "#EPISODE_NAME#.mp4").getAbsolutePath();
+		final File destination = new File(destRoot, "epIncomplete.mp4");
+		final CategoryDTO category = new CategoryDTO("channel", "category", "id", "mp4");
+		final EpisodeDTO episode = new EpisodeDTO(category, "epIncomplete",
+				"http://example/video");
+
+		final File workTemp = com.dabi.habitv.core.fs.LocalWorkingDirectory.resolveWorkTempFile(
+				workRoot.getAbsolutePath(), destination.getAbsolutePath());
+		assertTrue(workTemp.getParentFile().mkdirs() || workTemp.getParentFile().isDirectory());
+		Files.write(workTemp.toPath(), "incomplete-garbage".getBytes(StandardCharsets.UTF_8));
+
+		final PluginProviderDownloaderInterface provider = providerWritingPayload("fresh-bytes");
+		final DownloaderPluginHolder holders = new DownloaderPluginHolder(null, null, null,
+				destTemplate, "indexDir", "bin", "plugins", false,
+				YtDlpDownloadSettings.defaults(), workRoot.getAbsolutePath());
+		final DownloadTask task = new DownloadTask(episode, provider, holders,
+				new Publisher<RetreiveEvent>(), new DownloadedDAO(category, ".") {
+					@Override
+					public void addDownloadedFiles(final boolean manual,
+							final EpisodeDTO... episodes) {
+						// no-op
+					}
+				}, false);
+
+		task.addedTo("download", null);
+		task.call();
+
+		assertTrue(destination.isFile());
+		assertEquals("fresh-bytes",
+				new String(Files.readAllBytes(destination.toPath()), StandardCharsets.UTF_8));
+		assertFalse(workTemp.exists());
+		assertFalse(com.dabi.habitv.core.fs.LocalWorkingDirectory
+				.resolveWorkCompletedFile(workRoot.getAbsolutePath(),
+						destination.getAbsolutePath())
+				.exists());
 	}
 
 	private static PluginProviderDownloaderInterface providerWritingPayload(

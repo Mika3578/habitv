@@ -2,8 +2,11 @@ package com.dabi.habitv.core.fs;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 
 import org.apache.log4j.Logger;
 
@@ -47,7 +50,7 @@ public final class FinishedMediaPublisher {
 		final long localSize = localFinished.length();
 		try {
 			Files.copy(localFinished.toPath(), partial.toPath(),
-					java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+					StandardCopyOption.REPLACE_EXISTING);
 			if (partial.length() != localSize) {
 				deleteQuietly(partial);
 				throw new TechnicalException("Copy size mismatch for "
@@ -97,13 +100,14 @@ public final class FinishedMediaPublisher {
 	/**
 	 * Commit {@code partial} to {@code destination} without replacing an
 	 * existing destination. Prefer hard-link (atomic, fails if destination
-	 * exists); fall back to a no-clobber copy when links are unavailable.
+	 * exists); fall back to exclusive create ({@code CREATE_NEW}) + copy.
+	 * Partial cleanup after a successful destination commit is non-fatal.
 	 */
 	private static void commitIntoPlace(final File partial, final File destination,
 			final File localFinished) throws IOException {
 		try {
 			Files.createLink(destination.toPath(), partial.toPath());
-			Files.delete(partial.toPath());
+			deletePartialAfterCommit(partial, destination);
 			return;
 		} catch (FileAlreadyExistsException e) {
 			deleteQuietly(partial);
@@ -113,12 +117,50 @@ public final class FinishedMediaPublisher {
 		}
 
 		try {
-			// No REPLACE_EXISTING: fail if another writer created the destination.
-			Files.copy(partial.toPath(), destination.toPath());
-			Files.delete(partial.toPath());
+			exclusiveCopy(partial, destination);
+			deletePartialAfterCommit(partial, destination);
 		} catch (FileAlreadyExistsException e) {
 			deleteQuietly(partial);
 			throw destinationExists(destination, localFinished, e);
+		}
+	}
+
+	/**
+	 * Exclusive create of {@code destination} then copy bytes from
+	 * {@code partial}. {@code CREATE_NEW} fails atomically if the destination
+	 * already exists (closes the Windows {@code Files.copy} race).
+	 */
+	static void exclusiveCopy(final File partial, final File destination)
+			throws IOException {
+		OutputStream out = null;
+		try {
+			out = Files.newOutputStream(destination.toPath(),
+					StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+			Files.copy(partial.toPath(), out);
+		} catch (IOException e) {
+			if (out != null) {
+				try {
+					out.close();
+				} catch (IOException ignored) {
+					// prefer original failure
+				}
+				deleteQuietly(destination);
+			}
+			throw e;
+		}
+		out.close();
+	}
+
+	private static void deletePartialAfterCommit(final File partial,
+			final File destination) {
+		if (partial == null || !partial.exists()) {
+			return;
+		}
+		if (!partial.delete()) {
+			LOG.warn("Published to " + destination.getAbsolutePath()
+					+ " but could not delete partial file "
+					+ partial.getAbsolutePath()
+					+ "; partial retained for cleanup");
 		}
 	}
 

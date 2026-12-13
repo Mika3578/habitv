@@ -11,6 +11,15 @@ import java.util.List;
  */
 public final class LocalWorkingDirectory {
 
+	/** In-progress download / merge under the work root. */
+	public static final String WORK_TEMP_SUFFIX = ".tmp";
+
+	/**
+	 * Marker that a work file finished downloading and is safe to publish /
+	 * retry. Incomplete downloads must not use this suffix.
+	 */
+	public static final String WORK_COMPLETED_SUFFIX = ".habitv-finished";
+
 	private LocalWorkingDirectory() {
 	}
 
@@ -39,7 +48,25 @@ public final class LocalWorkingDirectory {
 		if (finalAbsolutePath == null || finalAbsolutePath.trim().isEmpty()) {
 			throw new IllegalArgumentException("finalAbsolutePath is required");
 		}
-		return new File(root, toRelativeMirror(normalizeAbsolutePath(finalAbsolutePath)) + ".tmp");
+		return new File(root,
+				toRelativeMirror(normalizeAbsolutePath(finalAbsolutePath)) + WORK_TEMP_SUFFIX);
+	}
+
+	/**
+	 * Completed local recovery copy for the same destination mirror as
+	 * {@link #resolveWorkTempFile(String, String)}.
+	 */
+	public static File resolveWorkCompletedFile(final String workDirRoot,
+			final String finalAbsolutePath) {
+		final String root = normalize(workDirRoot);
+		if (root == null) {
+			throw new IllegalArgumentException("workDirRoot is required");
+		}
+		if (finalAbsolutePath == null || finalAbsolutePath.trim().isEmpty()) {
+			throw new IllegalArgumentException("finalAbsolutePath is required");
+		}
+		return new File(root, toRelativeMirror(normalizeAbsolutePath(finalAbsolutePath))
+				+ WORK_COMPLETED_SUFFIX);
 	}
 
 	/**
