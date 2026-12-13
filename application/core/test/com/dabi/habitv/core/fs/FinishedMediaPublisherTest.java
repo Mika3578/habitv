@@ -82,4 +82,23 @@ public class FinishedMediaPublisherTest {
 		}
 		assertFalse(destination.exists());
 	}
+
+	@Test
+	public void publishSucceedsWhenLocalDeleteFails() throws Exception {
+		final File localDir = temporaryFolder.newFolder("ro-local");
+		final File local = new File(localDir, "local.mp4");
+		Files.write(local.toPath(), "finished-bytes".getBytes(StandardCharsets.UTF_8));
+		assertTrue(localDir.setWritable(false));
+		try {
+			final File destDir = temporaryFolder.newFolder("nas-ro");
+			final File destination = new File(destDir, "show/ep.mp4");
+			FinishedMediaPublisher.publish(local, destination);
+			assertTrue(destination.isFile());
+			assertEquals("finished-bytes",
+					new String(Files.readAllBytes(destination.toPath()), StandardCharsets.UTF_8));
+			assertTrue("local retained when delete blocked", local.exists());
+		} finally {
+			localDir.setWritable(true);
+		}
+	}
 }

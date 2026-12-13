@@ -47,4 +47,18 @@ public class LocalWorkingDirectoryTest {
 		assertEquals(new File(workRoot, "home/user/Downloads/show/ep.mp4.tmp"),
 				resolved);
 	}
+
+	@Test
+	public void normalizesDotDotBeforeMirroring() throws Exception {
+		final File workRoot = temporaryFolder.newFolder("work-dotdot");
+		final File appDir = temporaryFolder.newFolder("srv", "app");
+		final String relativeTemplate = new File(appDir, "../media/ep.mp4").getAbsolutePath();
+		final File resolved = LocalWorkingDirectory.resolveWorkTempFile(
+				workRoot.getAbsolutePath(), relativeTemplate);
+		final File parent = resolved.getParentFile();
+		assertTrue(parent.mkdirs() || parent.isDirectory());
+		assertTrue(resolved.createNewFile() || resolved.isFile());
+		assertFalse(resolved.getPath().contains(".." + File.separator));
+		assertTrue(resolved.getName().endsWith(".tmp"));
+	}
 }

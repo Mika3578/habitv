@@ -155,10 +155,11 @@ public class DownloadTask extends AbstractEpisodeTask {
 			throw new TechnicalException("Cannot create working directory: "
 					+ workParent.getAbsolutePath());
 		}
-		if (workTempFile.exists() && !workTempFile.delete()) {
-			throw new TechnicalException("Cannot clear previous working file: "
-					+ workTempFile.getAbsolutePath());
+		final File destination = new File(outputFilename);
+		if (retryPublishRetainedCompleted(workTempFile, destination)) {
+			return;
 		}
+		clearIncompleteWorkFile(workTempFile);
 
 		download(workTempFile.getAbsolutePath());
 		File finished = workTempFile;
@@ -169,7 +170,51 @@ public class DownloadTask extends AbstractEpisodeTask {
 			throw new TechnicalException("Working download finished file missing under "
 					+ workTempFile.getAbsolutePath());
 		}
-		FinishedMediaPublisher.publish(finished, new File(outputFilename));
+		FinishedMediaPublisher.publish(finished, destination);
+	}
+
+	/**
+	 * If a previous attempt left a completed local file after a publish
+	 * failure, retry publication instead of discarding the recovery copy.
+	 *
+	 * @return {@code true} when publication succeeded and the download is done
+	 */
+	private static boolean retryPublishRetainedCompleted(final File workTempFile,
+			final File destination) {
+		File retained = null;
+		if (workTempFile.isFile() && workTempFile.length() > 0L) {
+			retained = workTempFile;
+		} else {
+			final File alt = findFileWithoutExtension(workTempFile.getAbsolutePath());
+			if (alt != null && alt.isFile() && alt.length() > 0L) {
+				retained = alt;
+			}
+		}
+		if (retained == null) {
+			return false;
+		}
+		try {
+			FinishedMediaPublisher.publish(retained, destination);
+			return true;
+		} catch (TechnicalException e) {
+			final String msg = e.getMessage();
+			if (msg != null && (msg.contains("already exists")
+					|| msg.contains("Failed to copy")
+					|| msg.contains("Copy size mismatch")
+					|| msg.contains("Local file kept"))) {
+				// Keep the completed local file for recovery / manual cleanup.
+				throw e;
+			}
+			// Incomplete or unusable retained file: clear and re-download.
+			return false;
+		}
+	}
+
+	private static void clearIncompleteWorkFile(final File workTempFile) {
+		if (workTempFile.exists() && !workTempFile.delete()) {
+			throw new TechnicalException("Cannot clear previous working file: "
+					+ workTempFile.getAbsolutePath());
+		}
 	}
 
 	static File findFileWithoutExtension(String outputFilename) {

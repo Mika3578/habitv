@@ -1,6 +1,9 @@
 package com.dabi.habitv.core.fs;
 
 import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Optional local working directory for download and merge intermediates.
@@ -36,7 +39,26 @@ public final class LocalWorkingDirectory {
 		if (finalAbsolutePath == null || finalAbsolutePath.trim().isEmpty()) {
 			throw new IllegalArgumentException("finalAbsolutePath is required");
 		}
-		return new File(root, toRelativeMirror(finalAbsolutePath) + ".tmp");
+		return new File(root, toRelativeMirror(normalizeAbsolutePath(finalAbsolutePath)) + ".tmp");
+	}
+
+	/**
+	 * Resolve {@code ..} / {@code .} segments so mirrored work paths stay under
+	 * a real parent directory {@code mkdirs()} can create.
+	 */
+	static String normalizeAbsolutePath(final String absolutePath) {
+		final String withSlashes = absolutePath.replace('\\', '/');
+		// Windows drive paths must not be host-canonicalized on non-Windows JVMs
+		// (they would be treated as relative and prefixed with the user.dir).
+		if (withSlashes.length() >= 2 && withSlashes.charAt(1) == ':') {
+			return collapseDotSegments(withSlashes);
+		}
+		final File absolute = new File(absolutePath);
+		try {
+			return absolute.getCanonicalPath();
+		} catch (IOException e) {
+			return collapseDotSegments(absolute.getAbsolutePath());
+		}
 	}
 
 	static String toRelativeMirror(final String absolutePath) {
@@ -51,5 +73,49 @@ public final class LocalWorkingDirectory {
 			throw new IllegalArgumentException("Cannot mirror empty path");
 		}
 		return normalized;
+	}
+
+	static String collapseDotSegments(final String absolutePath) {
+		final String raw = absolutePath.replace('\\', '/');
+		final List<String> stack = new ArrayList<String>();
+		boolean absoluteUnix = raw.startsWith("/");
+		String drive = null;
+		String body = raw;
+		if (body.length() >= 2 && body.charAt(1) == ':') {
+			drive = body.substring(0, 2);
+			body = body.substring(2);
+			if (body.startsWith("/")) {
+				body = body.substring(1);
+				absoluteUnix = true;
+			}
+		} else if (absoluteUnix) {
+			body = body.substring(1);
+		}
+		for (final String part : body.split("/")) {
+			if (part.isEmpty() || ".".equals(part)) {
+				continue;
+			}
+			if ("..".equals(part)) {
+				if (!stack.isEmpty()) {
+					stack.remove(stack.size() - 1);
+				}
+				continue;
+			}
+			stack.add(part);
+		}
+		final StringBuilder out = new StringBuilder();
+		if (drive != null) {
+			out.append(drive);
+		}
+		if (absoluteUnix || drive != null) {
+			out.append('/');
+		}
+		for (int i = 0; i < stack.size(); i++) {
+			if (i > 0) {
+				out.append('/');
+			}
+			out.append(stack.get(i));
+		}
+		return out.toString().replace('/', File.separatorChar);
 	}
 }
