@@ -252,6 +252,7 @@ fi
 
 run_python - "$REPO_ROOT" "$FROM_VERSION" "$EXPECTED" <<'PY'
 import os, re, sys
+import xml.etree.ElementTree as ET
 
 root, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
 old_re = re.escape(old)
@@ -291,30 +292,64 @@ def blank_xml_comments(text):
         flags=re.S,
     )
 
+def local_tag(tag):
+    return tag.split("}", 1)[-1] if "}" in tag else tag
+
 def project_version_span(text):
-    """Return (start, end, value) of the live project-level <version> after </parent>."""
-    parent_m = re.search(r"<parent\b[^>]*>.*?</parent>", text, flags=re.I | re.S)
-    if not parent_m:
+    """Return (start, end, value) for a direct <project><version> child only.
+
+    Independent of sibling order (e.g. after </modules>). Ignores nested
+    versions under build/reporting/dependencies. Comments are blanked so
+    commented stubs cannot win.
+    """
+    try:
+        elem = ET.fromstring(text)
+    except ET.ParseError:
         return None
-    after = text[parent_m.end() :]
-    # Blank comments so <!-- <version>…</version> --> cannot win the search.
-    cut = blank_xml_comments(after)
-    for marker in (
-        "<dependencies>",
-        "<dependencyManagement>",
-        "<build>",
-        "<profiles>",
-        "<modules>",
-    ):
-        idx = cut.find(marker)
-        if idx != -1:
-            cut = cut[:idx]
-    ver_m = re.search(r"<version>\s*([^<]+)\s*</version>", cut, flags=re.I)
-    if not ver_m:
+    et_ver = None
+    for child in list(elem):
+        if local_tag(child.tag) == "version" and child.text:
+            et_ver = child.text.strip()
+            break
+    if et_ver is None:
         return None
-    abs_start = parent_m.end() + ver_m.start()
-    abs_end = parent_m.end() + ver_m.end()
-    return abs_start, abs_end, ver_m.group(1).strip()
+
+    blanked = blank_xml_comments(text)
+    proj = re.search(r"<project\b[^>]*>", blanked, flags=re.I)
+    if not proj:
+        return None
+    tag_re = re.compile(r"<(/?)([\w:.-]+)(?:\s[^>]*)?(/?)\s*>", re.I)
+    depth = 1
+    i = proj.end()
+    while True:
+        m = tag_re.search(blanked, i)
+        if not m:
+            break
+        closing, raw_name, self_close = m.group(1), m.group(2), m.group(3)
+        name = raw_name.split(":")[-1].lower()
+        if closing:
+            depth -= 1
+            i = m.end()
+            if depth <= 0:
+                break
+            continue
+        if self_close:
+            i = m.end()
+            continue
+        if depth == 1 and name == "version":
+            close = re.search(r"</\s*[\w:.-]*version\s*>", blanked[m.end() :], flags=re.I)
+            if not close:
+                return None
+            abs_start = m.start()
+            abs_end = m.end() + close.end()
+            raw = text[abs_start:abs_end]
+            vm = re.search(r"<version>\s*([^<]+)\s*</version>", raw, flags=re.I)
+            if not vm:
+                return None
+            return abs_start, abs_end, vm.group(1).strip()
+        depth += 1
+        i = m.end()
+    return None
 
 def is_distributable_plugin_pom(path):
     """True for plugins/<id>/pom.xml except plugin-tester and the aggregator."""

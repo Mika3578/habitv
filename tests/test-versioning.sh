@@ -872,6 +872,137 @@ else
   TESTS_FAILED=$((TESTS_FAILED + 1))
 fi
 
+echo -n "Testing: parent bump finds version after modules section ... "
+cat > "$APPLY_FIXTURE/application/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.4.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>application</artifactId>
+  <modules>
+    <module>app</module>
+  </modules>
+  <version>1.4.0-SNAPSHOT</version>
+</project>
+EOF
+bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.5.0-SNAPSHOT >/dev/null
+app_after="$(python3 - "$APPLY_FIXTURE/application/pom.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+elem = ET.parse(sys.argv[1]).getroot()
+def local(t):
+  return t.split('}',1)[-1] if '}' in t else t
+for c in list(elem):
+  if local(c.tag)=='version' and c.text:
+    print(c.text.strip()); break
+PY
+)"
+if [[ "$app_after" == "1.5.0-SNAPSHOT" ]]; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌ (app=$app_after)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: parent bump does not rewrite reporting plugin version ... "
+mkdir -p "$APPLY_FIXTURE/application/reportmod"
+cat > "$APPLY_FIXTURE/application/reportmod/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>application</artifactId>
+    <version>1.5.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>reportmod</artifactId>
+  <reporting>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-project-info-reports-plugin</artifactId>
+        <version>1.5.0-SNAPSHOT</version>
+      </plugin>
+    </plugins>
+  </reporting>
+</project>
+EOF
+bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.6.0-SNAPSHOT >/dev/null
+rep_ver="$(python3 - "$APPLY_FIXTURE/application/reportmod/pom.xml" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+# last version in file should remain the reporting plugin pin
+vers = re.findall(r"<version>\s*([^<]+)\s*</version>", text, re.I)
+print(vers[-1].strip() if vers else "")
+PY
+)"
+parent_now="$(python3 - "$APPLY_FIXTURE/application/reportmod/pom.xml" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+m = re.search(r"<parent\b[^>]*>.*?</parent>", text, re.I | re.S)
+print(re.search(r"<version>\s*([^<]+)\s*</version>", m.group(0), re.I).group(1).strip())
+PY
+)"
+if [[ "$parent_now" == "1.6.0-SNAPSHOT" && "$rep_ver" == "1.5.0-SNAPSHOT" ]]; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌ (parent=$parent_now reporting=$rep_ver)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: consistency fails on unparseable POM ... "
+mkdir -p "$APPLY_FIXTURE/plugins/broken"
+cat > "$APPLY_FIXTURE/plugins/broken/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.6.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>broken</artifactId>
+  <version>9.9.9-SNAPSHOT</version>
+  <unclosed>
+</project>
+EOF
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+rm -rf "$APPLY_FIXTURE/plugins/broken"
+
+echo -n "Testing: consistency ignores commented hard-coded deps ... "
+cat > "$APPLY_FIXTURE/plugins/arte/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.6.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>arte</artifactId>
+  <version>1.6.0-SNAPSHOT</version>
+  <dependencies>
+    <!--
+    <dependency>
+      <groupId>com.dabi.habitv</groupId>
+      <artifactId>api</artifactId>
+      <version>1.2.0-SNAPSHOT</version>
+    </dependency>
+    -->
+  </dependencies>
+</project>
+EOF
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
 echo ""
 echo "=== Test Summary ==="
 echo "Passed: $TESTS_PASSED"

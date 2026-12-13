@@ -103,11 +103,15 @@ def local_tag(tag):
 
 
 def project_coords(text):
-    """Return (groupId, artifactId, version) from direct <project> children."""
+    """Return (groupId, artifactId, version, parse_error).
+
+    version is None when the POM inherits (no direct project <version>).
+    parse_error is set when the POM is not well-formed XML.
+    """
     try:
         elem = ET.fromstring(text)
-    except ET.ParseError:
-        return None, None, None
+    except ET.ParseError as exc:
+        return None, None, None, "unparseable POM ({})".format(exc)
     group = art = ver = None
     for child in list(elem):
         name = local_tag(child.tag)
@@ -121,7 +125,7 @@ def project_coords(text):
             # Parent coords are separate; keep scanning for project version
             # regardless of element order relative to dependencies.
             continue
-    return group, art, ver
+    return group, art, ver, None
 
 
 def parent_version(text):
@@ -147,8 +151,14 @@ def is_distributable_plugin(rel, art):
     return art != "plugin-tester"
 
 
+def strip_xml_comments(text):
+    return re.sub(r"<!--.*?-->", "", text, flags=re.S)
+
+
 def check_internal_deps(rel, text):
-    for dep in dep_re.findall(text):
+    # Ignore commented-out dependency stubs.
+    live = strip_xml_comments(text)
+    for dep in dep_re.findall(live):
         g = group_re.search(dep)
         a = artifact_re.search(dep)
         if not a:
@@ -177,7 +187,9 @@ if not os.path.isfile(root_pom):
     sys.exit("ERROR: missing root pom.xml")
 
 root_text = open(root_pom, encoding="utf-8").read()
-_, root_art, root_ver = project_coords(root_text)
+_, root_art, root_ver, root_err = project_coords(root_text)
+if root_err:
+    sys.exit("ERROR: root pom.xml: {}".format(root_err))
 if not root_ver:
     sys.exit("ERROR: could not read root parent version")
 if not supported_re.match(root_ver):
@@ -201,7 +213,10 @@ for path in walk_poms():
             "{}: parent version {} (expected {})".format(rel, pver, root_ver)
         )
 
-    group, art, own = project_coords(text)
+    group, art, own, parse_err = project_coords(text)
+    if parse_err:
+        errors.append("{}: {}".format(rel, parse_err))
+        continue
     if own is None:
         continue
 
