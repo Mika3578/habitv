@@ -53,40 +53,73 @@ provider tests are opt-in (`-Plive-provider-tests`), not default CI.
 
 ## Parent / application versioning
 
-The reactor parent version in the root `pom.xml` drives `habiTv`,
-`trayView`, `core`, `framework`, and other modules that inherit it.
+`develop` stays on the current parent SNAPSHOT between releases. Do
+**not** bump the parent on ordinary product PRs. Raise the version
+deliberately at **release time**.
 
-Conventional Commit type on the PR title selects the SemVer bump
-(`feat` → minor, `fix` / `refactor` / `perf` → patch, breaking →
-major). CI **Validate Version Bump Consistency** enforces it.
+| Family | Modules | Version on `develop` |
+|--------|---------|----------------------|
+| Parent | root `pom.xml` | Shared SNAPSHOT (source of truth) |
+| Framework | `fwk/api`, `fwk/framework`, `fwk` | Aligned with parent |
+| Application | `application`, `core`, `consoleView`, `trayView`, `habiTv`, … | Aligned with parent |
+| Aggregators / helpers | `plugins/pom.xml`, `plugin-tester`, build publishers | Aligned with parent |
+| Provider / tool plugins | most `plugins/<id>` | Own override SNAPSHOT when set; else inherit parent |
 
-Apply a missing bump without rewriting plugin overrides:
+CI **Validate Version Bump Consistency** checks that every child
+`<parent><version>` matches the root, that non-plugin modules stay
+aligned, and that plugin overrides follow the rules below. It does
+**not** require a SemVer bump relative to the PR base. A PR that
+already carries a parent bump still passes when the tree is consistent.
+
+### Release-time parent bump
 
 ```bash
+# From Conventional Commit type (feat → minor, fix → patch, …):
 bash scripts/apply-parent-version-bump.sh --type feat
-bash scripts/apply-parent-version-bump.sh --to 4.2.0-SNAPSHOT --check
+# Or set an explicit next SNAPSHOT:
+bash scripts/apply-parent-version-bump.sh --to 4.4.0-SNAPSHOT
+bash scripts/apply-parent-version-bump.sh --to 4.4.0-SNAPSHOT --check
+bash scripts/validate-version-consistency.sh
 ```
 
-`--type … --check` probes whether a bump is still needed (fails until
-applied). After apply, verify with `--to <version> --check`.
-
-`chore`, `docs`, `test`, `ci`, and similar types do not bump the parent.
+`calculate-version-bump.sh` remains available for release planning.
+Follow-ups (not in this change): Maven `${revision}` + flatten, or
+release-please — see `docs/modernization.md` phase g and
+`docs/development.md`.
 
 ## Plugin versioning
 
-Plugins inherit the parent version unless a **user-visible** change
-requires an override:
+Distributable provider/utility plugins keep **independent artifact
+versions**. Ordinary product PRs may leave both the parent SNAPSHOT and
+plugin overrides unchanged.
+
+Bump a plugin only for a **user-visible** change:
 
 - downloader/parser behavior
 - user-facing endpoint or channel slug
 - user-facing configuration
 
 Do not bump for fixtures, CI, docs, or internal-only refactors.
-Inside a bumped plugin, depend on `api` / `framework` /
-`plugin-tester` with `${project.parent.version}`.
+Inside an overridden plugin, depend on `api` / `framework` /
+`plugin-tester` with `${project.parent.version}` (or omit the version
+when dependencyManagement supplies it). Never hard-code those versions.
 
-When the parent version changes, keep the plugin override as-is unless
-that plugin itself needs a user-visible bump.
+Parent release bumps must never flatten plugin overrides. Aligned
+modules (`fwk/api`, `fwk/framework`, `application`, `plugin-tester`)
+move with the parent; each `plugins/<id>` override stays until that
+plugin is released on its own cycle.
+
+### Release-time plugin bump
+
+```bash
+bash scripts/apply-plugin-version-bump.sh --plugin arte --to 4.1.5-SNAPSHOT
+# Optional Conventional Commit planning:
+bash scripts/apply-plugin-version-bump.sh --plugin youtube --type fix
+bash scripts/validate-version-consistency.sh
+# Build the module JAR, then republish the update repository
+# (scripts/static-repo/). Never overwrite a published non-SNAPSHOT
+# coordinate; tests may pass --staging-dir to assert that guard.
+```
 
 ## Out of scope unless explicitly requested
 

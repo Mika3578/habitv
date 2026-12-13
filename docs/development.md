@@ -82,6 +82,40 @@ path: `habitv.static.repo.path` (default
 point at the local `habitv-repo` checkout. This is maintainer publish
 only — runtime clients still use the HTTPS URL above.
 
+## Versioning
+
+Parent SNAPSHOT on `develop` is stable between releases. Ordinary PRs
+do not bump it. **Validate Version Bump Consistency**
+(`.github/workflows/validate-versions.yml`) verifies reactor
+consistency and plugin override rules; it does not require a SemVer
+bump against the PR base.
+
+| Family | Policy |
+|--------|--------|
+| Parent, `fwk/*`, `application/*`, `plugin-tester`, aggregators | Shared parent SNAPSHOT; raise at release with `scripts/apply-parent-version-bump.sh` (aligned module project versions only; never flattens plugin overrides) |
+| Distributable `plugins/<id>` with override | Independent SNAPSHOT; raise only for user-visible provider/tool changes via `scripts/apply-plugin-version-bump.sh`; publish JAR to the update repository |
+| Plugin internal deps on `api` / `framework` / `plugin-tester` | `${project.parent.version}` or omit |
+
+Release checklist (parent):
+
+```bash
+bash scripts/apply-parent-version-bump.sh --type fix   # or --to X.Y.Z-SNAPSHOT
+bash scripts/apply-parent-version-bump.sh --to <ver> --check
+bash scripts/validate-version-consistency.sh
+```
+
+Release checklist (single plugin):
+
+```bash
+bash scripts/apply-plugin-version-bump.sh --plugin <id> --to X.Y.Z-SNAPSHOT
+bash scripts/validate-version-consistency.sh
+# then package that module and republish scripts/static-repo/
+```
+
+Later options (not required now): Maven `${revision}` + flatten, or
+release-please — see [`modernization.md`](modernization.md) phase g.
+Contributor detail: [`CONTRIBUTING.md`](../CONTRIBUTING.md).
+
 ## CI
 
 Workflow: `.github/workflows/ci-maven.yml`. Java version policy is in
