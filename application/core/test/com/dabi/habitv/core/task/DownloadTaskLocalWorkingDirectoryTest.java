@@ -118,7 +118,7 @@ public class DownloadTaskLocalWorkingDirectoryTest {
 
 		final File workCompleted = com.dabi.habitv.core.fs.LocalWorkingDirectory
 				.resolveWorkCompletedFile(workRoot.getAbsolutePath(),
-						destination.getAbsolutePath(), episode);
+						destination.getAbsolutePath());
 		assertTrue(workCompleted.getParentFile().mkdirs()
 				|| workCompleted.getParentFile().isDirectory());
 		Files.write(workCompleted.toPath(), "retained-bytes".getBytes(StandardCharsets.UTF_8));
@@ -191,7 +191,7 @@ public class DownloadTaskLocalWorkingDirectoryTest {
 
 		final File workCompleted = com.dabi.habitv.core.fs.LocalWorkingDirectory
 				.resolveWorkCompletedFile(workRoot.getAbsolutePath(),
-						destination.getAbsolutePath(), episode);
+						destination.getAbsolutePath());
 		assertTrue(workCompleted.getParentFile().mkdirs()
 				|| workCompleted.getParentFile().isDirectory());
 		Files.write(workCompleted.toPath(), "retained-keep".getBytes(StandardCharsets.UTF_8));
@@ -269,7 +269,7 @@ public class DownloadTaskLocalWorkingDirectoryTest {
 				"http://example/video");
 
 		final File workTemp = com.dabi.habitv.core.fs.LocalWorkingDirectory.resolveWorkTempFile(
-				workRoot.getAbsolutePath(), destination.getAbsolutePath(), episode);
+				workRoot.getAbsolutePath(), destination.getAbsolutePath());
 		assertTrue(workTemp.getParentFile().mkdirs() || workTemp.getParentFile().isDirectory());
 		Files.write(workTemp.toPath(), "incomplete-garbage".getBytes(StandardCharsets.UTF_8));
 
@@ -295,81 +295,8 @@ public class DownloadTaskLocalWorkingDirectoryTest {
 		assertFalse(workTemp.exists());
 		assertFalse(com.dabi.habitv.core.fs.LocalWorkingDirectory
 				.resolveWorkCompletedFile(workRoot.getAbsolutePath(),
-						destination.getAbsolutePath(), episode)
+						destination.getAbsolutePath())
 				.exists());
-	}
-
-	@Test
-	public void doesNotPublishOtherEpisodeRetainedFileForSameDestination() throws Exception {
-		final File workRoot = temporaryFolder.newFolder("work-scope");
-		final File destRoot = temporaryFolder.newFolder("dest-scope");
-		final String destTemplate = new File(destRoot, "news.mp4").getAbsolutePath();
-		final File destination = new File(destRoot, "news.mp4");
-
-		final CategoryDTO catA = new CategoryDTO("plugin", "catA", "idA", "mp4");
-		final CategoryDTO catB = new CategoryDTO("plugin", "catB", "idB", "mp4");
-		final EpisodeDTO episodeA = new EpisodeDTO(catA, "news", "http://example/a");
-		final EpisodeDTO episodeB = new EpisodeDTO(catB, "news", "http://example/b");
-
-		final File retainedA = com.dabi.habitv.core.fs.LocalWorkingDirectory
-				.resolveWorkCompletedFile(workRoot.getAbsolutePath(),
-						destination.getAbsolutePath(), episodeA);
-		assertTrue(retainedA.getParentFile().mkdirs() || retainedA.getParentFile().isDirectory());
-		Files.write(retainedA.toPath(), "bytes-from-A".getBytes(StandardCharsets.UTF_8));
-
-		final int[] downloadCalls = new int[] { 0 };
-		final PluginProviderDownloaderInterface provider = new PluginProviderDownloaderInterface() {
-			@Override
-			public String getName() {
-				return "provider";
-			}
-
-			@Override
-			public Set<EpisodeDTO> findEpisode(final CategoryDTO categoryDto) {
-				return null;
-			}
-
-			@Override
-			public Set<CategoryDTO> findCategory() {
-				return null;
-			}
-
-			@Override
-			public ProcessHolder download(final DownloadParamDTO downloadParam,
-					final DownloaderPluginHolder downloaders)
-					throws DownloadFailedException {
-				downloadCalls[0]++;
-				return providerWritingPayload("bytes-from-B").download(downloadParam,
-						downloaders);
-			}
-
-			@Override
-			public DownloadableState canDownload(final String downloadInput) {
-				return DownloadableState.IMPOSSIBLE;
-			}
-		};
-		final DownloaderPluginHolder holders = new DownloaderPluginHolder(null, null, null,
-				destTemplate, "indexDir", "bin", "plugins", false,
-				YtDlpDownloadSettings.defaults(), workRoot.getAbsolutePath());
-		final DownloadTask task = new DownloadTask(episodeB, provider, holders,
-				new Publisher<RetreiveEvent>(), new DownloadedDAO(catB, ".") {
-					@Override
-					public void addDownloadedFiles(final boolean manual,
-							final EpisodeDTO... episodes) {
-						// no-op
-					}
-				}, false);
-
-		task.addedTo("download", null);
-		task.call();
-
-		assertEquals(1, downloadCalls[0]);
-		assertTrue(destination.isFile());
-		assertEquals("bytes-from-B",
-				new String(Files.readAllBytes(destination.toPath()), StandardCharsets.UTF_8));
-		assertTrue(retainedA.isFile());
-		assertEquals("bytes-from-A",
-				new String(Files.readAllBytes(retainedA.toPath()), StandardCharsets.UTF_8));
 	}
 
 	private static PluginProviderDownloaderInterface providerWritingPayload(

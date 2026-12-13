@@ -146,9 +146,8 @@ public class DownloadTask extends AbstractEpisodeTask {
 			final String outputFilename) throws DownloadFailedException {
 		final File workRoot = new File(workDir);
 		final String destinationAbsolute = new File(outputFilename).getAbsolutePath();
-		final EpisodeDTO episode = getEpisode();
 		final File workCompletedFile = LocalWorkingDirectory.resolveWorkCompletedFile(workDir,
-				destinationAbsolute, episode);
+				destinationAbsolute);
 		final File destination = new File(outputFilename);
 		// Publication-only recovery needs no new download space.
 		if (retryPublishRetainedCompleted(workCompletedFile, destination)) {
@@ -158,7 +157,7 @@ public class DownloadTask extends AbstractEpisodeTask {
 		DiskSpaceCheck.requireUsableSpace(workRoot);
 
 		final File workTempFile = LocalWorkingDirectory.resolveWorkTempFile(workDir,
-				destinationAbsolute, episode);
+				destinationAbsolute);
 		final File workParent = workTempFile.getParentFile();
 		if (workParent != null && !workParent.exists() && !workParent.mkdirs()
 				&& !workParent.exists()) {
