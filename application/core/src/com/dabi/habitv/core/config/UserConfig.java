@@ -80,4 +80,13 @@ public interface UserConfig {
 
 	void setYtDlpDownloadSettings(YtDlpDownloadSettings settings);
 
+
+	/**
+	 * Persisted UI theme id ({@code light} or {@code dark}). Missing or invalid
+	 * values resolve to light.
+	 */
+	String getUiTheme();
+
+	void setUiTheme(String uiTheme);
+
 }

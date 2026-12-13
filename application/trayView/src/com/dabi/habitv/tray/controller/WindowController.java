@@ -16,6 +16,7 @@ import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
 import javafx.scene.control.TreeView;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -45,6 +46,9 @@ public class WindowController {
 
 	@FXML
 	private ProgressIndicator mainProgress;
+	@FXML
+	private ToggleButton themeToggle;
+
 
 	@FXML
 	private Tab downloadTab;
@@ -258,6 +262,10 @@ public class WindowController {
 					ytdlpCustomFormat, ytdlpCookiesFromBrowser,
 					ytdlpSubtitleLanguages, ytdlpWriteSubtitles, ytdlpExpertArgs)
 					.init(controller, manager, primaryStage);
+
+			
+			new ThemeController(themeToggle).init(controller, manager,
+					primaryStage);
 
 			controller.startDownloadCheckDemon();
 
