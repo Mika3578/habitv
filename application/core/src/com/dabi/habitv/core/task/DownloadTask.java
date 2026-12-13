@@ -145,22 +145,24 @@ public class DownloadTask extends AbstractEpisodeTask {
 	private void downloadViaLocalWorkingDirectory(final String workDir,
 			final String outputFilename) throws DownloadFailedException {
 		final File workRoot = new File(workDir);
+		final String destinationAbsolute = new File(outputFilename).getAbsolutePath();
+		final File workCompletedFile = LocalWorkingDirectory.resolveWorkCompletedFile(workDir,
+				destinationAbsolute);
+		final File destination = new File(outputFilename);
+		// Publication-only recovery needs no new download space.
+		if (retryPublishRetainedCompleted(workCompletedFile, destination)) {
+			return;
+		}
+
 		DiskSpaceCheck.requireUsableSpace(workRoot);
 
-		final String destinationAbsolute = new File(outputFilename).getAbsolutePath();
 		final File workTempFile = LocalWorkingDirectory.resolveWorkTempFile(workDir,
-				destinationAbsolute);
-		final File workCompletedFile = LocalWorkingDirectory.resolveWorkCompletedFile(workDir,
 				destinationAbsolute);
 		final File workParent = workTempFile.getParentFile();
 		if (workParent != null && !workParent.exists() && !workParent.mkdirs()
 				&& !workParent.exists()) {
 			throw new TechnicalException("Cannot create working directory: "
 					+ workParent.getAbsolutePath());
-		}
-		final File destination = new File(outputFilename);
-		if (retryPublishRetainedCompleted(workCompletedFile, destination)) {
-			return;
 		}
 		clearIncompleteWorkFile(workTempFile);
 

@@ -5,8 +5,8 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.UUID;
 
 import org.apache.log4j.Logger;
 
@@ -14,8 +14,9 @@ import com.dabi.habitv.api.plugin.exception.TechnicalException;
 
 /**
  * Publishes a finished local media file to a final destination (often a network
- * share): copy to a partial name, verify size, exclusive commit into place,
- * then delete the local file. On copy failure the local file is kept.
+ * share): copy to a publication-owned partial name, verify size, exclusive
+ * commit into place, then delete the local file. On copy failure the local file
+ * is kept.
  */
 public final class FinishedMediaPublisher {
 
@@ -46,11 +47,10 @@ public final class FinishedMediaPublisher {
 			}
 		}
 
-		final File partial = new File(destination.getAbsolutePath() + PARTIAL_SUFFIX);
+		final File partial = newOwnedPartial(destination);
 		final long localSize = localFinished.length();
 		try {
-			Files.copy(localFinished.toPath(), partial.toPath(),
-					StandardCopyOption.REPLACE_EXISTING);
+			Files.copy(localFinished.toPath(), partial.toPath());
 			if (partial.length() != localSize) {
 				deleteQuietly(partial);
 				throw new TechnicalException("Copy size mismatch for "
@@ -77,6 +77,15 @@ public final class FinishedMediaPublisher {
 					+ localFinished.getAbsolutePath()
 					+ "; local copy retained for cleanup");
 		}
+	}
+
+	/**
+	 * Unique partial beside the destination so concurrent publications cannot
+	 * replace one another's verified bytes before commit.
+	 */
+	static File newOwnedPartial(final File destination) {
+		return new File(destination.getAbsolutePath() + "." + UUID.randomUUID()
+				+ PARTIAL_SUFFIX);
 	}
 
 	private static void ensureParentDirectory(final File destination) {
@@ -128,27 +137,26 @@ public final class FinishedMediaPublisher {
 	/**
 	 * Exclusive create of {@code destination} then copy bytes from
 	 * {@code partial}. {@code CREATE_NEW} fails atomically if the destination
-	 * already exists (closes the Windows {@code Files.copy} race).
+	 * already exists (closes the Windows {@code Files.copy} race). Close is
+	 * inside the cleanup-protected path so a failing close cannot leave a
+	 * nonempty destination that blocks recovery.
 	 */
 	static void exclusiveCopy(final File partial, final File destination)
 			throws IOException {
-		OutputStream out = null;
+		final OutputStream out = Files.newOutputStream(destination.toPath(),
+				StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
 		try {
-			out = Files.newOutputStream(destination.toPath(),
-					StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
 			Files.copy(partial.toPath(), out);
+			out.close();
 		} catch (IOException e) {
-			if (out != null) {
-				try {
-					out.close();
-				} catch (IOException ignored) {
-					// prefer original failure
-				}
-				deleteQuietly(destination);
+			try {
+				out.close();
+			} catch (IOException ignored) {
+				// prefer original failure
 			}
+			deleteQuietly(destination);
 			throw e;
 		}
-		out.close();
 	}
 
 	private static void deletePartialAfterCommit(final File partial,

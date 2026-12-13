@@ -37,8 +37,8 @@ public final class LocalWorkingDirectory {
 
 	/**
 	 * Maps a final absolute destination path to a temporary work file under
-	 * {@code workDirRoot}, preserving a drive-free relative mirror so concurrent
-	 * downloads do not collide on basename alone.
+	 * {@code workDirRoot}, preserving a relative mirror (including Windows drive
+	 * letter) so concurrent downloads and different volumes do not collide.
 	 */
 	public static File resolveWorkTempFile(final String workDirRoot, final String finalAbsolutePath) {
 		final String root = normalize(workDirRoot);
@@ -90,11 +90,18 @@ public final class LocalWorkingDirectory {
 
 	static String toRelativeMirror(final String absolutePath) {
 		String normalized = absolutePath.replace('\\', '/');
+		String driveToken = null;
 		if (normalized.length() >= 2 && normalized.charAt(1) == ':') {
+			// Keep volume identity so C:\media\x and D:\media\x do not share a
+			// recovery key under the work root.
+			driveToken = String.valueOf(normalized.charAt(0));
 			normalized = normalized.substring(2);
 		}
 		while (normalized.startsWith("/")) {
 			normalized = normalized.substring(1);
+		}
+		if (driveToken != null) {
+			normalized = driveToken + (normalized.isEmpty() ? "" : "/" + normalized);
 		}
 		if (normalized.isEmpty()) {
 			throw new IllegalArgumentException("Cannot mirror empty path");

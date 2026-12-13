@@ -33,8 +33,7 @@ public class FinishedMediaPublisherTest {
 		assertEquals("finished-bytes",
 				new String(Files.readAllBytes(destination.toPath()), StandardCharsets.UTF_8));
 		assertFalse(local.exists());
-		assertFalse(new File(destination.getAbsolutePath()
-				+ FinishedMediaPublisher.PARTIAL_SUFFIX).exists());
+		assertNoLeftoverPartials(destination.getParentFile());
 	}
 
 	@Test
@@ -85,21 +84,21 @@ public class FinishedMediaPublisherTest {
 
 	@Test
 	public void publishSucceedsWhenLocalDeleteFails() throws Exception {
-		final File localDir = temporaryFolder.newFolder("ro-local");
-		final File local = new File(localDir, "local.mp4");
-		Files.write(local.toPath(), "finished-bytes".getBytes(StandardCharsets.UTF_8));
-		assertTrue(localDir.setWritable(false));
-		try {
-			final File destDir = temporaryFolder.newFolder("nas-ro");
-			final File destination = new File(destDir, "show/ep.mp4");
-			FinishedMediaPublisher.publish(local, destination);
-			assertTrue(destination.isFile());
-			assertEquals("finished-bytes",
-					new String(Files.readAllBytes(destination.toPath()), StandardCharsets.UTF_8));
-			assertTrue("local retained when delete blocked", local.exists());
-		} finally {
-			localDir.setWritable(true);
-		}
+		final File realLocal = temporaryFolder.newFile("local-keep.mp4");
+		Files.write(realLocal.toPath(), "finished-bytes".getBytes(StandardCharsets.UTF_8));
+		final File local = new File(realLocal.getAbsolutePath()) {
+			@Override
+			public boolean delete() {
+				return false;
+			}
+		};
+		final File destDir = temporaryFolder.newFolder("nas-ro");
+		final File destination = new File(destDir, "show/ep.mp4");
+		FinishedMediaPublisher.publish(local, destination);
+		assertTrue(destination.isFile());
+		assertEquals("finished-bytes",
+				new String(Files.readAllBytes(destination.toPath()), StandardCharsets.UTF_8));
+		assertTrue("local retained when delete blocked", local.exists());
 	}
 
 	@Test
@@ -116,5 +115,31 @@ public class FinishedMediaPublisherTest {
 		}
 		assertEquals("old",
 				new String(Files.readAllBytes(destination.toPath()), StandardCharsets.UTF_8));
+	}
+
+	@Test
+	public void ownedPartialsAreDistinctPerPublication() {
+		final File destination = new File(temporaryFolder.getRoot(), "show/ep.mp4");
+		final File first = FinishedMediaPublisher.newOwnedPartial(destination);
+		final File second = FinishedMediaPublisher.newOwnedPartial(destination);
+		assertFalse(first.equals(second));
+		assertTrue(first.getName().endsWith(FinishedMediaPublisher.PARTIAL_SUFFIX));
+		assertTrue(second.getName().endsWith(FinishedMediaPublisher.PARTIAL_SUFFIX));
+		assertFalse(first.getName().equals(destination.getName()
+				+ FinishedMediaPublisher.PARTIAL_SUFFIX));
+	}
+
+	private static void assertNoLeftoverPartials(final File directory) {
+		if (directory == null || !directory.isDirectory()) {
+			return;
+		}
+		final File[] children = directory.listFiles();
+		if (children == null) {
+			return;
+		}
+		for (final File child : children) {
+			assertFalse("leftover partial: " + child.getName(),
+					child.getName().endsWith(FinishedMediaPublisher.PARTIAL_SUFFIX));
+		}
 	}
 }

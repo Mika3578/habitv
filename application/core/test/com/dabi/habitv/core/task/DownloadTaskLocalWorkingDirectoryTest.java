@@ -179,8 +179,10 @@ public class DownloadTaskLocalWorkingDirectoryTest {
 	@Test
 	public void keepsRetainedCompletedFileWhenRetryPublishFails() throws Exception {
 		final File workRoot = temporaryFolder.newFolder("work-keep-retry");
-		final File destRoot = temporaryFolder.newFolder("dest-keep-retry");
-		final File destination = new File(destRoot, "subdir/epKeep.mp4");
+		// Parent path blocked by an ordinary file so mkdirs fails on every OS
+		// (avoids setWritable(false) on directories, which is unreliable on Windows).
+		final File blockedParent = temporaryFolder.newFile("blocked-parent");
+		final File destination = new File(blockedParent, "subdir/epKeep.mp4");
 		final String destTemplate = destination.getAbsolutePath().replace("epKeep",
 				"#EPISODE_NAME#");
 
@@ -238,7 +240,6 @@ public class DownloadTaskLocalWorkingDirectoryTest {
 				}, false);
 
 		task.addedTo("download", null);
-		assertTrue(destRoot.setWritable(false));
 		try {
 			task.call();
 			fail("expected failure when destination directory cannot be created");
@@ -250,8 +251,6 @@ public class DownloadTaskLocalWorkingDirectoryTest {
 			assertTrue(cause instanceof TechnicalException);
 			assertTrue(cause.getMessage(),
 					cause.getMessage().contains("Cannot create destination directory"));
-		} finally {
-			destRoot.setWritable(true);
 		}
 		assertEquals(0, downloadCalls[0]);
 		assertTrue("retained completed file must not be cleared", workCompleted.isFile());

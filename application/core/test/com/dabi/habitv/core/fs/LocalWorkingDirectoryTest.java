@@ -35,8 +35,20 @@ public class LocalWorkingDirectoryTest {
 		final File workRoot = temporaryFolder.newFolder("work");
 		final File resolved = LocalWorkingDirectory.resolveWorkTempFile(
 				workRoot.getAbsolutePath(), "E:/downloads/Habitv_videos/show/ep.mp4");
-		assertEquals(new File(workRoot, "downloads/Habitv_videos/show/ep.mp4.tmp"),
+		assertEquals(new File(workRoot, "E/downloads/Habitv_videos/show/ep.mp4.tmp"),
 				resolved);
+	}
+
+	@Test
+	public void distinctVolumesProduceDistinctWorkKeys() throws Exception {
+		final File workRoot = temporaryFolder.newFolder("work-volumes");
+		final File fromC = LocalWorkingDirectory.resolveWorkCompletedFile(
+				workRoot.getAbsolutePath(), "C:/media/news.mp4");
+		final File fromD = LocalWorkingDirectory.resolveWorkCompletedFile(
+				workRoot.getAbsolutePath(), "D:/media/news.mp4");
+		assertEquals(new File(workRoot, "C/media/news.mp4.habitv-finished"), fromC);
+		assertEquals(new File(workRoot, "D/media/news.mp4.habitv-finished"), fromD);
+		assertFalse(fromC.equals(fromD));
 	}
 
 	@Test
