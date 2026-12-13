@@ -1003,6 +1003,131 @@ else
   TESTS_FAILED=$((TESTS_FAILED + 1))
 fi
 
+echo -n "Testing: parent bump finds version after spaced self-closing tag ... "
+cat > "$APPLY_FIXTURE/application/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.6.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>application</artifactId>
+  <properties />
+  <version>1.6.0-SNAPSHOT</version>
+</project>
+EOF
+bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.7.0-SNAPSHOT >/dev/null
+app_sc="$(python3 - "$APPLY_FIXTURE/application/pom.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+elem = ET.parse(sys.argv[1]).getroot()
+def local(t):
+  return t.split('}',1)[-1] if '}' in t else t
+for c in list(elem):
+  if local(c.tag)=='version' and c.text:
+    print(c.text.strip()); break
+PY
+)"
+if [[ "$app_sc" == "1.7.0-SNAPSHOT" ]]; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌ (app=$app_sc)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: parent bump finds version after attributed self-closing tag ... "
+cat > "$APPLY_FIXTURE/application/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.7.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>application</artifactId>
+  <foo bar="http://example.test/x" />
+  <version>1.7.0-SNAPSHOT</version>
+</project>
+EOF
+bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.8.0-SNAPSHOT >/dev/null
+app_attr="$(python3 - "$APPLY_FIXTURE/application/pom.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+elem = ET.parse(sys.argv[1]).getroot()
+def local(t):
+  return t.split('}',1)[-1] if '}' in t else t
+for c in list(elem):
+  if local(c.tag)=='version' and c.text:
+    print(c.text.strip()); break
+PY
+)"
+if [[ "$app_attr" == "1.8.0-SNAPSHOT" ]]; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌ (app=$app_attr)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: parent bump finds version after CDATA with markup ... "
+cat > "$APPLY_FIXTURE/application/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.8.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>application</artifactId>
+  <description><![CDATA[Use <br> for a line break.]]></description>
+  <version>1.8.0-SNAPSHOT</version>
+</project>
+EOF
+bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.9.0-SNAPSHOT >/dev/null
+app_cd="$(python3 - "$APPLY_FIXTURE/application/pom.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+elem = ET.parse(sys.argv[1]).getroot()
+def local(t):
+  return t.split('}',1)[-1] if '}' in t else t
+for c in list(elem):
+  if local(c.tag)=='version' and c.text:
+    print(c.text.strip()); break
+PY
+)"
+if [[ "$app_cd" == "1.9.0-SNAPSHOT" ]]; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌ (app=$app_cd)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: consistency ignores CDATA hard-coded deps ... "
+cat > "$APPLY_FIXTURE/plugins/arte/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.9.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>arte</artifactId>
+  <version>1.9.0-SNAPSHOT</version>
+  <dependencies>
+    <description><![CDATA[
+    <dependency>
+      <groupId>com.dabi.habitv</groupId>
+      <artifactId>api</artifactId>
+      <version>1.2.0-SNAPSHOT</version>
+    </dependency>
+    ]]></description>
+  </dependencies>
+</project>
+EOF
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
 echo ""
 echo "=== Test Summary ==="
 echo "Passed: $TESTS_PASSED"

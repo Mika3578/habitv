@@ -151,13 +151,16 @@ def is_distributable_plugin(rel, art):
     return art != "plugin-tester"
 
 
-def strip_xml_comments(text):
-    return re.sub(r"<!--.*?-->", "", text, flags=re.S)
+def strip_xml_noise(text):
+    """Drop comments and CDATA so dependency scans see only live markup."""
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+    text = re.sub(r"<!\[CDATA\[.*?\]\]>", "", text, flags=re.S)
+    return text
 
 
 def check_internal_deps(rel, text):
-    # Ignore commented-out dependency stubs.
-    live = strip_xml_comments(text)
+    # Ignore commented-out / CDATA dependency stubs.
+    live = strip_xml_noise(text)
     for dep in dep_re.findall(live):
         g = group_re.search(dep)
         a = artifact_re.search(dep)

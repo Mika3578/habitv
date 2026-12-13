@@ -283,14 +283,19 @@ def update_root(path):
         open(path, "w", encoding="utf-8", newline="\n").write(updated)
         changed.append(os.path.relpath(path, root))
 
-def blank_xml_comments(text):
-    """Replace XML comments with spaces so offsets stay aligned with the source."""
-    return re.sub(
-        r"<!--.*?-->",
-        lambda m: " " * (m.end() - m.start()),
-        text,
-        flags=re.S,
-    )
+def blank_xml_noise(text):
+    """Blank comments, CDATA, and PIs with spaces so offsets stay aligned.
+
+    Markup inside those regions must not affect the depth walk (for example
+    a ``<br>`` inside CDATA, or a commented ``<version>`` stub).
+    """
+    def blank(m):
+        return " " * (m.end() - m.start())
+
+    text = re.sub(r"<!--.*?-->", blank, text, flags=re.S)
+    text = re.sub(r"<!\[CDATA\[.*?\]\]>", blank, text, flags=re.S)
+    text = re.sub(r"<\?.*?\?>", blank, text, flags=re.S)
+    return text
 
 def local_tag(tag):
     return tag.split("}", 1)[-1] if "}" in tag else tag
@@ -299,8 +304,9 @@ def project_version_span(text):
     """Return (start, end, value) for a direct <project><version> child only.
 
     Independent of sibling order (e.g. after </modules>). Ignores nested
-    versions under build/reporting/dependencies. Comments are blanked so
-    commented stubs cannot win.
+    versions under build/reporting/dependencies. Comments/CDATA/PIs are
+    blanked so stubs or markup inside them cannot win. Self-closing tags
+    (``<properties />``, attributed empty elements) do not change depth.
     """
     try:
         elem = ET.fromstring(text)
@@ -314,19 +320,22 @@ def project_version_span(text):
     if et_ver is None:
         return None
 
-    blanked = blank_xml_comments(text)
+    blanked = blank_xml_noise(text)
     proj = re.search(r"<project\b[^>]*>", blanked, flags=re.I)
     if not proj:
         return None
-    tag_re = re.compile(r"<(/?)([\w:.-]+)(?:\s[^>]*)?(/?)\s*>", re.I)
+    # Match a full tag; detect self-close from the matched text so a trailing
+    # "/" is not swallowed by a greedy attribute group (e.g. "<properties />").
+    tag_re = re.compile(r"<(/?)([\w:.-]+)(?:\s[^>]*)?\s*/?\s*>", re.I)
     depth = 1
     i = proj.end()
     while True:
         m = tag_re.search(blanked, i)
         if not m:
             break
-        closing, raw_name, self_close = m.group(1), m.group(2), m.group(3)
+        closing, raw_name = m.group(1), m.group(2)
         name = raw_name.split(":")[-1].lower()
+        self_close = (not closing) and bool(re.search(r"/\s*>\s*$", m.group(0)))
         if closing:
             depth -= 1
             i = m.end()
