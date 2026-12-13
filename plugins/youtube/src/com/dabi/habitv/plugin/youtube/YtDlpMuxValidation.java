@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 
 import com.dabi.habitv.api.plugin.exception.DownloadFailedException;
+import com.dabi.habitv.framework.plugin.utils.DownloadOutputResolver;
 
 /**
  * Detects unfinished DASH/HLS downloads that left video and audio as separate
@@ -21,9 +22,6 @@ public final class YtDlpMuxValidation {
 
 	private static final List<String> AUDIO_EXTENSIONS = Collections.unmodifiableList(Arrays.asList(
 			".m4a", ".aac", ".opus", ".ogg", ".mp3", ".wma"));
-
-	private static final List<String> MERGE_CONTAINER_EXTENSIONS = Collections.unmodifiableList(Arrays.asList(
-			".mp4", ".mkv", ".webm", ".mov"));
 
 	private YtDlpMuxValidation() {
 	}
@@ -49,24 +47,19 @@ public final class YtDlpMuxValidation {
 	/**
 	 * yt-dlp may append the merge container extension when the output template
 	 * already ends with a dotted segment (for example {@code episode.mp4.tmp}
-	 * becomes {@code episode.mp4.tmp.mp4}).
+	 * becomes {@code episode.mp4.tmp.mp4}). Delegates to
+	 * {@link DownloadOutputResolver} so core publication uses the same rule.
 	 */
 	static File resolveMuxedOutputFile(final String downloadOutput) {
-		final File expected = new File(downloadOutput);
-		if (isNonEmptyFile(expected)) {
-			return expected;
+		final File resolved = DownloadOutputResolver.resolveActualDownloadOutput(downloadOutput);
+		if (resolved != null) {
+			return resolved;
 		}
-		for (final String extension : MERGE_CONTAINER_EXTENSIONS) {
-			final File candidate = new File(downloadOutput + extension);
-			if (isNonEmptyFile(candidate)) {
-				return candidate;
-			}
-		}
-		return expected;
+		return new File(downloadOutput == null ? "" : downloadOutput);
 	}
 
 	private static boolean isNonEmptyFile(final File file) {
-		return file.isFile() && file.length() > 0L;
+		return DownloadOutputResolver.isNonEmptyFile(file);
 	}
 
 	static List<File> findAudioSidecars(final File output) {
