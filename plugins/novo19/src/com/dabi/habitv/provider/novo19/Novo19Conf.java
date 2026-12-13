@@ -84,6 +84,10 @@ public final class Novo19Conf {
 
 	public static final String DOWNLOAD_UNAVAILABLE_MESSAGE = "This replay is currently unavailable or not supported. See logs for details.";
 
+	public static final String DOWNLOAD_BLOCKED_MESSAGE = "This replay cannot be downloaded.";
+
+	public static final String DOWNLOAD_HELPER_MISSING_MESSAGE = "Local tools for this replay are not configured on this machine.";
+
 	/**
 	 * yt-dlp audio-only flags for podcast episodes (delegated to the youtube downloader).
 	 */

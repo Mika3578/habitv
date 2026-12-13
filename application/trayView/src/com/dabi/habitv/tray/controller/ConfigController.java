@@ -12,6 +12,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
+import com.dabi.habitv.api.plugin.holder.HelperVideoQuality;
 import com.dabi.habitv.api.plugin.holder.YtDlpDownloadSettings;
 import com.dabi.habitv.core.config.Tf1PlusReplayHelperValues;
 import com.dabi.habitv.core.config.UserConfig;
@@ -42,6 +43,8 @@ public class ConfigController extends BaseController {
 
 	private CheckBox embedSubtitles;
 
+	private ComboBox<String> helperVideoQuality;
+
 	private ComboBox<String> ytdlpQualityProfile;
 
 	private TextField ytdlpCustomFormat;
@@ -54,6 +57,9 @@ public class ConfigController extends BaseController {
 
 	private TextField ytdlpExpertArgs;
 
+	private static final String[] HELPER_QUALITY_LABELS = new String[] {
+			"Meilleure qualité (défaut)", "1080p maximum", "720p", "480p" };
+
 	private static final String[] YTDLP_QUALITY_LABELS = new String[] {
 			"Meilleure qualité (défaut)", "1080p maximum", "720p", "Audio seul",
 			"Format personnalisé" };
@@ -63,9 +69,10 @@ public class ConfigController extends BaseController {
 			TextField youtubeApiKey, TextField tf1plusEmail, PasswordField tf1plusPassword,
 			TextField tf1plusDevicePath, TextField tf1plusNM3u8dlRe,
 			TextField maxConcurrentDownloads, CheckBox embedSubtitles,
-			ComboBox<String> ytdlpQualityProfile, TextField ytdlpCustomFormat,
-			TextField ytdlpCookiesFromBrowser, TextField ytdlpSubtitleLanguages,
-			CheckBox ytdlpWriteSubtitles, TextField ytdlpExpertArgs) {
+			ComboBox<String> helperVideoQuality, ComboBox<String> ytdlpQualityProfile,
+			TextField ytdlpCustomFormat, TextField ytdlpCookiesFromBrowser,
+			TextField ytdlpSubtitleLanguages, CheckBox ytdlpWriteSubtitles,
+			TextField ytdlpExpertArgs) {
 		super();
 		this.downloadOuput = downloadOuput;
 		this.nbrMaxAttempts = nbrMaxAttempts;
@@ -78,6 +85,7 @@ public class ConfigController extends BaseController {
 		this.tf1plusNM3u8dlRe = tf1plusNM3u8dlRe;
 		this.maxConcurrentDownloads = maxConcurrentDownloads;
 		this.embedSubtitles = embedSubtitles;
+		this.helperVideoQuality = helperVideoQuality;
 		this.ytdlpQualityProfile = ytdlpQualityProfile;
 		this.ytdlpCustomFormat = ytdlpCustomFormat;
 		this.ytdlpCookiesFromBrowser = ytdlpCookiesFromBrowser;
@@ -87,6 +95,7 @@ public class ConfigController extends BaseController {
 	}
 
 	public void init() {
+		helperVideoQuality.setItems(FXCollections.observableArrayList(HELPER_QUALITY_LABELS));
 		ytdlpQualityProfile.setItems(FXCollections.observableArrayList(YTDLP_QUALITY_LABELS));
 		loadConfig();
 		addButtonActions();
@@ -120,6 +129,8 @@ public class ConfigController extends BaseController {
 				"Nombre maximum de téléchargements d'épisodes exécutés en même temps (minimum 1)."));
 		embedSubtitles.setTooltip(new Tooltip(
 				"Intègre les sous-titres dans la vidéo téléchargée lorsqu'ils sont disponibles. Nécessite ffmpeg via le post-traitement yt-dlp."));
+		helperVideoQuality.setTooltip(new Tooltip(
+				"Qualité source pour les helpers locaux. Choisit une piste plus légère au téléchargement, sans réencodage."));
 		ytdlpQualityProfile.setTooltip(new Tooltip(
 				"Profil de qualité yt-dlp pour les téléchargements vidéo (plugin youtube / yt-dlp)."));
 		ytdlpCustomFormat.setTooltip(new Tooltip(
@@ -184,6 +195,8 @@ public class ConfigController extends BaseController {
 		maxConcurrentDownloads.setText(String.valueOf(Math.max(1,
 				userConfig.getMaxConcurrentDownloads())));
 		embedSubtitles.setSelected(userConfig.getEmbedSubtitles());
+		helperVideoQuality.getSelectionModel().select(
+				helperQualityLabelForProfile(userConfig.getHelperVideoQuality()));
 		final YtDlpDownloadSettings ytDlp = userConfig.getYtDlpDownloadSettings();
 		ytdlpQualityProfile.getSelectionModel().select(
 				qualityLabelForProfile(ytDlp.getQualityProfile()));
@@ -392,6 +405,13 @@ public class ConfigController extends BaseController {
 		triggersave(ytdlpSubtitleLanguages, saveYtDlpSettings);
 		triggersave(ytdlpExpertArgs, saveYtDlpSettings);
 
+		helperVideoQuality.setOnAction(new EventHandler<ActionEvent>() {
+			@Override
+			public void handle(ActionEvent event) {
+				saveHelperVideoQualityIfChanged();
+			}
+		});
+
 		ytdlpQualityProfile.setOnAction(new EventHandler<ActionEvent>() {
 			@Override
 			public void handle(ActionEvent event) {
@@ -409,6 +429,16 @@ public class ConfigController extends BaseController {
 				saveYtDlpSettingsIfChanged();
 			}
 		});
+	}
+
+	private void saveHelperVideoQualityIfChanged() {
+		final UserConfig userConfig = getController().loadUserConfig();
+		final String updated = helperQualityProfileForLabel(helperVideoQuality.getSelectionModel()
+				.getSelectedItem());
+		if (!updated.equals(userConfig.getHelperVideoQuality())) {
+			userConfig.setHelperVideoQuality(updated);
+			saveConfig(userConfig);
+		}
 	}
 
 	private void saveYtDlpSettingsIfChanged() {
@@ -451,6 +481,41 @@ public class ConfigController extends BaseController {
 
 	private static boolean nullSafeEquals(final String left, final String right) {
 		return left == null ? right == null : left.equals(right);
+	}
+
+	private static String helperQualityProfileForLabel(final String label) {
+		if (label == null) {
+			return HelperVideoQuality.BEST;
+		}
+		for (int i = 0; i < HELPER_QUALITY_LABELS.length; i++) {
+			if (HELPER_QUALITY_LABELS[i].equals(label)) {
+				switch (i) {
+				case 1:
+					return HelperVideoQuality.MAX_1080P;
+				case 2:
+					return HelperVideoQuality.P720;
+				case 3:
+					return HelperVideoQuality.P480;
+				default:
+					return HelperVideoQuality.BEST;
+				}
+			}
+		}
+		return HelperVideoQuality.BEST;
+	}
+
+	private static String helperQualityLabelForProfile(final String profile) {
+		final String normalized = HelperVideoQuality.normalize(profile);
+		if (HelperVideoQuality.MAX_1080P.equals(normalized)) {
+			return HELPER_QUALITY_LABELS[1];
+		}
+		if (HelperVideoQuality.P720.equals(normalized)) {
+			return HELPER_QUALITY_LABELS[2];
+		}
+		if (HelperVideoQuality.P480.equals(normalized)) {
+			return HELPER_QUALITY_LABELS[3];
+		}
+		return HELPER_QUALITY_LABELS[0];
 	}
 
 	private static String qualityProfileForLabel(final String label) {

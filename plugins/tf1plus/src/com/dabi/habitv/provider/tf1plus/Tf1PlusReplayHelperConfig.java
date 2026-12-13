@@ -4,8 +4,10 @@ import java.io.File;
 import java.util.HashMap;
 import java.util.Map;
 
+import com.dabi.habitv.api.plugin.holder.HelperVideoQuality;
+
 /**
- * Resolves TF1+ premium-replay settings: OS environment first, then JVM system
+ * Resolves TF1+ helper settings: OS environment first, then JVM system
  * properties set from {@code configuration.xml} at Habitv startup
  * ({@link Tf1PlusConf#PROPERTY_EMAIL}, etc.).
  */
@@ -80,6 +82,7 @@ final class Tf1PlusReplayHelperConfig {
 		putResolvedEnv(overrides, Tf1PlusConf.ENV_MEDIAFLOW_URL, Tf1PlusConf.PROPERTY_MEDIAFLOW_URL);
 		putResolvedEnv(overrides, Tf1PlusConf.ENV_MEDIAFLOW_PASSWORD, Tf1PlusConf.PROPERTY_MEDIAFLOW_PASSWORD);
 		putResolvedEnv(overrides, Tf1PlusConf.ENV_TF1_PYTHON, Tf1PlusConf.PROPERTY_PYTHON);
+		overrides.put(HelperVideoQuality.ENV, HelperVideoQuality.resolveConfigured());
 		return overrides.isEmpty() ? null : overrides;
 	}
 

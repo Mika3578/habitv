@@ -328,31 +328,35 @@
 										<CheckBox fx:id="embedSubtitles"
 											mnemonicParsing="false" GridPane.columnIndex="1"
 											GridPane.rowIndex="10" />
-										<Label text="Qualité yt-dlp :"
+										<Label text="Qualité helpers :"
 											GridPane.columnIndex="0" GridPane.rowIndex="11" />
-										<ComboBox fx:id="ytdlpQualityProfile"
+										<ComboBox fx:id="helperVideoQuality"
 											GridPane.columnIndex="1" GridPane.rowIndex="11" />
-										<Label text="Format yt-dlp personnalisé (-f) :"
+										<Label text="Qualité yt-dlp :"
 											GridPane.columnIndex="0" GridPane.rowIndex="12" />
-										<TextField fx:id="ytdlpCustomFormat"
+										<ComboBox fx:id="ytdlpQualityProfile"
 											GridPane.columnIndex="1" GridPane.rowIndex="12" />
-										<Label text="Cookies navigateur (opt-in) :"
+										<Label text="Format yt-dlp personnalisé (-f) :"
 											GridPane.columnIndex="0" GridPane.rowIndex="13" />
-										<TextField fx:id="ytdlpCookiesFromBrowser"
+										<TextField fx:id="ytdlpCustomFormat"
 											GridPane.columnIndex="1" GridPane.rowIndex="13" />
-										<Label text="Langues sous-titres (--sub-langs) :"
+										<Label text="Cookies navigateur (opt-in) :"
 											GridPane.columnIndex="0" GridPane.rowIndex="14" />
-										<TextField fx:id="ytdlpSubtitleLanguages"
+										<TextField fx:id="ytdlpCookiesFromBrowser"
 											GridPane.columnIndex="1" GridPane.rowIndex="14" />
-										<Label text="Écrire sous-titres (fichiers) :"
+										<Label text="Langues sous-titres (--sub-langs) :"
 											GridPane.columnIndex="0" GridPane.rowIndex="15" />
+										<TextField fx:id="ytdlpSubtitleLanguages"
+											GridPane.columnIndex="1" GridPane.rowIndex="15" />
+										<Label text="Écrire sous-titres (fichiers) :"
+											GridPane.columnIndex="0" GridPane.rowIndex="16" />
 										<CheckBox fx:id="ytdlpWriteSubtitles"
 											mnemonicParsing="false" GridPane.columnIndex="1"
-											GridPane.rowIndex="15" />
+											GridPane.rowIndex="16" />
 										<Label text="Arguments yt-dlp avancés :"
-											GridPane.columnIndex="0" GridPane.rowIndex="16" />
+											GridPane.columnIndex="0" GridPane.rowIndex="17" />
 										<TextField fx:id="ytdlpExpertArgs"
-											GridPane.columnIndex="1" GridPane.rowIndex="16" />
+											GridPane.columnIndex="1" GridPane.rowIndex="17" />
 									</children>
 									<padding>
 										<Insets bottom="10.0" left="10.0" right="10.0" top="10.0" />

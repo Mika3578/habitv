@@ -164,12 +164,22 @@ public class Novo19PluginManager extends BasePluginWithProxy implements PluginPr
 			diagnostics.setAssetId(assetId);
 			final String streamUrl = playbackClient.resolveReplayStreamUrl(assetId, diagnostics);
 			if (StringUtils.isEmpty(streamUrl)) {
+				if ("drm-protected".equals(diagnostics.getRootCauseSummary())) {
+					logDiagnostics(diagnostics);
+					if (Novo19ReplayHelperConfig.isConfigured()) {
+						getLog().info("NOVO19 download route=replay-helper assetId=" + assetId);
+						return Novo19ReplayHelperExecutor.download(assetId, downloadParam, downloaders);
+					}
+					throw new DownloadFailedException(downloadFailureMessage(diagnostics));
+				}
 				logDiagnostics(diagnostics);
-				throw new DownloadFailedException(Novo19Conf.DOWNLOAD_UNAVAILABLE_MESSAGE);
+				throw new DownloadFailedException(downloadFailureMessage(diagnostics));
 			}
 			logDiagnostics(diagnostics);
 			final DownloadParamDTO delegated = Novo19DownloadMapper.buildDelegatedDownload(downloadParam, streamUrl);
 			return DownloadUtils.download(delegated, downloaders, FrameworkConf.YOUTUBE);
+		} catch (final DownloadFailedException e) {
+			throw e;
 		} catch (final Novo19HttpException e) {
 			diagnostics.setHttpStatus(e.getStatus());
 			diagnostics.setRootCauseSummary(Novo19DownloadMapper.summarizeFailure(
@@ -185,8 +195,8 @@ public class Novo19PluginManager extends BasePluginWithProxy implements PluginPr
 		} catch (final RuntimeException e) {
 			diagnostics.setRootCauseSummary("parse-error:" + e.getClass().getSimpleName());
 			logDiagnostics(diagnostics);
-			getLog().warn("NOVO19 download failed safely: " + e.getMessage());
-			throw new DownloadFailedException(Novo19Conf.DOWNLOAD_UNAVAILABLE_MESSAGE);
+			getLog().warn("NOVO19 download failed safely: " + e.getMessage(), e);
+			throw new DownloadFailedException(Novo19Conf.DOWNLOAD_UNAVAILABLE_MESSAGE, e);
 		}
 	}
 
@@ -500,6 +510,16 @@ public class Novo19PluginManager extends BasePluginWithProxy implements PluginPr
 		} else {
 			getLog().warn(line);
 		}
+	}
+
+	private static String downloadFailureMessage(final Novo19Diagnostics diagnostics) {
+		if (diagnostics != null && "drm-protected".equals(diagnostics.getRootCauseSummary())) {
+			if (!Novo19ReplayHelperConfig.isConfigured()) {
+				return Novo19Conf.DOWNLOAD_HELPER_MISSING_MESSAGE;
+			}
+			return Novo19Conf.DOWNLOAD_BLOCKED_MESSAGE;
+		}
+		return Novo19Conf.DOWNLOAD_UNAVAILABLE_MESSAGE;
 	}
 
 }

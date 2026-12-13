@@ -537,7 +537,30 @@ def write_key_text_file(material):
         raise
 
 
-def download_with_n_m3u8dl(re_binary, mpd_url, material, output_path, mpd_headers):
+def normalize_helper_quality(value):
+    if not value:
+        value = os.environ.get("HABITV_HELPER_QUALITY", "")
+    quality = (value or "").strip().lower()
+    if quality in ("best", "max-1080p", "720p", "480p"):
+        return quality
+    return "best"
+
+
+def append_track_selection(cmd, quality):
+    profile = normalize_helper_quality(quality)
+    if profile == "max-1080p":
+        video = "res=x(1080|720|576|540|480|360):for=best"
+    elif profile == "720p":
+        video = "res=x(720|576|540|480|360):for=best"
+    elif profile == "480p":
+        video = "res=x(480|360|240):for=best"
+    else:
+        cmd.append("--auto-select")
+        return
+    cmd.extend(["-sv", video, "-sa", "best"])
+
+
+def download_with_n_m3u8dl(re_binary, mpd_url, material, output_path, mpd_headers, quality):
     output_dir = os.path.dirname(os.path.abspath(output_path))
     base_name = os.path.splitext(os.path.basename(output_path))[0]
     if base_name.lower().endswith(".mp4"):
@@ -547,7 +570,6 @@ def download_with_n_m3u8dl(re_binary, mpd_url, material, output_path, mpd_header
     cmd = [
         re_binary,
         mpd_url,
-        "--auto-select",
         "-M",
         "format=mp4",
         "--save-dir",
@@ -558,6 +580,7 @@ def download_with_n_m3u8dl(re_binary, mpd_url, material, output_path, mpd_header
         "--log-level",
         "WARN",
     ]
+    append_track_selection(cmd, quality)
     for header_name, header_value in mpd_headers.items():
         cmd.extend(["--header", header_name + ": " + header_value])
     key_file = None
@@ -632,6 +655,10 @@ def parse_args():
     )
     parser.add_argument("--ffmpeg", default=os.environ.get("FFMPEG", "ffmpeg"))
     parser.add_argument("--n-m3u8dl-re", default=os.environ.get("N_M3U8DL_RE", ""))
+    parser.add_argument(
+        "--quality",
+        default=os.environ.get("HABITV_HELPER_QUALITY", "best").strip() or "best",
+    )
     return parser.parse_args()
 
 
@@ -705,7 +732,9 @@ def main():
         fail("Configure N_M3U8DL_RE or MEDIAFLOW_URL for TF1+ helper download")
 
     if args.n_m3u8dl_re:
-        download_with_n_m3u8dl(args.n_m3u8dl_re, mpd_url, material, args.output, mpd_headers)
+        download_with_n_m3u8dl(
+            args.n_m3u8dl_re, mpd_url, material, args.output, mpd_headers, args.quality
+        )
     else:
         download_with_mediaflow(mediaflow_url, mpd_url, material, args.output, args.ffmpeg, mediaflow_password)
 
