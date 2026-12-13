@@ -93,11 +93,20 @@ Ruleset JSON payloads (admin): `docs/github-rulesets/`.
 
 | Kind | GitHub context / job | Notes |
 |------|----------------------|--------|
-| Required (ruleset `protect-develop`) | `validate-java8`, `deterministic-tests-java8`, `compile-and-package-java8`, `dependency-review` | Must pass before merge to `develop` |
-| Aggregate (optional ruleset) | `habitv-ci-gate` | Single rollup of the three Java 8 jobs; add to ruleset when adopted |
+| Required (stable aggregates) | `validate`, `deterministic-tests`, `compile-and-package` | Fixed names; each `needs` the current baseline worker |
+| Required (transition workers) | `validate-java8`, `deterministic-tests-java8`, `compile-and-package-java8` | Keep until ruleset drops them after the Java 21 baseline lands |
+| Required (other) | `dependency-review`, `Validate Version Bump Consistency` | Unchanged |
+| Aggregate (optional ruleset) | `habitv-ci-gate` | Rollup of the three stable aggregates |
 | Diagnostic | `compatibility-java17`, `compatibility-java21`, … | `continue-on-error`; not a supported runtime |
 | Diagnostic | `validate-macos`, `full-test-suite` | Signal only |
 | Organization | Snyk, optional review bots | Policy outside the repo; Dependabot JAXB majors via dedicated PRs |
+
+Ruleset transition (add/remove order, merge-ref / strict up-to-date notes):
+see the Project store runbook `internal/generic-checks-migration-runbook.md`.
+For the **initial** stable-aggregate adoption, do not import
+`protect-develop.json` until the workflow that defines those aggregates is
+already on `develop` (see Merge checklist). Later ruleset updates whose
+required contexts already exist keep the normal import-before-merge step.
 
 ### Sourcery reviews
 
@@ -112,7 +121,14 @@ https://docs.sourcery.ai/reviews/configure/ and
 
 1. Rebase the PR branch onto `origin/develop` (linear history).
 2. Wait for required CI contexts to pass (including `dependency-review`).
-3. When `docs/github-rulesets/protect-develop.json` changes, import the JSON into GitHub **Rulesets** (Settings → Rules → `protect-develop`).
+3. When `docs/github-rulesets/protect-develop.json` changes:
+   - **Initial adoption of new required check names:** squash-merge the
+     workflow that produces those contexts under the **existing** live
+     ruleset first; import the dual/updated JSON only after the new
+     contexts have appeared on `develop`.
+   - **Later updates** whose required contexts already exist on `develop`:
+     import the JSON into GitHub **Rulesets** (Settings → Rules →
+     `protect-develop`) before squash-merge.
 4. Squash-merge into `develop` when checks and review policy are satisfied.
 
 ## Editor (Cursor / VS Code)

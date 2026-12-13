@@ -242,18 +242,19 @@ jobs:
         with:
           name: full-test-suite-artifacts
 
-  habitv-ci-gate:
-    name: habitv-ci-gate
-    runs-on: ubuntu-latest
-    needs:
-      - validate-java8
-      - deterministic-tests-java8
-      - compile-and-package-java8
-    # Schedule intentionally skips the Java 8 jobs (runs full-test-suite instead).
+  # Stable aggregate contexts for rulesets. Job *names* are fixed; the
+  # underlying baseline workers (currently *-java8) can move to another JDK
+  # or a matrix without renaming protected checks. Keep *-java8 workers and
+  # contexts until the maintainer removes them from the live ruleset (see
+  # store runbook generic-checks-migration-runbook.md).
+  validate:
+    name: validate
+    needs: [validate-java8]
     if: always() && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Aggregate required Java 8 jobs
+      - name: Require baseline validate worker
         run: |
           set -euo pipefail
           check() {
@@ -272,5 +273,90 @@ jobs:
             esac
           }
           check validate-java8 "${{ needs.validate-java8.result }}"
+
+  deterministic-tests:
+    name: deterministic-tests
+    needs: [deterministic-tests-java8]
+    if: always() && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require baseline deterministic-tests worker
+        run: |
+          set -euo pipefail
+          check() {
+            local name="$1"
+            local result="$2"
+            case "$result" in
+              success) echo "OK: $name ($result)" ;;
+              failure|cancelled|skipped)
+                echo "FAIL: $name ($result)"
+                exit 1
+                ;;
+              *)
+                echo "FAIL: $name (unexpected: $result)"
+                exit 1
+                ;;
+            esac
+          }
           check deterministic-tests-java8 "${{ needs.deterministic-tests-java8.result }}"
+
+  compile-and-package:
+    name: compile-and-package
+    needs: [compile-and-package-java8]
+    if: always() && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require baseline compile-and-package worker
+        run: |
+          set -euo pipefail
+          check() {
+            local name="$1"
+            local result="$2"
+            case "$result" in
+              success) echo "OK: $name ($result)" ;;
+              failure|cancelled|skipped)
+                echo "FAIL: $name ($result)"
+                exit 1
+                ;;
+              *)
+                echo "FAIL: $name (unexpected: $result)"
+                exit 1
+                ;;
+            esac
+          }
           check compile-and-package-java8 "${{ needs.compile-and-package-java8.result }}"
+
+  habitv-ci-gate:
+    name: habitv-ci-gate
+    runs-on: ubuntu-latest
+    needs:
+      - validate
+      - deterministic-tests
+      - compile-and-package
+    # Schedule intentionally skips the baseline workers (runs full-test-suite).
+    if: always() && github.event_name != 'schedule'
+    timeout-minutes: 5
+    steps:
+      - name: Aggregate stable required contexts
+        run: |
+          set -euo pipefail
+          check() {
+            local name="$1"
+            local result="$2"
+            case "$result" in
+              success) echo "OK: $name ($result)" ;;
+              failure|cancelled|skipped)
+                echo "FAIL: $name ($result)"
+                exit 1
+                ;;
+              *)
+                echo "FAIL: $name (unexpected: $result)"
+                exit 1
+                ;;
+            esac
+          }
+          check validate "${{ needs.validate.result }}"
+          check deterministic-tests "${{ needs.deterministic-tests.result }}"
+          check compile-and-package "${{ needs.compile-and-package.result }}"
