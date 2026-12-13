@@ -72,6 +72,45 @@ public class FinishedMediaPublisherTest {
 		}
 		assertEquals("user-media",
 				new String(Files.readAllBytes(destination.toPath()), StandardCharsets.UTF_8));
+		assertFalse(missingSource.exists());
+	}
+
+	@Test
+	public void failureBeforeCommitLeavesDestinationAbsentAndKeepsSource() throws Exception {
+		final File source = temporaryFolder.newFile("source-keep.mp4");
+		Files.write(source.toPath(), "source-bytes".getBytes(StandardCharsets.UTF_8));
+		final File destination = new File(temporaryFolder.getRoot(), "not-yet.mp4");
+		FinishedMediaPublisher.failBeforeCommit = true;
+		try {
+			FinishedMediaPublisher.publish(source, destination);
+			fail("expected TechnicalException");
+		} catch (TechnicalException expected) {
+			assertTrue(expected.getMessage().contains("Injected publish failure"));
+		} finally {
+			FinishedMediaPublisher.failBeforeCommit = false;
+		}
+		assertFalse(destination.exists());
+		assertEquals("source-bytes",
+				new String(Files.readAllBytes(source.toPath()), StandardCharsets.UTF_8));
+	}
+
+	@Test
+	public void createNewFailureDeletesIncompleteDestination() throws Exception {
+		final File partial = temporaryFolder.newFile("partial-keep.mp4");
+		Files.write(partial.toPath(), "partial-bytes".getBytes(StandardCharsets.UTF_8));
+		final File destination = new File(temporaryFolder.getRoot(), "created-then-failed.mp4");
+		FinishedMediaPublisher.failAfterCreateNew = true;
+		try {
+			FinishedMediaPublisher.exclusiveCopy(partial, destination);
+			fail("expected IOException");
+		} catch (java.io.IOException expected) {
+			assertTrue(expected.getMessage().contains("CREATE_NEW"));
+		} finally {
+			FinishedMediaPublisher.failAfterCreateNew = false;
+		}
+		assertFalse(destination.exists());
+		assertEquals("partial-bytes",
+				new String(Files.readAllBytes(partial.toPath()), StandardCharsets.UTF_8));
 	}
 
 	@Test

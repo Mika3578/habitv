@@ -30,6 +30,7 @@ import com.dabi.habitv.api.plugin.pub.Publisher;
 import com.dabi.habitv.core.dao.DownloadedDAO;
 import com.dabi.habitv.core.event.EpisodeStateEnum;
 import com.dabi.habitv.core.event.RetreiveEvent;
+import com.dabi.habitv.core.fs.FinishedMediaPublisher;
 import com.dabi.habitv.framework.plugin.utils.DownloadOutputResolver;
 
 public class DownloadTaskTempCleanupTest {
@@ -126,6 +127,12 @@ public class DownloadTaskTempCleanupTest {
 		Files.write(fragment.toPath(), "frag".getBytes(StandardCharsets.UTF_8));
 		final File emptyClaim = new File(destDir, "dead.habitv-empty-claim");
 		emptyClaim.createNewFile();
+		final File owner = new File(destDir, "dead.habitv-owner");
+		final String destination = new File(destDir, episodeFileName()).getAbsolutePath();
+		Files.write(owner.toPath(),
+				("workId=dead\ndestination=" + destination + "\n").getBytes(StandardCharsets.UTF_8));
+		final File unmarkedClaim = new File(destDir, "live-other.habitv-empty-claim");
+		Files.write(unmarkedClaim.toPath(), "not-proven".getBytes(StandardCharsets.UTF_8));
 		final File unrelated = new File(destDir, "family-video.mp4.tmp");
 		Files.write(unrelated.toPath(), "user-owned".getBytes(StandardCharsets.UTF_8));
 
@@ -144,9 +151,13 @@ public class DownloadTaskTempCleanupTest {
 		assertTrue(indexed.get());
 		assertFalse(fragment.exists());
 		assertFalse(emptyClaim.exists());
-		assertTrue(unrelated.exists());
+		assertFalse(owner.exists());
+		assertEquals("not-proven",
+				new String(Files.readAllBytes(unmarkedClaim.toPath()), StandardCharsets.UTF_8));
 		assertEquals("user-owned",
 				new String(Files.readAllBytes(unrelated.toPath()), StandardCharsets.UTF_8));
+		assertEquals("ok", new String(Files.readAllBytes(
+				new File(destDir, episodeFileName()).toPath()), StandardCharsets.UTF_8));
 	}
 
 	@Test
@@ -197,6 +208,87 @@ public class DownloadTaskTempCleanupTest {
 		assertTrue(unrelatedPart.exists());
 	}
 
+	@Test
+	public void secondTaskCleanupLeavesFirstTaskStagingFileUntouched() throws Exception {
+		final File destDir = temporaryFolder.newFolder("concurrent-tasks");
+		final AtomicBoolean indexedA = new AtomicBoolean(false);
+		final AtomicBoolean indexedB = new AtomicBoolean(false);
+		FinishedMediaPublisher.partialStaged = new CountDownLatch(1);
+		FinishedMediaPublisher.pauseAfterPartialStaged = new CountDownLatch(1);
+		try {
+			final DownloadTask taskA = buildTask(destDir, indexedA, null,
+					"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", new DownloadBehavior() {
+						@Override
+						public void writeOutput(final DownloadParamDTO downloadParam)
+								throws IOException {
+							Files.write(new File(downloadParam.getDownloadOutput()).toPath(),
+									"staging-a".getBytes(StandardCharsets.UTF_8));
+						}
+					});
+			final Thread runner = new Thread(new Runnable() {
+				@Override
+				public void run() {
+					taskA.addedTo("download", null);
+					taskA.call();
+				}
+			}, "publish-a");
+			runner.start();
+			assertTrue(FinishedMediaPublisher.partialStaged.await(5, TimeUnit.SECONDS));
+			final File staging = findStaging(destDir);
+			assertEquals("staging-a",
+					new String(Files.readAllBytes(staging.toPath()), StandardCharsets.UTF_8));
+
+			final DownloadTask taskB = buildTask(destDir, indexedB, null,
+					"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", new DownloadBehavior() {
+						@Override
+						public void writeOutput(final DownloadParamDTO downloadParam)
+								throws IOException {
+							Files.write(new File(downloadParam.getDownloadOutput()).toPath(),
+									"finished-b".getBytes(StandardCharsets.UTF_8));
+						}
+					});
+			taskB.addedTo("download", null);
+			taskB.call();
+
+			assertTrue(staging.isFile());
+			assertEquals("staging-a",
+					new String(Files.readAllBytes(staging.toPath()), StandardCharsets.UTF_8));
+			assertTrue(indexedB.get());
+			assertFalse(indexedA.get());
+			assertEquals("finished-b", new String(Files.readAllBytes(new File(destDir,
+					"bbbbbbbbbbbbbbbbbbbb_channel_category_mp4").toPath()),
+					StandardCharsets.UTF_8));
+
+			FinishedMediaPublisher.pauseAfterPartialStaged.countDown();
+			runner.join(5000);
+			assertTrue(indexedA.get());
+			assertEquals("staging-a", new String(Files.readAllBytes(new File(destDir,
+					"aaaaaaaaaaaaaaaaaaaa_channel_category_mp4").toPath()),
+					StandardCharsets.UTF_8));
+			assertFalse(staging.exists());
+		} finally {
+			if (FinishedMediaPublisher.pauseAfterPartialStaged != null) {
+				FinishedMediaPublisher.pauseAfterPartialStaged.countDown();
+			}
+			FinishedMediaPublisher.partialStaged = null;
+			FinishedMediaPublisher.pauseAfterPartialStaged = null;
+		}
+	}
+
+	private static File findStaging(final File dir) {
+		final File[] files = dir.listFiles();
+		assertTrue(files != null);
+		File staging = null;
+		for (final File file : files) {
+			if (file.getName().endsWith(FinishedMediaPublisher.PARTIAL_SUFFIX)) {
+				assertTrue(staging == null);
+				staging = file;
+			}
+		}
+		assertTrue(staging != null && staging.isFile());
+		return staging;
+	}
+
 	private static String episodeFileName() {
 		return "episode1234567890123_channel_category_mp4";
 	}
@@ -208,11 +300,16 @@ public class DownloadTaskTempCleanupTest {
 	private DownloadTask buildTask(final File destDir, final AtomicBoolean indexed,
 			final AtomicReference<EpisodeStateEnum> lastState,
 			final DownloadBehavior behavior) {
+		return buildTask(destDir, indexed, lastState,
+				"episode1234567890123456789012345678901234567890123456789", behavior);
+	}
+
+	private DownloadTask buildTask(final File destDir, final AtomicBoolean indexed,
+			final AtomicReference<EpisodeStateEnum> lastState, final String episodeId,
+			final DownloadBehavior behavior) {
 		final CategoryDTO category = new CategoryDTO("channel", "category",
 				"identifier", "mp4");
-		final EpisodeDTO episode = new EpisodeDTO(category,
-				"episode1234567890123456789012345678901234567890123456789",
-				"videoUrl");
+		final EpisodeDTO episode = new EpisodeDTO(category, episodeId, "videoUrl");
 		final PluginProviderDownloaderInterface provider = new PluginProviderDownloaderInterface() {
 			private DownloadParamDTO downloadParam;
 

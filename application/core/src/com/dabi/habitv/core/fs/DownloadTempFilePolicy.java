@@ -15,14 +15,13 @@ import com.dabi.habitv.framework.plugin.utils.DownloadOutputResolver;
 /**
  * Classifies and selectively cleans download work products for one final media
  * path. Never performs a startup sweep and never deletes unrelated user files
- * or indiscriminate {@code *.tmp}/{@code *.part} globs.
+ * or indiscriminate {@code *.tmp}/{@code *.part} globs. Publication staging
+ * files are removed only when their ownership marker names this destination
+ * and the owning attempt is no longer live.
  */
 public final class DownloadTempFilePolicy {
 
 	private static final Logger LOG = Logger.getLogger(DownloadTempFilePolicy.class);
-
-	private static final Pattern YTDLP_FORMAT_FRAGMENT = Pattern
-			.compile(".*\\.tmp\\.f\\d+\\.[A-Za-z0-9]+$", Pattern.CASE_INSENSITIVE);
 
 	private static final Pattern AUDIO_SIDECAR = Pattern.compile(
 			".*\\.(m4a|aac|opus|ogg|mp3|wma)$", Pattern.CASE_INSENSITIVE);
@@ -33,7 +32,7 @@ public final class DownloadTempFilePolicy {
 	public enum TempRole {
 		/** Path does not exist. */
 		MISSING,
-		/** Live download currently writing this path (caller-supplied). */
+		/** Live download or publication currently using this path. */
 		ACTIVE,
 		/** Non-empty expected work temp that may be resumed. */
 		RESUMABLE,
@@ -41,7 +40,7 @@ public final class DownloadTempFilePolicy {
 		COMPLETED_BUT_UNPUBLISHED,
 		/** Split-stream or leftover mux debris owned by the application. */
 		FAILED_MUX_OUTPUT,
-		/** Empty stubs, publication partials, or other abandoned app files. */
+		/** Empty exact work stub or a dead publication lease for this destination. */
 		ABANDONED_APPLICATION_OWNED,
 		/** User or foreign file; must not be deleted. */
 		UNRELATED
@@ -75,22 +74,19 @@ public final class DownloadTempFilePolicy {
 			return TempRole.UNRELATED;
 		}
 
-		final String name = file.getName();
-		final String lower = name.toLowerCase(Locale.ROOT);
-		if (lower.endsWith(FinishedMediaPublisher.PARTIAL_SUFFIX)
-				|| lower.endsWith(".habitv-empty-claim")) {
-			return TempRole.ABANDONED_APPLICATION_OWNED;
+		final TempRole staging = classifyPublicationStaging(file, finalFile);
+		if (staging != null) {
+			return staging;
 		}
 
+		final String name = file.getName();
 		final String expectedTmpName = finalFile.getName() + DownloadOutputResolver.TMP_SUFFIX;
-		final boolean sameDirectory = sameParent(file, finalFile);
-		if (!sameDirectory || !belongsToEpisodeStem(name, finalFile.getName())) {
+		if (!sameParent(file, finalFile) || !matchesExactWorkName(name, finalFile.getName())) {
 			return TempRole.UNRELATED;
 		}
 
 		if (file.length() <= 0L) {
-			if (name.equals(expectedTmpName) || lower.contains(DownloadOutputResolver.TMP_SUFFIX)
-					|| lower.endsWith(FinishedMediaPublisher.PARTIAL_SUFFIX)) {
+			if (name.equals(expectedTmpName) || isFailedMuxDebris(name, expectedTmpName)) {
 				return TempRole.ABANDONED_APPLICATION_OWNED;
 			}
 			return TempRole.UNRELATED;
@@ -104,11 +100,7 @@ public final class DownloadTempFilePolicy {
 			return TempRole.COMPLETED_BUT_UNPUBLISHED;
 		}
 
-		if (name.equals(expectedTmpName) || lower.endsWith(".part")) {
-			return TempRole.RESUMABLE;
-		}
-
-		if (lower.contains(DownloadOutputResolver.TMP_SUFFIX)) {
+		if (name.equals(expectedTmpName)) {
 			return TempRole.RESUMABLE;
 		}
 
@@ -118,7 +110,8 @@ public final class DownloadTempFilePolicy {
 	/**
 	 * Delete only abandoned application-owned files and failed mux debris for
 	 * {@code finalOutputPath}. Resumable partials, unpublished completed
-	 * products, the destination, and unrelated files are kept.
+	 * products, live publication staging, the destination, and unrelated files
+	 * are kept.
 	 *
 	 * @return number of deleted files
 	 */
@@ -137,16 +130,10 @@ public final class DownloadTempFilePolicy {
 			final TempRole role = classify(candidate, finalOutputPath, activeWorkFile);
 			if (role == TempRole.ABANDONED_APPLICATION_OWNED
 					|| role == TempRole.FAILED_MUX_OUTPUT) {
-				if (candidate.delete()) {
-					deleted++;
-					LOG.info("Removed abandoned download work file "
-							+ candidate.getAbsolutePath());
-				} else {
-					LOG.warn("Could not delete abandoned download work file "
-							+ candidate.getAbsolutePath());
-				}
+				deleted += deleteIfPresent(candidate);
 			}
 		}
+		deleted += deleteDeadPublicationStaging(finalOutputPath);
 		return deleted;
 	}
 
@@ -189,16 +176,7 @@ public final class DownloadTempFilePolicy {
 		final File[] children = dir.listFiles(new FilenameFilter() {
 			@Override
 			public boolean accept(final File directory, final String name) {
-				if (name == null) {
-					return false;
-				}
-				final String lower = name.toLowerCase(Locale.ROOT);
-				if (lower.endsWith(FinishedMediaPublisher.PARTIAL_SUFFIX)
-						|| lower.endsWith(".habitv-empty-claim")) {
-					// Publication helpers use UUID basenames in the destination directory.
-					return true;
-				}
-				return belongsToEpisodeStem(name, finalFile.getName());
+				return name != null && matchesExactWorkName(name, finalFile.getName());
 			}
 		});
 		if (children == null || children.length == 0) {
@@ -213,45 +191,112 @@ public final class DownloadTempFilePolicy {
 		return out;
 	}
 
-	private static boolean isCompletedUnpublished(final String name,
-			final String expectedTmpName) {
+	/**
+	 * Staging files whose owner marker names this destination and whose lease
+	 * is not live. Files without a marker, or owned by a live attempt, or owned
+	 * by another destination, are left untouched.
+	 */
+	private static int deleteDeadPublicationStaging(final String finalOutputPath) {
+		final File finalFile = new File(finalOutputPath);
+		final File dir = finalFile.getParentFile();
+		if (dir == null || !dir.isDirectory()) {
+			return 0;
+		}
+		final String expectedDestination = finalFile.getAbsolutePath();
+		final File[] owners = dir.listFiles(new FilenameFilter() {
+			@Override
+			public boolean accept(final File directory, final String name) {
+				return name != null && name.endsWith(PublicationLease.OWNER_SUFFIX);
+			}
+		});
+		if (owners == null) {
+			return 0;
+		}
+		int deleted = 0;
+		for (final File owner : owners) {
+			final String workId = PublicationLease.workIdOf(owner);
+			final String destination = PublicationLease.destinationOf(owner);
+			if (workId == null || destination == null) {
+				continue;
+			}
+			if (!expectedDestination.equals(destination)) {
+				continue;
+			}
+			if (PublicationLease.isLive(workId)) {
+				continue;
+			}
+			deleted += deleteIfPresent(PublicationLease.sibling(dir, workId,
+					FinishedMediaPublisher.PARTIAL_SUFFIX));
+			deleted += deleteIfPresent(PublicationLease.sibling(dir, workId,
+					FinishedMediaPublisher.EMPTY_CLAIM_SUFFIX));
+			deleted += deleteIfPresent(owner);
+		}
+		return deleted;
+	}
+
+	/**
+	 * {@code null} when {@code file} is not a publication staging name.
+	 */
+	private static TempRole classifyPublicationStaging(final File file, final File finalFile) {
+		final String name = file.getName();
+		final String workId = stagingWorkId(name);
+		if (workId == null) {
+			return null;
+		}
+		if (PublicationLease.isLive(workId)) {
+			return TempRole.ACTIVE;
+		}
+		final File parent = file.getParentFile();
+		final File owner = parent == null ? new File(workId + PublicationLease.OWNER_SUFFIX)
+				: new File(parent, workId + PublicationLease.OWNER_SUFFIX);
+		final String destination = PublicationLease.destinationOf(owner);
+		if (destination == null || !destination.equals(finalFile.getAbsolutePath())) {
+			return TempRole.UNRELATED;
+		}
+		return TempRole.ABANDONED_APPLICATION_OWNED;
+	}
+
+	private static String stagingWorkId(final String name) {
+		if (name.endsWith(FinishedMediaPublisher.PARTIAL_SUFFIX)) {
+			return name.substring(0, name.length() - FinishedMediaPublisher.PARTIAL_SUFFIX.length());
+		}
+		if (name.endsWith(FinishedMediaPublisher.EMPTY_CLAIM_SUFFIX)) {
+			return name.substring(0, name.length() - FinishedMediaPublisher.EMPTY_CLAIM_SUFFIX.length());
+		}
+		return null;
+	}
+
+	private static boolean isCompletedUnpublished(final String name, final String expectedTmpName) {
+		if (!name.startsWith(expectedTmpName + ".")) {
+			return false;
+		}
 		final String lower = name.toLowerCase(Locale.ROOT);
-		if (!lower.startsWith(expectedTmpName.toLowerCase(Locale.ROOT))) {
-			return false;
-		}
-		if (name.equals(expectedTmpName)) {
-			return false;
-		}
-		return endsWithMergeContainer(lower) && !YTDLP_FORMAT_FRAGMENT.matcher(name).matches();
+		return endsWithMergeContainer(lower) && !isFormatFragment(name, expectedTmpName);
 	}
 
 	private static boolean isFailedMuxDebris(final String name, final String expectedTmpName) {
-		final String lower = name.toLowerCase(Locale.ROOT);
-		final String expectedLower = expectedTmpName.toLowerCase(Locale.ROOT);
-		if (!lower.startsWith(expectedLower) && !belongsToEpisodeStem(name,
-				expectedTmpName.endsWith(DownloadOutputResolver.TMP_SUFFIX)
-						? expectedTmpName.substring(0,
-								expectedTmpName.length() - DownloadOutputResolver.TMP_SUFFIX.length())
-						: expectedTmpName)) {
+		if (!name.startsWith(expectedTmpName + ".")) {
 			return false;
 		}
-		if (YTDLP_FORMAT_FRAGMENT.matcher(name).matches()) {
+		if (isFormatFragment(name, expectedTmpName)) {
 			return true;
 		}
-		if (AUDIO_SIDECAR.matcher(name).matches() && lower.contains(DownloadOutputResolver.TMP_SUFFIX)) {
-			return true;
-		}
-		return false;
+		final String lower = name.toLowerCase(Locale.ROOT);
+		return AUDIO_SIDECAR.matcher(lower).matches();
 	}
 
-	private static boolean belongsToEpisodeStem(final String fileName, final String finalName) {
-		final String stem = stemOf(finalName);
-		return stem.length() > 0 && fileName.contains(stem);
+	private static boolean isFormatFragment(final String name, final String expectedTmpName) {
+		final String pattern = Pattern.quote(expectedTmpName) + "\\.f\\d+\\.[A-Za-z0-9]+";
+		return name.matches(pattern);
 	}
 
-	private static String stemOf(final String finalName) {
-		final int lastDot = finalName.lastIndexOf('.');
-		return lastDot > 0 ? finalName.substring(0, lastDot) : finalName;
+	/**
+	 * Exact download identity: {@code finalName.tmp} or {@code finalName.tmp.*}.
+	 * A longer or shorter stem is a different file.
+	 */
+	private static boolean matchesExactWorkName(final String fileName, final String finalName) {
+		final String expectedTmp = finalName + DownloadOutputResolver.TMP_SUFFIX;
+		return fileName.equals(expectedTmp) || fileName.startsWith(expectedTmp + ".");
 	}
 
 	private static boolean endsWithMergeContainer(final String lowerName) {
@@ -261,6 +306,18 @@ public final class DownloadTempFilePolicy {
 			}
 		}
 		return false;
+	}
+
+	private static int deleteIfPresent(final File file) {
+		if (file == null || !file.exists()) {
+			return 0;
+		}
+		if (file.delete()) {
+			LOG.info("Removed abandoned download work file " + file.getAbsolutePath());
+			return 1;
+		}
+		LOG.warn("Could not delete abandoned download work file " + file.getAbsolutePath());
+		return 0;
 	}
 
 	private static boolean sameParent(final File a, final File b) {

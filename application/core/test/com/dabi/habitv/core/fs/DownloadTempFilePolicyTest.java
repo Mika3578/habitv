@@ -54,6 +54,16 @@ public class DownloadTempFilePolicyTest {
 		assertEquals(TempRole.UNRELATED,
 				DownloadTempFilePolicy.classify(unrelated, finalPath, null));
 
+		final File lookalike = new File(dir, "episode.mp4-extra.tmp");
+		Files.write(lookalike.toPath(), "not-this-episode".getBytes(StandardCharsets.UTF_8));
+		assertEquals(TempRole.UNRELATED,
+				DownloadTempFilePolicy.classify(lookalike, finalPath, null));
+
+		final File unmarkedPartial = new File(dir, "uuid.habitv-partial");
+		Files.write(unmarkedPartial.toPath(), "unmarked".getBytes(StandardCharsets.UTF_8));
+		assertEquals(TempRole.UNRELATED,
+				DownloadTempFilePolicy.classify(unmarkedPartial, finalPath, null));
+
 		assertEquals(TempRole.ACTIVE,
 				DownloadTempFilePolicy.classify(resumable, finalPath, resumable));
 	}
@@ -68,26 +78,58 @@ public class DownloadTempFilePolicyTest {
 		Files.write(resumable.toPath(), "keep-partial".getBytes(StandardCharsets.UTF_8));
 		final File fragment = new File(dir, "episode.mp4.tmp.f140.m4a");
 		Files.write(fragment.toPath(), "audio".getBytes(StandardCharsets.UTF_8));
-		final File partial = new File(dir, "uuid.habitv-partial");
-		Files.write(partial.toPath(), "x".getBytes(StandardCharsets.UTF_8));
+		final File unmarkedPartial = new File(dir, "uuid.habitv-partial");
+		Files.write(unmarkedPartial.toPath(), "unmarked-staging".getBytes(StandardCharsets.UTF_8));
 		final File unrelated = new File(dir, "notes.tmp");
 		Files.write(unrelated.toPath(), "user".getBytes(StandardCharsets.UTF_8));
-		final File emptyTmp = new File(dir, "episode.mp4.tmp.orphan");
-		// empty abandoned expected-name stub in another episode:
-		final File empty = new File(dir, "episode.mp4.tmp");
-		// resumable already nonempty — create separate empty via claim style
-		final File emptyClaim = new File(dir, "abc.habitv-empty-claim");
-		emptyClaim.createNewFile();
+		final File lookalike = new File(dir, "episode.mp4-extra.tmp");
+		Files.write(lookalike.toPath(), "lookalike".getBytes(StandardCharsets.UTF_8));
+		final File otherPart = new File(dir, "other-show.part");
+		Files.write(otherPart.toPath(), "foreign-part".getBytes(StandardCharsets.UTF_8));
+
+		final PublicationLease dead = PublicationLease.open(destination);
+		Files.write(dead.partial().toPath(), "dead-staging".getBytes(StandardCharsets.UTF_8));
+		dead.close();
 
 		final int deleted = DownloadTempFilePolicy.cleanAbandonedApplicationOwned(finalPath);
-		assertTrue(deleted >= 2);
-		assertTrue(resumable.exists());
+		assertEquals(3, deleted);
 		assertEquals("keep-partial",
 				new String(Files.readAllBytes(resumable.toPath()), StandardCharsets.UTF_8));
 		assertFalse(fragment.exists());
-		assertFalse(partial.exists());
-		assertFalse(emptyClaim.exists());
-		assertTrue(unrelated.exists());
+		assertFalse(dead.partial().exists());
+		assertEquals("unmarked-staging",
+				new String(Files.readAllBytes(unmarkedPartial.toPath()), StandardCharsets.UTF_8));
+		assertEquals("user",
+				new String(Files.readAllBytes(unrelated.toPath()), StandardCharsets.UTF_8));
+		assertEquals("lookalike",
+				new String(Files.readAllBytes(lookalike.toPath()), StandardCharsets.UTF_8));
+		assertEquals("foreign-part",
+				new String(Files.readAllBytes(otherPart.toPath()), StandardCharsets.UTF_8));
+	}
+
+	@Test
+	public void cleanupLeavesLiveStagingOfAnotherTaskUntouched() throws Exception {
+		final File dir = temporaryFolder.newFolder("shared");
+		final File destinationA = new File(dir, "episode-a.mp4");
+		final File destinationB = new File(dir, "episode-b.mp4");
+		final PublicationLease live = PublicationLease.open(destinationA);
+		try {
+			Files.write(live.partial().toPath(), "staging-a".getBytes(StandardCharsets.UTF_8));
+			final int deleted = DownloadTempFilePolicy
+					.cleanAbandonedApplicationOwned(destinationB.getAbsolutePath());
+			assertEquals(0, deleted);
+			assertTrue(live.partial().isFile());
+			assertEquals("staging-a",
+					new String(Files.readAllBytes(live.partial().toPath()), StandardCharsets.UTF_8));
+			final int sameDestination = DownloadTempFilePolicy
+					.cleanAbandonedApplicationOwned(destinationA.getAbsolutePath());
+			assertEquals(0, sameDestination);
+			assertEquals("staging-a",
+					new String(Files.readAllBytes(live.partial().toPath()), StandardCharsets.UTF_8));
+		} finally {
+			live.close();
+			live.partial().delete();
+		}
 	}
 
 	@Test
