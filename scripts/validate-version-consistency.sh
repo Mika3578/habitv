@@ -72,6 +72,7 @@ fi
 import os
 import re
 import sys
+import xml.etree.ElementTree as ET
 
 root = sys.argv[1]
 parent_re = re.compile(r"<parent\b[^>]*>.*?</parent>", re.I | re.S)
@@ -81,6 +82,7 @@ group_re = re.compile(r"<groupId>\s*([^<]+)\s*</groupId>", re.I)
 dep_re = re.compile(r"<dependency\b[^>]*>.*?</dependency>", re.I | re.S)
 supported_re = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-SNAPSHOT)?$")
 internal_artifacts = frozenset({"api", "framework", "plugin-tester"})
+INTERNAL_GROUP = "com.dabi.habitv"
 errors = []
 
 
@@ -96,47 +98,30 @@ def walk_poms():
         yield os.path.join(dirpath, "pom.xml")
 
 
+def local_tag(tag):
+    return tag.split("}", 1)[-1] if "}" in tag else tag
+
+
 def project_coords(text):
-    """Return (groupId, artifactId, version) for the project, skipping parent."""
-    parents = list(parent_re.finditer(text))
-    after = text[parents[-1].end() :] if parents else text
-    # Strip sections that contain dependency/plugin versions.
-    for marker in (
-        "<dependencies>",
-        "<dependencyManagement>",
-        "<build>",
-        "<profiles>",
-        "<reporting>",
-    ):
-        idx = after.find(marker)
-        if idx != -1:
-            after = after[:idx]
-    group = group_re.search(after)
-    art = artifact_re.search(after if parents else text)
-    # For root, artifact may appear before version in coordinates block.
-    if not parents:
-        art = artifact_re.search(text)
-        group = group_re.search(text)
-        ver_m = None
-        # Prefer version after artifactId parent.
-        m = re.search(
-            r"<artifactId>\s*parent\s*</artifactId>\s*<version>\s*([^<]+)\s*</version>",
-            text,
-            re.I | re.S,
-        )
-        if m:
-            ver = m.group(1).strip()
-        else:
-            ver_m = version_re.search(text)
-            ver = ver_m.group(1).strip() if ver_m else None
-    else:
-        ver_m = version_re.search(after)
-        ver = ver_m.group(1).strip() if ver_m else None
-    return (
-        group.group(1).strip() if group else None,
-        art.group(1).strip() if art else None,
-        ver,
-    )
+    """Return (groupId, artifactId, version) from direct <project> children."""
+    try:
+        elem = ET.fromstring(text)
+    except ET.ParseError:
+        return None, None, None
+    group = art = ver = None
+    for child in list(elem):
+        name = local_tag(child.tag)
+        if name == "groupId" and group is None and child.text:
+            group = child.text.strip()
+        elif name == "artifactId" and art is None and child.text:
+            art = child.text.strip()
+        elif name == "version" and ver is None and child.text:
+            ver = child.text.strip()
+        elif name == "parent":
+            # Parent coords are separate; keep scanning for project version
+            # regardless of element order relative to dependencies.
+            continue
+    return group, art, ver
 
 
 def parent_version(text):
@@ -145,6 +130,46 @@ def parent_version(text):
         return None
     vm = version_re.search(m.group(0))
     return vm.group(1).strip() if vm else None
+
+
+def resolve_group_id(raw):
+    if raw is None:
+        return None
+    value = raw.strip()
+    if value in ("${project.groupId}", "${project.parent.groupId}"):
+        return INTERNAL_GROUP
+    return value
+
+
+def is_distributable_plugin(rel, art):
+    if not rel.startswith("plugins/") or rel == "plugins/pom.xml":
+        return False
+    return art != "plugin-tester"
+
+
+def check_internal_deps(rel, text):
+    for dep in dep_re.findall(text):
+        g = group_re.search(dep)
+        a = artifact_re.search(dep)
+        if not a:
+            continue
+        artifact = a.group(1).strip()
+        if artifact not in internal_artifacts:
+            continue
+        group = resolve_group_id(g.group(1) if g else None)
+        if group is not None and group != INTERNAL_GROUP and "habitv" not in group.lower():
+            continue
+        vm = version_re.search(dep)
+        if not vm:
+            continue
+        dep_ver = vm.group(1).strip()
+        if dep_ver != "${project.parent.version}":
+            errors.append(
+                "{}: dependency {} version must be "
+                "${{project.parent.version}} or omitted (found {})".format(
+                    rel, artifact, dep_ver
+                )
+            )
 
 
 root_pom = os.path.join(root, "pom.xml")
@@ -177,46 +202,25 @@ for path in walk_poms():
         )
 
     group, art, own = project_coords(text)
-    under_plugins = rel.startswith("plugins/")
-    is_plugins_aggregator = rel == "plugins/pom.xml"
-
     if own is None:
         continue
 
-    if own == root_ver:
-        continue
+    distributable = is_distributable_plugin(rel, art)
 
-    # Divergent project version.
-    if not under_plugins or is_plugins_aggregator:
-        errors.append(
-            "{}: project version {} must match parent {} "
-            "(only plugins/ modules may override)".format(rel, own, root_ver)
-        )
-        continue
-
-    # Plugin override: enforce CONTRIBUTING internal dep rule.
-    for dep in dep_re.findall(text):
-        g = group_re.search(dep)
-        a = artifact_re.search(dep)
-        if not a:
-            continue
-        artifact = a.group(1).strip()
-        if artifact not in internal_artifacts:
-            continue
-        # Prefer habitv / parent group when present.
-        if g and "habitv" not in g.group(1).strip().lower() and g.group(1).strip() != "com.dabi.habitv":
-            continue
-        vm = version_re.search(dep)
-        if not vm:
-            continue
-        dep_ver = vm.group(1).strip()
-        if dep_ver != "${project.parent.version}":
+    if own != root_ver:
+        if not distributable:
             errors.append(
-                "{}: dependency {} version must be "
-                "${{project.parent.version}} or omitted (found {})".format(
-                    rel, artifact, dep_ver
-                )
+                "{}: project version {} must match parent {} "
+                "(only plugins/ modules may override)".format(rel, own, root_ver)
             )
+            continue
+        check_internal_deps(rel, text)
+        continue
+
+    # Explicit distributable plugin version may equal the parent and still
+    # must follow the internal-dep rule.
+    if distributable:
+        check_internal_deps(rel, text)
 
 if errors:
     print("ERROR: version consistency failed:", file=sys.stderr)

@@ -768,6 +768,110 @@ else
 fi
 rm -rf "$STAGING"
 
+echo -n "Testing: plugin-tester rejected as plugin bump target ... "
+if bash "$PLUGIN_APPLY" --root "$APPLY_FIXTURE" --plugin plugin-tester --to 1.2.1-SNAPSHOT >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+
+echo -n "Testing: parent bump preserves plugin override equal to old parent ... "
+# Fresh distributable override whose artifact version equals the current parent.
+cat > "$APPLY_FIXTURE/plugins/demo/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.2.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>demo</artifactId>
+  <version>1.2.0-SNAPSHOT</version>
+</project>
+EOF
+bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.3.0-SNAPSHOT >/dev/null
+demo_own="$(python3 - "$APPLY_FIXTURE/plugins/demo/pom.xml" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+parent = re.search(r"<parent\b[^>]*>.*?</parent>", text, re.I | re.S)
+after = text[parent.end():]
+m = re.search(r"<version>\s*([^<]+)\s*</version>", after, re.I)
+print(m.group(1).strip() if m else "")
+PY
+)"
+root_now="$(sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' "$APPLY_FIXTURE/pom.xml" | head -n1 | tr -d '[:space:]')"
+if [[ "$root_now" == "1.3.0-SNAPSHOT" && "$demo_own" == "1.2.0-SNAPSHOT" ]]; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌ (root=$root_now demo=$demo_own)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: consistency rejects hard-coded dep when plugin version equals parent ... "
+mkdir -p "$APPLY_FIXTURE/plugins/equal"
+cat > "$APPLY_FIXTURE/plugins/equal/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.3.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>equal</artifactId>
+  <version>1.3.0-SNAPSHOT</version>
+  <dependencies>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>api</artifactId>
+      <version>1.2.0-SNAPSHOT</version>
+    </dependency>
+  </dependencies>
+</project>
+EOF
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+rm -rf "$APPLY_FIXTURE/plugins/equal"
+
+echo -n "Testing: parent bump ignores commented version stubs ... "
+python3 - "$APPLY_FIXTURE/application/pom.xml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+# Insert a commented old version before the live project version.
+needle = "</parent>"
+idx = text.find(needle)
+if idx == -1:
+    raise SystemExit("no parent")
+insert_at = idx + len(needle)
+stub = "\n  <!-- <version>0.9.0-SNAPSHOT</version> -->"
+text = text[:insert_at] + stub + text[insert_at:]
+open(path, "w", encoding="utf-8", newline="\n").write(text)
+PY
+bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.4.0-SNAPSHOT >/dev/null
+app_own="$(python3 - "$APPLY_FIXTURE/application/pom.xml" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+parent = re.search(r"<parent\b[^>]*>.*?</parent>", text, re.I | re.S)
+after = text[parent.end():]
+m = re.search(r"<version>\s*([^<]+)\s*</version>", after, re.I)
+print(m.group(1).strip() if m else "")
+PY
+)"
+if [[ "$app_own" == "1.4.0-SNAPSHOT" ]]; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌ (app_own=$app_own)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
 echo ""
 echo "=== Test Summary ==="
 echo "Passed: $TESTS_PASSED"

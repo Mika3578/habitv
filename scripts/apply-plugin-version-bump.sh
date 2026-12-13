@@ -87,6 +87,15 @@ if [[ -z "$PLUGIN" ]]; then
   usage
 fi
 
+# Aligned helper / aggregator modules are not distributable plugin targets.
+case "$PLUGIN" in
+  plugin-tester|pom.xml|plugins)
+    echo "ERROR: $PLUGIN is an aligned helper/aggregator, not a distributable plugin" >&2
+    echo "Use scripts/apply-parent-version-bump.sh for parent/aligned modules." >&2
+    exit 1
+    ;;
+esac
+
 PLUGIN_POM="$REPO_ROOT/plugins/$PLUGIN/pom.xml"
 if [[ ! -f "$PLUGIN_POM" ]]; then
   echo "ERROR: plugin POM not found: plugins/$PLUGIN/pom.xml" >&2

@@ -282,14 +282,23 @@ def update_root(path):
         open(path, "w", encoding="utf-8", newline="\n").write(updated)
         changed.append(os.path.relpath(path, root))
 
+def blank_xml_comments(text):
+    """Replace XML comments with spaces so offsets stay aligned with the source."""
+    return re.sub(
+        r"<!--.*?-->",
+        lambda m: " " * (m.end() - m.start()),
+        text,
+        flags=re.S,
+    )
+
 def project_version_span(text):
-    """Return (start, end) of the project-level <version> after </parent>, or None."""
+    """Return (start, end, value) of the live project-level <version> after </parent>."""
     parent_m = re.search(r"<parent\b[^>]*>.*?</parent>", text, flags=re.I | re.S)
     if not parent_m:
         return None
     after = text[parent_m.end() :]
-    # Ignore dependency / build versions.
-    cut = after
+    # Blank comments so <!-- <version>…</version> --> cannot win the search.
+    cut = blank_xml_comments(after)
     for marker in (
         "<dependencies>",
         "<dependencyManagement>",
@@ -306,6 +315,13 @@ def project_version_span(text):
     abs_start = parent_m.end() + ver_m.start()
     abs_end = parent_m.end() + ver_m.end()
     return abs_start, abs_end, ver_m.group(1).strip()
+
+def is_distributable_plugin_pom(path):
+    """True for plugins/<id>/pom.xml except plugin-tester and the aggregator."""
+    rel = os.path.relpath(path, root).replace("\\", "/")
+    if not rel.startswith("plugins/") or rel == "plugins/pom.xml":
+        return False
+    return rel != "plugins/plugin-tester/pom.xml"
 
 def update_child(path):
     text = open(path, encoding="utf-8").read()
@@ -329,28 +345,29 @@ def update_child(path):
         flags=re.I | re.S,
     )
 
-    # Align project version only when it previously matched the old parent.
-    # Plugin overrides (own != old) are never rewritten here.
-    span = project_version_span(original)
-    if span is not None:
-        start, end, own = span
-        if own == old:
-            # Recompute span on updated text (parent block length may change).
-            span2 = project_version_span(text)
-            if span2 is not None:
-                s2, e2, own2 = span2
-                if own2 == old:
-                    text = (
-                        text[:s2]
-                        + re.sub(
-                            r"(<version>\s*)" + old_re + r"(\s*</version>)",
-                            r"\g<1>" + new_esc + r"\2",
-                            text[s2:e2],
-                            count=1,
-                            flags=re.I,
+    # Align project version only for modules that were aligned to the old
+    # parent. Never rewrite explicit distributable plugin overrides, even
+    # when their artifact version happens to equal the old parent.
+    if not is_distributable_plugin_pom(path):
+        span = project_version_span(original)
+        if span is not None:
+            start, end, own = span
+            if own == old:
+                span2 = project_version_span(text)
+                if span2 is not None:
+                    s2, e2, own2 = span2
+                    if own2 == old:
+                        text = (
+                            text[:s2]
+                            + re.sub(
+                                r"(<version>\s*)" + old_re + r"(\s*</version>)",
+                                r"\g<1>" + new_esc + r"\2",
+                                text[s2:e2],
+                                count=1,
+                                flags=re.I,
+                            )
+                            + text[e2:]
                         )
-                        + text[e2:]
-                    )
 
     if text != original:
         open(path, "w", encoding="utf-8", newline="\n").write(text)
