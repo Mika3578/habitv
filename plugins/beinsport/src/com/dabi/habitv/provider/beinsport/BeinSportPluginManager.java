@@ -46,7 +46,13 @@ public class BeinSportPluginManager extends BasePluginWithProxy implements Plugi
 	}
 
 	private String toUrl(String href) {
-		return href.startsWith("http://") ? href : (BeinSportConf.HOME_URL + href);
+		if (href == null || href.isEmpty()) {
+			return href;
+		}
+		if (href.startsWith("http://") || href.startsWith("https://")) {
+			return href;
+		}
+		return BeinSportConf.HOME_URL + href;
 	}
 
 	@Override
@@ -56,6 +62,11 @@ public class BeinSportPluginManager extends BasePluginWithProxy implements Plugi
 		        BeinSportConf.EXTENSION);
 		videoCategory.setDownloadable(false);
 		addSubCategories(videoCategory);
+		if (videoCategory.getSubCategories() == null || videoCategory.getSubCategories().isEmpty()) {
+			getLog().warn("provider=beinsport operation=catalogue sourceUrl=" + BeinSportConf.VIDEOS_URL
+					+ " rootCause=listing-selectors-obsolete cookiesEnabled=false"
+					+ " note=public-videos-html-no-longer-matches-legacy-scraper");
+		}
 		categoryDTOs.add(videoCategory);
 		return categoryDTOs;
 	}
@@ -63,9 +74,18 @@ public class BeinSportPluginManager extends BasePluginWithProxy implements Plugi
 	private void addSubCategories(CategoryDTO category) {
 		org.jsoup.nodes.Document doc;
 		try {
+			// Root catalogue id is BeinSportConf.VIDEOS_URL (CategoryDTO identifier), not the display name.
 			doc = Jsoup.parse(getInputStreamFromUrl(category.getId()), "UTF-8", category.getId());
 		} catch (IOException e) {
-			throw new TechnicalException(e);
+			getLog().warn("provider=beinsport operation=catalogue sourceUrl=" + category.getId()
+					+ " rootCause=endpoint-unavailable cookiesEnabled=false cause=" + e.getClass().getSimpleName()
+					+ ": " + e.getMessage());
+			return;
+		} catch (TechnicalException e) {
+			getLog().warn("provider=beinsport operation=catalogue sourceUrl=" + category.getId()
+					+ " rootCause=endpoint-unavailable cookiesEnabled=false cause=" + e.getClass().getSimpleName()
+					+ ": " + e.getMessage());
+			return;
 		}
 
 		addSubCategories(category, doc, "categories");
