@@ -23,14 +23,14 @@ rename before replacement; if the claimed file is nonempty, it is restored
 and publish refuses. Concurrent publications use distinct UUID-only partial
 basenames in the destination directory so one publish cannot replace
 another's verified bytes and long episode names cannot hit name-length
-limits. Work-file keys mirror the final destination path (including Windows
-drive/volume identity): the same destination shares one `.tmp` /
-`.habitv-finished` recovery file by design, so output templates must keep
-destinations unique per episode. Incomplete downloads stay as `.tmp` under
-the work directory; only a distinct `.habitv-finished` recovery copy is
-retried on the next attempt. If local or partial cleanup fails after a
-successful commit, the download still counts as published and the retained
-path is logged.
+limits. Work-file keys combine a stable episode scope (plugin / category / id) with
+a mirror of the final destination path (including Windows drive/volume
+identity), so two episodes that resolve to the same output path do not share
+`.tmp` or `.habitv-finished` recovery files. Incomplete downloads stay as
+`.tmp` under the work directory; only a distinct `.habitv-finished` recovery
+copy for that episode is retried on the next attempt. If local or partial
+cleanup fails after a successful commit, the download still counts as
+published and the retained path is logged.
 
 See also [`configuration.md`](configuration.md) and
 [`troubleshooting.md`](troubleshooting.md).
