@@ -1196,7 +1196,8 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 	}
 
 	private void addCategoriesToTree(TreeItem<CategoryDTO> treeItem, Collection<CategoryDTO> categories) {
-		for (CategoryDTO category : categories) {
+		for (CategoryDTO category : CategoryTreeCompaction.compactedChildren(categories,
+				categoriesToHide::contains)) {
 			addCategoryToTree(treeItem, category);
 		}
 	}
