@@ -18,10 +18,16 @@ When `localWorkingDirectory` is set under `downloadConfig` in
 If the copy fails, the local finished file is kept and the error message
 names both paths. A non-empty destination file is never overwritten: the
 final commit uses a no-clobber primitive (hard link when possible, otherwise
-an exclusive CREATE_NEW copy). Concurrent publications use distinct partial
-names so one publish cannot replace another's verified bytes. Work-file keys
-preserve Windows drive/volume identity. Incomplete downloads stay as `.tmp`
-under the work directory; only a distinct `.habitv-finished` recovery copy is
+an exclusive CREATE_NEW copy). An empty destination stub is claimed by
+rename before replacement; if the claimed file is nonempty, it is restored
+and publish refuses. Concurrent publications use distinct UUID-only partial
+basenames in the destination directory so one publish cannot replace
+another's verified bytes and long episode names cannot hit name-length
+limits. Work-file keys mirror the final destination path (including Windows
+drive/volume identity): the same destination shares one `.tmp` /
+`.habitv-finished` recovery file by design, so output templates must keep
+destinations unique per episode. Incomplete downloads stay as `.tmp` under
+the work directory; only a distinct `.habitv-finished` recovery copy is
 retried on the next attempt. If local or partial cleanup fails after a
 successful commit, the download still counts as published and the retained
 path is logged.

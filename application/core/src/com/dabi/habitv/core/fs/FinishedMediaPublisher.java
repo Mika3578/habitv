@@ -22,6 +22,8 @@ public final class FinishedMediaPublisher {
 
 	public static final String PARTIAL_SUFFIX = ".habitv-partial";
 
+	static final String EMPTY_CLAIM_SUFFIX = ".habitv-empty-claim";
+
 	private static final Logger LOG = Logger.getLogger(FinishedMediaPublisher.class);
 
 	private FinishedMediaPublisher() {
@@ -38,14 +40,7 @@ public final class FinishedMediaPublisher {
 
 		ensureParentDirectory(destination);
 		refuseNonEmptyDestination(destination, localFinished);
-
-		if (destination.exists() && destination.length() == 0L) {
-			if (!destination.delete()) {
-				throw new TechnicalException("Cannot remove empty destination file: "
-						+ destination.getAbsolutePath() + ". Local file kept at "
-						+ localFinished.getAbsolutePath());
-			}
-		}
+		claimEmptyDestination(destination, localFinished);
 
 		final File partial = newOwnedPartial(destination);
 		final long localSize = localFinished.length();
@@ -80,12 +75,56 @@ public final class FinishedMediaPublisher {
 	}
 
 	/**
-	 * Unique partial beside the destination so concurrent publications cannot
-	 * replace one another's verified bytes before commit.
+	 * UUID-only basename in the destination directory so long episode names
+	 * cannot push the partial past filesystem name-length limits.
 	 */
 	static File newOwnedPartial(final File destination) {
-		return new File(destination.getAbsolutePath() + "." + UUID.randomUUID()
-				+ PARTIAL_SUFFIX);
+		final File parent = destination.getParentFile();
+		final String name = UUID.randomUUID().toString() + PARTIAL_SUFFIX;
+		return parent == null ? new File(name) : new File(parent, name);
+	}
+
+	/**
+	 * Take ownership of an empty destination stub by renaming it aside. If the
+	 * claimed file is nonempty (another writer won the race), restore it and
+	 * refuse. Does not delete the destination path based on a prior length
+	 * check alone.
+	 */
+	static void claimEmptyDestination(final File destination, final File localFinished) {
+		if (!destination.exists()) {
+			return;
+		}
+		final File claim = newEmptyClaim(destination);
+		try {
+			Files.move(destination.toPath(), claim.toPath());
+		} catch (IOException e) {
+			throw new TechnicalException("Cannot claim empty destination: "
+					+ destination.getAbsolutePath() + ". Local file kept at "
+					+ localFinished.getAbsolutePath(), e);
+		}
+		if (claim.length() > 0L) {
+			try {
+				Files.move(claim.toPath(), destination.toPath());
+			} catch (IOException restoreFailed) {
+				throw new TechnicalException("Destination conflict at "
+						+ destination.getAbsolutePath()
+						+ " and failed to restore claimed file "
+						+ claim.getAbsolutePath() + ". Local file kept at "
+						+ localFinished.getAbsolutePath(), restoreFailed);
+			}
+			throw destinationExists(destination, localFinished, null);
+		}
+		if (!claim.delete()) {
+			LOG.warn("Claimed empty destination at " + destination.getAbsolutePath()
+					+ " but could not delete claim file " + claim.getAbsolutePath()
+					+ "; claim retained for cleanup");
+		}
+	}
+
+	static File newEmptyClaim(final File destination) {
+		final File parent = destination.getParentFile();
+		final String name = UUID.randomUUID().toString() + EMPTY_CLAIM_SUFFIX;
+		return parent == null ? new File(name) : new File(parent, name);
 	}
 
 	private static void ensureParentDirectory(final File destination) {
@@ -99,10 +138,7 @@ public final class FinishedMediaPublisher {
 	private static void refuseNonEmptyDestination(final File destination,
 			final File localFinished) {
 		if (destination.exists() && destination.length() > 0L) {
-			throw new TechnicalException("Destination already exists: "
-					+ destination.getAbsolutePath()
-					+ ". Refusing to overwrite. Local file kept at "
-					+ localFinished.getAbsolutePath());
+			throw destinationExists(destination, localFinished, null);
 		}
 	}
 

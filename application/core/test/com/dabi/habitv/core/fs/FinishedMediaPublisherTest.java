@@ -125,8 +125,42 @@ public class FinishedMediaPublisherTest {
 		assertFalse(first.equals(second));
 		assertTrue(first.getName().endsWith(FinishedMediaPublisher.PARTIAL_SUFFIX));
 		assertTrue(second.getName().endsWith(FinishedMediaPublisher.PARTIAL_SUFFIX));
-		assertFalse(first.getName().equals(destination.getName()
-				+ FinishedMediaPublisher.PARTIAL_SUFFIX));
+		assertFalse(first.getName().contains(destination.getName()));
+		assertEquals(destination.getParentFile(), first.getParentFile());
+		// UUID (36) + suffix keeps basename well under common 255 limits
+		assertTrue(first.getName().length() < 64);
+	}
+
+	@Test
+	public void claimEmptyDestinationClearsEmptyStub() throws Exception {
+		final File local = temporaryFolder.newFile("claim-local.mp4");
+		Files.write(local.toPath(), "payload".getBytes(StandardCharsets.UTF_8));
+		final File destination = temporaryFolder.newFile("empty-claim.mp4");
+		Files.write(destination.toPath(), new byte[0]);
+
+		FinishedMediaPublisher.claimEmptyDestination(destination, local);
+
+		assertFalse(destination.exists());
+		assertTrue(local.exists());
+	}
+
+	@Test
+	public void claimEmptyDestinationRestoresNonEmptyAndRefuses() throws Exception {
+		final File local = temporaryFolder.newFile("claim-keep.mp4");
+		Files.write(local.toPath(), "mine".getBytes(StandardCharsets.UTF_8));
+		final File destination = temporaryFolder.newFile("foreign.mp4");
+		Files.write(destination.toPath(), "foreign-bytes".getBytes(StandardCharsets.UTF_8));
+
+		try {
+			FinishedMediaPublisher.claimEmptyDestination(destination, local);
+			fail("expected TechnicalException");
+		} catch (TechnicalException expected) {
+			assertTrue(expected.getMessage().contains("already exists"));
+			assertTrue(expected.getMessage().contains(local.getAbsolutePath()));
+		}
+		assertEquals("foreign-bytes",
+				new String(Files.readAllBytes(destination.toPath()), StandardCharsets.UTF_8));
+		assertTrue(local.exists());
 	}
 
 	private static void assertNoLeftoverPartials(final File directory) {
