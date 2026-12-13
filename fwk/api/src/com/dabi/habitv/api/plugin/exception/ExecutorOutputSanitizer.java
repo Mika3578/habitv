@@ -62,6 +62,7 @@ public final class ExecutorOutputSanitizer {
 		if (compact.length() <= OUTPUT_SNIPPET_MAX_LENGTH) {
 			return compact;
 		}
-		return compact.substring(0, OUTPUT_SNIPPET_MAX_LENGTH) + "...";
+		// Prefer the tail: failure reasons usually appear after long progress noise.
+		return "..." + compact.substring(compact.length() - OUTPUT_SNIPPET_MAX_LENGTH);
 	}
 }

@@ -120,14 +120,16 @@ public class ExecutorOutputSanitizerTest {
 
 	@Test
 	public void sanitizeOutputRedactsEmbeddedApiKeyAndTruncates() {
-		final StringBuilder output = new StringBuilder("ERROR " + SECRET_API_KEY + " ");
+		final StringBuilder output = new StringBuilder();
 		for (int i = 0; i < 400; i++) {
 			output.append('x');
 		}
+		output.append(" ERROR ").append(SECRET_API_KEY).append(" done");
 		final String sanitized = ExecutorOutputSanitizer.sanitizeOutput(output.toString());
 		assertFalse(sanitized.contains(SECRET_API_KEY));
 		assertTrue(sanitized.contains("AIza***"));
-		assertTrue(sanitized.endsWith("..."));
+		assertTrue(sanitized.startsWith("..."));
+		assertTrue(sanitized.contains("done"));
 		assertTrue(sanitized.length() <= 303);
 	}
 }

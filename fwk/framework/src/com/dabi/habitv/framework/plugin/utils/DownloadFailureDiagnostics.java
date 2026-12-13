@@ -4,6 +4,7 @@ import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
 import com.dabi.habitv.api.plugin.exception.DownloadFailedException;
 import com.dabi.habitv.api.plugin.exception.ExecutorFailedException;
 import com.dabi.habitv.api.plugin.exception.ExecutorOutputSanitizer;
+import com.dabi.habitv.framework.plugin.exception.HungProcessException;
 
 /**
  * Builds sanitized download failure summaries for logs and UI.
@@ -23,10 +24,16 @@ public final class DownloadFailureDiagnostics {
 
 	private static final String DEFAULT_USER_MESSAGE = "Episode retrieval failed. See the log for sanitized diagnostics.";
 
+	private static final String HUNG_PROCESS_USER_MESSAGE = "Download stalled with no output for too long"
+			+ " (often during merge or remux). Check ffmpeg and retry.";
+
 	private DownloadFailureDiagnostics() {
 	}
 
 	public static String buildUserMessage(final EpisodeDTO episode, final Throwable failure) {
+		if (containsHungProcess(failure)) {
+			return HUNG_PROCESS_USER_MESSAGE;
+		}
 		final String classified = classifyFailure(failure);
 		if (classified != null) {
 			return classified;
@@ -174,21 +181,82 @@ public final class DownloadFailureDiagnostics {
 		return text.toString();
 	}
 
+	/**
+	 * Progress on stdout can arrive after an error on stderr. Prefer the last
+	 * substantive error over a trailing progress update or blank error marker.
+	 */
+	public static String resolveMeaningfulLastLine(final String fullOutput, final String lastLine) {
+		if (isMeaningfulFailureLine(lastLine) && !lastLine.trim().matches("\\[download\\]\\s+\\d+(?:\\.\\d+)?%.*")) {
+			return lastLine.trim();
+		}
+		final String fromOutput = findLastSubstantiveErrorLine(fullOutput);
+		if (fromOutput != null) {
+			return fromOutput;
+		}
+		if (lastLine != null && !lastLine.trim().isEmpty()) {
+			return lastLine.trim();
+		}
+		return lastLine;
+	}
+
 	private static String extractLastMeaningfulLine(final Throwable failure) {
 		Throwable current = failure;
 		while (current != null) {
 			if (current instanceof ExecutorFailedException) {
 				final ExecutorFailedException executorFailure = (ExecutorFailedException) current;
-				if (executorFailure.getLastLine() != null && !executorFailure.getLastLine().trim().isEmpty()) {
-					return executorFailure.getLastLine().trim();
+				final String resolved = resolveMeaningfulLastLine(executorFailure.getFullOuput(),
+						executorFailure.getLastLine());
+				if (isMeaningfulFailureLine(resolved)) {
+					return resolved.trim();
 				}
 			}
-			if (current.getMessage() != null && !current.getMessage().trim().isEmpty()) {
+			if (current.getMessage() != null && isMeaningfulFailureLine(current.getMessage())) {
 				return current.getMessage().trim();
 			}
 			current = current.getCause();
 		}
 		return null;
+	}
+
+	static boolean isMeaningfulFailureLine(final String line) {
+		if (line == null) {
+			return false;
+		}
+		final String trimmed = line.trim();
+		if (trimmed.isEmpty()) {
+			return false;
+		}
+		if ("ERROR".equalsIgnoreCase(trimmed) || "ERROR:".equalsIgnoreCase(trimmed)) {
+			return false;
+		}
+		return true;
+	}
+
+	static String findLastSubstantiveErrorLine(final String fullOutput) {
+		if (fullOutput == null || fullOutput.isEmpty()) {
+			return null;
+		}
+		String best = null;
+		final String[] lines = fullOutput.split("\n");
+		for (int i = 0; i < lines.length; i++) {
+			final String trimmed = lines[i].trim();
+			if (trimmed.length() >= 6 && trimmed.regionMatches(true, 0, "ERROR:", 0, 6)
+					&& isMeaningfulFailureLine(trimmed)) {
+				best = trimmed;
+			}
+		}
+		return best;
+	}
+
+	private static boolean containsHungProcess(final Throwable failure) {
+		Throwable current = failure;
+		while (current != null) {
+			if (current instanceof HungProcessException) {
+				return true;
+			}
+			current = current.getCause();
+		}
+		return false;
 	}
 
 	private static String extractSanitizedOutputSnippet(final Throwable failure) {
