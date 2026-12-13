@@ -44,6 +44,13 @@ run/current date. Do not copy a provider category name into
 New configs may default `downloadOuput` to a MEDIA_SERVER path; existing
 user configs stay as stored.
 
+## Local working directory
+
+Optional `localWorkingDirectory` under `downloadConfig`. Blank means
+disabled. When set, download and merge use that local path; only the
+finished file is published to `downloadOuput`. Details:
+[`local-working-directory.md`](local-working-directory.md).
+
 ## Batch queue
 
 The tray UI can enqueue multiple listed episodes. Queue/progress behavior

@@ -20,6 +20,9 @@ import com.dabi.habitv.api.plugin.pub.Publisher;
 import com.dabi.habitv.core.dao.DownloadedDAO;
 import com.dabi.habitv.core.event.EpisodeStateEnum;
 import com.dabi.habitv.core.event.RetreiveEvent;
+import com.dabi.habitv.core.fs.DiskSpaceCheck;
+import com.dabi.habitv.core.fs.FinishedMediaPublisher;
+import com.dabi.habitv.core.fs.LocalWorkingDirectory;
 import com.dabi.habitv.core.metadata.MediaNamingService;
 import com.dabi.habitv.framework.FrameworkConf;
 import com.dabi.habitv.framework.plugin.utils.DownloadFailureDiagnostics;
@@ -97,10 +100,22 @@ public class DownloadTask extends AbstractEpisodeTask {
 	protected Object doCall() throws DownloadFailedException {
 		final String outputFilename = MediaNamingService.resolveOutputPath(
 				downloaders.getDownloadOutput(), getEpisode());
+		final String workDir = downloaders.getLocalWorkingDirectory();
+		if (LocalWorkingDirectory.isEnabled(workDir)) {
+			downloadViaLocalWorkingDirectory(workDir, outputFilename);
+		} else {
+			downloadDirectlyToOutput(outputFilename);
+		}
+		return null;
+	}
+
+	/**
+	 * Legacy path: download and merge write under the final output directory.
+	 */
+	private void downloadDirectlyToOutput(final String outputFilename)
+			throws DownloadFailedException {
 		final String outputTmpFileName = outputFilename + TMP;
-		// delete to prevent resuming since most of the download can't resume
 		final File outputFile = new File(outputFilename);
-		// create download dir if doesn't exist (nested MEDIA_SERVER paths need mkdirs)
 		if (outputFile.getParentFile() != null
 				&& !outputFile.getParentFile().exists()) {
 			outputFile.getParentFile().mkdirs();
@@ -121,7 +136,94 @@ public class DownloadTask extends AbstractEpisodeTask {
 		} catch (IOException e) {
 			throw new TechnicalException(e);
 		}
-		return null;
+	}
+
+	/**
+	 * Optional path: download/merge in a local working directory, then publish
+	 * only the finished file to the final destination.
+	 */
+	private void downloadViaLocalWorkingDirectory(final String workDir,
+			final String outputFilename) throws DownloadFailedException {
+		final File workRoot = new File(workDir);
+		final String destinationAbsolute = new File(outputFilename).getAbsolutePath();
+		final File workCompletedFile = LocalWorkingDirectory.resolveWorkCompletedFile(workDir,
+				destinationAbsolute);
+		final File destination = new File(outputFilename);
+		// Publication-only recovery needs no new download space.
+		if (retryPublishRetainedCompleted(workCompletedFile, destination)) {
+			return;
+		}
+
+		DiskSpaceCheck.requireUsableSpace(workRoot);
+
+		final File workTempFile = LocalWorkingDirectory.resolveWorkTempFile(workDir,
+				destinationAbsolute);
+		final File workParent = workTempFile.getParentFile();
+		if (workParent != null && !workParent.exists() && !workParent.mkdirs()
+				&& !workParent.exists()) {
+			throw new TechnicalException("Cannot create working directory: "
+					+ workParent.getAbsolutePath());
+		}
+		clearIncompleteWorkFile(workTempFile);
+
+		download(workTempFile.getAbsolutePath());
+		File finished = workTempFile;
+		if (!finished.exists()) {
+			finished = findFileWithoutExtension(workTempFile.getAbsolutePath());
+		}
+		if (finished == null || !finished.exists()) {
+			throw new TechnicalException("Working download finished file missing under "
+					+ workTempFile.getAbsolutePath());
+		}
+		final File completed = markWorkFileCompleted(finished, workCompletedFile);
+		FinishedMediaPublisher.publish(completed, destination);
+	}
+
+	/**
+	 * If a previous attempt left a completed local recovery copy (distinct
+	 * {@link LocalWorkingDirectory#WORK_COMPLETED_SUFFIX} marker), retry
+	 * publication instead of discarding it.
+	 *
+	 * @return {@code true} when publication succeeded and the download is done
+	 */
+	private static boolean retryPublishRetainedCompleted(final File workCompletedFile,
+			final File destination) {
+		if (!workCompletedFile.isFile() || workCompletedFile.length() <= 0L) {
+			return false;
+		}
+		// Completed recovery copy: any TechnicalException must propagate so
+		// incomplete .tmp cleanup never deletes it.
+		FinishedMediaPublisher.publish(workCompletedFile, destination);
+		return true;
+	}
+
+	/**
+	 * Promote a finished download to the completed recovery name before
+	 * publish so incomplete nonempty {@code .tmp} files are never treated as
+	 * publishable on the next attempt.
+	 */
+	static File markWorkFileCompleted(final File finished, final File workCompletedFile) {
+		if (finished.equals(workCompletedFile)) {
+			return workCompletedFile;
+		}
+		if (workCompletedFile.exists() && !workCompletedFile.delete()) {
+			throw new TechnicalException("Cannot replace previous completed work file: "
+					+ workCompletedFile.getAbsolutePath());
+		}
+		try {
+			Files.move(finished.toPath(), workCompletedFile.toPath());
+		} catch (IOException e) {
+			throw new TechnicalException("Cannot mark working download as completed: "
+					+ workCompletedFile.getAbsolutePath(), e);
+		}
+		return workCompletedFile;
+	}
+
+	private static void clearIncompleteWorkFile(final File workTempFile) {
+		if (workTempFile.exists() && !workTempFile.delete()) {
+			throw new TechnicalException("Cannot clear previous working file: "
+					+ workTempFile.getAbsolutePath());
+		}
 	}
 
 	static File findFileWithoutExtension(String outputFilename) {

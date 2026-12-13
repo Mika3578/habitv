@@ -22,11 +22,13 @@ public final class DownloaderPluginHolder extends AbstractPluginHolder<PluginDow
 
 	private final YtDlpDownloadSettings ytDlpDownloadSettings;
 
+	private final String localWorkingDirectory;
+
 	public DownloaderPluginHolder(final String cmdProcessor, final Map<String, PluginDownloaderInterface> downloaderName2downloader,
 			final Map<String, String> downloaderName2BinPath, final String downloadOutputDir, final String indexDir, final String binDir, final String pluginDir) {
 		this(cmdProcessor, downloaderName2downloader, downloaderName2BinPath,
 				downloadOutputDir, indexDir, binDir, pluginDir, false,
-				YtDlpDownloadSettings.defaults());
+				YtDlpDownloadSettings.defaults(), null);
 	}
 
 	public DownloaderPluginHolder(final String cmdProcessor, final Map<String, PluginDownloaderInterface> downloaderName2downloader,
@@ -34,12 +36,21 @@ public final class DownloaderPluginHolder extends AbstractPluginHolder<PluginDow
 			final boolean embedSubtitles) {
 		this(cmdProcessor, downloaderName2downloader, downloaderName2BinPath,
 				downloadOutputDir, indexDir, binDir, pluginDir, embedSubtitles,
-				YtDlpDownloadSettings.defaults());
+				YtDlpDownloadSettings.defaults(), null);
 	}
 
 	public DownloaderPluginHolder(final String cmdProcessor, final Map<String, PluginDownloaderInterface> downloaderName2downloader,
 			final Map<String, String> downloaderName2BinPath, final String downloadOutputDir, final String indexDir, final String binDir, final String pluginDir,
 			final boolean embedSubtitles, final YtDlpDownloadSettings ytDlpDownloadSettings) {
+		this(cmdProcessor, downloaderName2downloader, downloaderName2BinPath,
+				downloadOutputDir, indexDir, binDir, pluginDir, embedSubtitles,
+				ytDlpDownloadSettings, null);
+	}
+
+	public DownloaderPluginHolder(final String cmdProcessor, final Map<String, PluginDownloaderInterface> downloaderName2downloader,
+			final Map<String, String> downloaderName2BinPath, final String downloadOutputDir, final String indexDir, final String binDir, final String pluginDir,
+			final boolean embedSubtitles, final YtDlpDownloadSettings ytDlpDownloadSettings,
+			final String localWorkingDirectory) {
 		super(downloaderName2downloader);
 		this.cmdProcessor = cmdProcessor;
 		this.downloaderName2BinPath = downloaderName2BinPath;
@@ -50,6 +61,15 @@ public final class DownloaderPluginHolder extends AbstractPluginHolder<PluginDow
 		this.embedSubtitles = embedSubtitles;
 		this.ytDlpDownloadSettings = ytDlpDownloadSettings == null ? YtDlpDownloadSettings.defaults()
 				: ytDlpDownloadSettings;
+		this.localWorkingDirectory = normalizeOptionalPath(localWorkingDirectory);
+	}
+
+	private static String normalizeOptionalPath(final String path) {
+		if (path == null) {
+			return null;
+		}
+		final String trimmed = path.trim();
+		return trimmed.isEmpty() ? null : trimmed;
 	}
 
 	public String getBinPath(final String downloaderName) {
@@ -82,6 +102,13 @@ public final class DownloaderPluginHolder extends AbstractPluginHolder<PluginDow
 
 	public YtDlpDownloadSettings getYtDlpDownloadSettings() {
 		return ytDlpDownloadSettings;
+	}
+
+	/**
+	 * Optional local working directory; {@code null} when disabled.
+	 */
+	public String getLocalWorkingDirectory() {
+		return localWorkingDirectory;
 	}
 
 }

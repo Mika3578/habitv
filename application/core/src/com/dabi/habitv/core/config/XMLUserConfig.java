@@ -458,6 +458,14 @@ public class XMLUserConfig implements UserConfig {
 	}
 
 	@Override
+	public String getLocalWorkingDirectory() {
+		if (config.getDownloadConfig() == null) {
+			return null;
+		}
+		return normalizeValue(config.getDownloadConfig().getLocalWorkingDirectory());
+	}
+
+	@Override
 	public List<ExportDTO> getExporter() {
 		return buildExporterListDTO(config.getExportConfig());
 	}
@@ -678,6 +686,12 @@ public class XMLUserConfig implements UserConfig {
 	public void setDownloadOuput(String downloadOuput) {
 		DownloadConfig downloadConfig = loadDownloadConfig();
 		downloadConfig.setDownloadOuput(downloadOuput);
+	}
+
+	@Override
+	public void setLocalWorkingDirectory(String localWorkingDirectory) {
+		DownloadConfig downloadConfig = loadDownloadConfig();
+		downloadConfig.setLocalWorkingDirectory(normalizeValue(localWorkingDirectory));
 	}
 
 	@Override

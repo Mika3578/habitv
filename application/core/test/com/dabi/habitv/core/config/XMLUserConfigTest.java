@@ -3,6 +3,7 @@ package com.dabi.habitv.core.config;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.File;
@@ -176,6 +177,29 @@ public class XMLUserConfigTest {
 		config.setMaxConcurrentDownloads(2);
 		XMLUserConfig.saveConfig(file, config);
 		assertEquals(2, XMLUserConfig.readConfigForTest(file).getMaxConcurrentDownloads());
+	}
+
+	@Test
+	public void localWorkingDirectoryDefaultsToDisabled() throws Exception {
+		final XMLUserConfig userConfig = newConfigInstance();
+		assertNull(userConfig.getLocalWorkingDirectory());
+	}
+
+	@Test
+	public void localWorkingDirectoryRoundTrip() throws Exception {
+		final File file = File.createTempFile("habitv-config-", ".xml");
+		file.deleteOnExit();
+		Files.write(file.toPath(), minimalConfigWithoutMaxConcurrent().getBytes(
+				StandardCharsets.UTF_8));
+		final XMLUserConfig config = XMLUserConfig.readConfigForTest(file);
+		assertNull(config.getLocalWorkingDirectory());
+		config.setLocalWorkingDirectory("/tmp/habitv-work");
+		XMLUserConfig.saveConfig(file, config);
+		assertEquals("/tmp/habitv-work",
+				XMLUserConfig.readConfigForTest(file).getLocalWorkingDirectory());
+		config.setLocalWorkingDirectory("   ");
+		XMLUserConfig.saveConfig(file, config);
+		assertNull(XMLUserConfig.readConfigForTest(file).getLocalWorkingDirectory());
 	}
 
 	private static XMLUserConfig newConfigInstance() throws Exception {
