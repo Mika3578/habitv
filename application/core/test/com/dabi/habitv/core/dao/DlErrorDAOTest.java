@@ -10,6 +10,8 @@ import java.util.Set;
 import org.junit.After;
 import org.junit.Test;
 
+import com.dabi.habitv.api.plugin.exception.TechnicalException;
+
 public class DlErrorDAOTest {
 
 	private File tempDir;
@@ -53,6 +55,13 @@ public class DlErrorDAOTest {
 		dao.ensureErrorFile();
 		assertEquals(lengthBefore, errorFile.length());
 		assertTrue(dao.findDownloadedErrorFiles().contains("episode-one"));
+	}
+
+	@Test(expected = TechnicalException.class)
+	public void ensureErrorFileFailsWhenParentIsNotDirectory() throws IOException {
+		tempDir = File.createTempFile("habitv-dl-error-parent-", ".tmp");
+		errorFile = new File(tempDir, "dlError.index");
+		new DlErrorDAO(errorFile.getPath()).ensureErrorFile();
 	}
 
 	private DlErrorDAO newDao() {

@@ -24,6 +24,7 @@ import com.dabi.habitv.core.event.RetreiveEvent;
 import com.dabi.habitv.core.event.SearchCategoryEvent;
 import com.dabi.habitv.core.event.SearchEvent;
 import com.dabi.habitv.core.event.UpdatePluginEvent;
+import com.dabi.habitv.tray.Popin;
 import com.dabi.habitv.tray.controller.BaseController;
 import com.dabi.habitv.tray.model.ActionProgress;
 import com.dabi.habitv.tray.subscriber.CoreSubscriber;
@@ -225,8 +226,13 @@ public class DownloadController extends BaseController implements
 
 			@Override
 			public void handle(ActionEvent event) {
-				new DlErrorDAO().ensureErrorFile();
-				getController().openErrorFile();
+				try {
+					new DlErrorDAO().ensureErrorFile();
+					getController().openErrorFile();
+				} catch (final TechnicalException e) {
+					(new Popin()).show("Erreur",
+							"Impossible de créer ou d'ouvrir dlError.index");
+				}
 			}
 		});
 	}
