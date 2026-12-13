@@ -193,21 +193,10 @@ public class DownloadTask extends AbstractEpisodeTask {
 		if (retained == null) {
 			return false;
 		}
-		try {
-			FinishedMediaPublisher.publish(retained, destination);
-			return true;
-		} catch (TechnicalException e) {
-			final String msg = e.getMessage();
-			if (msg != null && (msg.contains("already exists")
-					|| msg.contains("Failed to copy")
-					|| msg.contains("Copy size mismatch")
-					|| msg.contains("Local file kept"))) {
-				// Keep the completed local file for recovery / manual cleanup.
-				throw e;
-			}
-			// Incomplete or unusable retained file: clear and re-download.
-			return false;
-		}
+		// Non-empty retained file is a recovery copy: any TechnicalException from
+		// publish must propagate so clearIncompleteWorkFile never deletes it.
+		FinishedMediaPublisher.publish(retained, destination);
+		return true;
 	}
 
 	private static void clearIncompleteWorkFile(final File workTempFile) {

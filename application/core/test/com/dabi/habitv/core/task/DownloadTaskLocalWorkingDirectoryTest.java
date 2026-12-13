@@ -174,6 +174,87 @@ public class DownloadTaskLocalWorkingDirectoryTest {
 		assertFalse(workTemp.exists());
 	}
 
+	@Test
+	public void keepsRetainedCompletedFileWhenRetryPublishFails() throws Exception {
+		final File workRoot = temporaryFolder.newFolder("work-keep-retry");
+		final File destRoot = temporaryFolder.newFolder("dest-keep-retry");
+		final File destination = new File(destRoot, "subdir/epKeep.mp4");
+		final String destTemplate = destination.getAbsolutePath().replace("epKeep",
+				"#EPISODE_NAME#");
+
+		final CategoryDTO category = new CategoryDTO("channel", "category", "id", "mp4");
+		final EpisodeDTO episode = new EpisodeDTO(category, "epKeep", "http://example/video");
+
+		final File workTemp = com.dabi.habitv.core.fs.LocalWorkingDirectory.resolveWorkTempFile(
+				workRoot.getAbsolutePath(), destination.getAbsolutePath());
+		assertTrue(workTemp.getParentFile().mkdirs() || workTemp.getParentFile().isDirectory());
+		Files.write(workTemp.toPath(), "retained-keep".getBytes(StandardCharsets.UTF_8));
+
+		final int[] downloadCalls = new int[] { 0 };
+		final PluginProviderDownloaderInterface provider = new PluginProviderDownloaderInterface() {
+			@Override
+			public String getName() {
+				return "provider";
+			}
+
+			@Override
+			public Set<EpisodeDTO> findEpisode(final CategoryDTO categoryDto) {
+				return null;
+			}
+
+			@Override
+			public Set<CategoryDTO> findCategory() {
+				return null;
+			}
+
+			@Override
+			public ProcessHolder download(final DownloadParamDTO downloadParam,
+					final DownloaderPluginHolder downloaders)
+					throws DownloadFailedException {
+				downloadCalls[0]++;
+				return providerWritingPayload("should-not-run").download(downloadParam,
+						downloaders);
+			}
+
+			@Override
+			public DownloadableState canDownload(final String downloadInput) {
+				return DownloadableState.IMPOSSIBLE;
+			}
+		};
+		final DownloaderPluginHolder holders = new DownloaderPluginHolder(null, null, null,
+				destTemplate, "indexDir", "bin", "plugins", false,
+				YtDlpDownloadSettings.defaults(), workRoot.getAbsolutePath());
+		final DownloadTask task = new DownloadTask(episode, provider, holders,
+				new Publisher<RetreiveEvent>(), new DownloadedDAO(category, ".") {
+					@Override
+					public void addDownloadedFiles(final boolean manual,
+							final EpisodeDTO... episodes) {
+						// no-op
+					}
+				}, false);
+
+		task.addedTo("download", null);
+		assertTrue(destRoot.setWritable(false));
+		try {
+			task.call();
+			fail("expected failure when destination directory cannot be created");
+		} catch (TaskFailedException expected) {
+			Throwable cause = expected.getCause();
+			while (cause != null && !(cause instanceof TechnicalException)) {
+				cause = cause.getCause();
+			}
+			assertTrue(cause instanceof TechnicalException);
+			assertTrue(cause.getMessage(),
+					cause.getMessage().contains("Cannot create destination directory"));
+		} finally {
+			destRoot.setWritable(true);
+		}
+		assertEquals(0, downloadCalls[0]);
+		assertTrue("retained completed file must not be cleared", workTemp.isFile());
+		assertEquals("retained-keep",
+				new String(Files.readAllBytes(workTemp.toPath()), StandardCharsets.UTF_8));
+	}
+
 	private static PluginProviderDownloaderInterface providerWritingPayload(
 			final String payload) {
 		return new PluginProviderDownloaderInterface() {
