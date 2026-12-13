@@ -1,6 +1,7 @@
 package com.dabi.habitv.tray.controller.todl;
 
 import java.io.File;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -90,6 +91,25 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 
 	private ProgressIndicator searchCategoryProgress;
 
+	private Label searchCategoryStatus;
+
+	private Label episodeSelectionHint;
+
+	private TableColumn<EpisodeDTO, Date> dateColumn;
+
+	private TableColumn<EpisodeDTO, Long> durationColumn;
+
+	private TableColumn<EpisodeDTO, Long> sizeColumn;
+
+	private static final String PLACEHOLDER_SELECT_CATEGORY =
+			"Sélectionnez une catégorie cochable dans l'arbre pour afficher ses épisodes.";
+
+	private static final String PLACEHOLDER_NO_EPISODE =
+			"Aucun épisode disponible pour cette catégorie.";
+
+	private static final String PLACEHOLDER_NO_MATCH =
+			"Aucun épisode ne correspond au filtre.";
+
 	private TableView<EpisodeDTO> episodeTableView;
 
 	private Button downloadSelectedButton;
@@ -118,9 +138,11 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 
 	private CheckBox applySavedFilters;
 
-	public ToDownloadController(ProgressIndicator searchCategoryProgress, Button refreshCategoryButton, Button cleanCategoryButton,
+	public ToDownloadController(ProgressIndicator searchCategoryProgress, Label searchCategoryStatus,
+	        Button refreshCategoryButton, Button cleanCategoryButton,
 	        TreeView<CategoryDTO> toDLTree, Label indicationTextFlow, TableView<EpisodeDTO> episodeTableView,
-	        Button downloadSelectedButton, Button selectAllEpisodesButton, Button clearSelectionButton, TextField episodeFilter, TextField categoryFilter, CheckBox applySavedFilters,
+	        Button downloadSelectedButton, Button selectAllEpisodesButton, Button clearSelectionButton,
+	        Label episodeSelectionHint, TextField episodeFilter, TextField categoryFilter, CheckBox applySavedFilters,
 	        ChoiceBox<IncludeExcludeEnum> filterTypeChoice, Button addFilterButton, HBox currentFilterVBox) {
 		super();
 		this.refreshCategoryButton = refreshCategoryButton;
@@ -128,6 +150,8 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		this.toDLTree = toDLTree;
 		this.indicationText = indicationTextFlow;
 		this.searchCategoryProgress = searchCategoryProgress;
+		this.searchCategoryStatus = searchCategoryStatus;
+		this.episodeSelectionHint = episodeSelectionHint;
 		this.episodeTableView = episodeTableView;
 		this.downloadSelectedButton = downloadSelectedButton;
 		this.selectAllEpisodesButton = selectAllEpisodesButton;
@@ -147,6 +171,8 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 
 	@Override
 	protected void init() {
+		setSearchProgressVisible(false);
+		searchCategoryStatus.setText("");
 		loadTree();
 		initEpisodeTable();
 		addButtonsActions();
@@ -159,9 +185,13 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		episodeTableView.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
 		episodeTableView.getColumns().clear();
 		episodeTableView.getColumns().add(buildNameColumn());
-		episodeTableView.getColumns().add(buildDateColumn());
-		episodeTableView.getColumns().add(buildDurationColumn());
-		episodeTableView.getColumns().add(buildSizeColumn());
+		dateColumn = buildDateColumn();
+		durationColumn = buildDurationColumn();
+		sizeColumn = buildSizeColumn();
+		episodeTableView.getColumns().add(dateColumn);
+		episodeTableView.getColumns().add(durationColumn);
+		episodeTableView.getColumns().add(sizeColumn);
+		episodeTableView.setPlaceholder(new Label(PLACEHOLDER_SELECT_CATEGORY));
 		episodeTableView.getColumns().add(buildStatusColumn());
 		episodeTableView.getColumns().add(buildProgramLinkColumn());
 		episodeTableView.getColumns().add(buildQuickDownloadColumn());
@@ -256,22 +286,60 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 				.setText(actionableSelectedCount > 0
 						? "Télécharger la sélection (" + actionableSelectedCount + ")"
 						: "Télécharger la sélection");
+		final int itemCount = episodeTableView.getItems() == null ? 0
+				: episodeTableView.getItems().size();
+		episodeSelectionHint.setText(selectionHint(itemCount, selectedCount,
+				actionableSelectedCount));
 		if (enqueueInProgress) {
 			setManualDownloadControlsDisabled(true);
 			return;
 		}
 		downloadSelectedButton.setDisable(actionableSelectedCount == 0);
 		clearSelectionButton.setDisable(selectedCount == 0);
-		final int itemCount = episodeTableView.getItems() == null ? 0
-				: episodeTableView.getItems().size();
 		selectAllEpisodesButton.setDisable(itemCount == 0 || selectedCount == itemCount);
+	}
+
+	/** Explains why the manual download buttons are disabled (disabled controls show no tooltip). */
+	private String selectionHint(final int itemCount, final int selectedCount,
+			final int actionableSelectedCount) {
+		if (enqueueInProgress) {
+			return "Ajout à la file en cours…";
+		}
+		if (itemCount == 0 || !hasActionableItem()) {
+			return "";
+		}
+		if (selectedCount == 0) {
+			return "Sélectionnez un ou plusieurs épisodes à télécharger.";
+		}
+		if (actionableSelectedCount == 0) {
+			return "La sélection ne contient aucun épisode téléchargeable.";
+		}
+		return "";
+	}
+
+	private boolean hasActionableItem() {
+		for (EpisodeDTO episode : episodeTableView.getItems()) {
+			if (EpisodeRows.isActionable(episode)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private TableColumn<EpisodeDTO, String> buildNameColumn() {
 		final TableColumn<EpisodeDTO, String> column = new TableColumn<>("Épisode");
-		column.setPrefWidth(180);
+		column.setPrefWidth(360);
 		column.setCellValueFactory(features -> new ReadOnlyObjectWrapper<>(
 				features.getValue() == null ? "" : features.getValue().getName()));
+		column.setCellFactory(col -> new TableCell<EpisodeDTO, String>() {
+			@Override
+			protected void updateItem(final String item, final boolean empty) {
+				super.updateItem(item, empty);
+				final String text = empty || item == null ? "" : item;
+				setText(text);
+				setTooltip(text.isEmpty() ? null : new Tooltip(text));
+			}
+		});
 		column.setComparator(nullsFirst(String.CASE_INSENSITIVE_ORDER));
 		column.setSortable(true);
 		return column;
@@ -428,6 +496,10 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 			if (url == null) {
 				setGraphic(new Label(label));
 			} else {
+				// Default hyperlink colour equals the selection bar: switch to the
+				// row text colour when the row is selected so the link stays readable.
+				link.setStyle("-fx-text-fill: ladder(-fx-text-background-color, "
+						+ "-fx-accent 49%, -fx-text-background-color 50%);");
 				link.setText(label);
 				setGraphic(link);
 			}
@@ -556,6 +628,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 
 	private void emptyEpisodeList() {
 		ObservableList<EpisodeDTO> obsEp = FXCollections.observableArrayList();
+		episodeTableView.setPlaceholder(new Label(PLACEHOLDER_SELECT_CATEGORY));
 		episodeTableView.setItems(obsEp);
 	}
 
@@ -723,6 +796,8 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 	private void initEpisodeItems(final Collection<EpisodeDTO> episodes) {
 		ObservableList<EpisodeDTO> obsEp = FXCollections.observableArrayList();
 		obsEp.addAll(episodes);
+		updateEpisodePlaceholder(episodes);
+		updateMetadataColumnsVisibility();
 		episodeTableView.setItems(obsEp);
 		episodeTableView.getSelectionModel().clearSelection();
 		updateDownloadSelectionUi();
@@ -943,6 +1018,42 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		return catToShow;
 	}
 
+	private void updateEpisodePlaceholder(final Collection<EpisodeDTO> shownEpisodes) {
+		final boolean noEpisodeAtAll = currentEpisodes == null || currentEpisodes.isEmpty();
+		final String text;
+		if (noEpisodeAtAll) {
+			text = PLACEHOLDER_NO_EPISODE;
+		} else if (shownEpisodes == null || shownEpisodes.isEmpty()) {
+			text = PLACEHOLDER_NO_MATCH;
+		} else {
+			return;
+		}
+		episodeTableView.setPlaceholder(new Label(text));
+	}
+
+	/**
+	 * Hides the date, duration and size columns when no episode of the current
+	 * category provides that metadata, so the episode title gets the space.
+	 */
+	private void updateMetadataColumnsVisibility() {
+		boolean hasDate = false;
+		boolean hasDuration = false;
+		boolean hasSize = false;
+		if (currentEpisodes != null) {
+			for (EpisodeDTO episode : currentEpisodes) {
+				if (episode == null) {
+					continue;
+				}
+				hasDate |= episode.getEpisodeDate() != null;
+				hasDuration |= episode.getDurationSeconds() != null;
+				hasSize |= episode.getSizeBytes() != null;
+			}
+		}
+		dateColumn.setVisible(hasDate);
+		durationColumn.setVisible(hasDuration);
+		sizeColumn.setVisible(hasSize);
+	}
+
 	private void filterEpisodeListView(String text) {
 		initEpisodeItems(filterEpisodeList(text, this.filterTypeChoice.getValue().isInclude()));
 	}
@@ -977,9 +1088,9 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 	private void addTooltips() {
 		refreshCategoryButton.setTooltip(new Tooltip("Rafraichir l'arbre des catégories."));
 		cleanCategoryButton.setTooltip(new Tooltip("Enlever les catégories périmées."));
-		indicationText.setText("Sélectionnez des catégories pour les téléchargements automatiques. "
+		indicationText.setText("Cochez des catégories pour les téléchargements automatiques. "
 				+ "Sélectionnez un ou plusieurs épisodes puis utilisez « Télécharger la sélection » "
-				+ "ou le menu contextuel.");
+				+ "ou le menu contextuel. * = nouveau ou modifié depuis la dernière mise à jour.");
 		downloadSelectedButton.setTooltip(new Tooltip(
 				"Ajoute tous les épisodes sélectionnés dans la file (en ignorant les doublons)."));
 	}
@@ -1179,15 +1290,21 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 					refreshCategoryButton.setDisable(true);
 					searchCount = 0;
 					searchSize = Integer.parseInt(event.getInfo());
-					searchCategoryProgress.setProgress((double) searchCount / searchSize);
+					searchCategoryProgress.setProgress(searchProgress());
+					setSearchProgressVisible(true);
+					searchCategoryStatus.setText(searchStatusText());
 					break;
 				case CATEGORIES_BUILT:
 					searchCount++;
-					searchCategoryProgress.setProgress((double) searchCount / searchSize);
+					searchCategoryProgress.setProgress(searchProgress());
+					searchCategoryStatus.setText(searchStatusText());
 					break;
 				case DONE:
 					refreshCategoryButton.setDisable(false);
 					searchCategoryProgress.setProgress(1);
+					setSearchProgressVisible(false);
+					searchCategoryStatus.setText("Catégories à jour ("
+							+ new SimpleDateFormat("HH:mm").format(new Date()) + ")");
 					FxBackgroundRunner.start(new Runnable() {
 
 						@Override
@@ -1210,6 +1327,21 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 			}
 
 		});
+	}
+
+	private double searchProgress() {
+		return searchSize <= 0 ? ProgressIndicator.INDETERMINATE_PROGRESS
+				: Math.min(1d, (double) searchCount / searchSize);
+	}
+
+	private String searchStatusText() {
+		return "Recherche des catégories… " + Math.min(searchCount, Math.max(searchSize, 0))
+				+ "/" + Math.max(searchSize, 0);
+	}
+
+	private void setSearchProgressVisible(final boolean visible) {
+		searchCategoryProgress.setVisible(visible);
+		searchCategoryProgress.setManaged(visible);
 	}
 
 	private static final StringConverter<TreeItem<CategoryDTO>> STR_CONVERTER = new StringConverter<TreeItem<CategoryDTO>>() {
