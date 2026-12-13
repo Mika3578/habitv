@@ -92,8 +92,8 @@ bump against the PR base.
 
 | Family | Policy |
 |--------|--------|
-| Parent, `fwk/*`, `application/*`, aggregators | Shared parent SNAPSHOT; raise at release with `scripts/apply-parent-version-bump.sh` |
-| `plugins/<id>` with override | Own SNAPSHOT; raise only for user-visible provider/tool changes; publish JAR to the update repository |
+| Parent, `fwk/*`, `application/*`, `plugin-tester`, aggregators | Shared parent SNAPSHOT; raise at release with `scripts/apply-parent-version-bump.sh` (aligned module project versions only; never flattens plugin overrides) |
+| Distributable `plugins/<id>` with override | Independent SNAPSHOT; raise only for user-visible provider/tool changes via `scripts/apply-plugin-version-bump.sh`; publish JAR to the update repository |
 | Plugin internal deps on `api` / `framework` / `plugin-tester` | `${project.parent.version}` or omit |
 
 Release checklist (parent):
@@ -102,6 +102,14 @@ Release checklist (parent):
 bash scripts/apply-parent-version-bump.sh --type fix   # or --to X.Y.Z-SNAPSHOT
 bash scripts/apply-parent-version-bump.sh --to <ver> --check
 bash scripts/validate-version-consistency.sh
+```
+
+Release checklist (single plugin):
+
+```bash
+bash scripts/apply-plugin-version-bump.sh --plugin <id> --to X.Y.Z-SNAPSHOT
+bash scripts/validate-version-consistency.sh
+# then package that module and republish scripts/static-repo/
 ```
 
 Later options (not required now): Maven `${revision}` + flatten, or

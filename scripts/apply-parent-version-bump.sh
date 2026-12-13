@@ -10,10 +10,12 @@
 #
 # Updates:
 #   - root pom.xml project <version>
-#   - application/pom.xml project <version> when it matches the previous parent
 #   - every child <parent><version> matching the previous parent version
-# Leaves alone:
-#   - module-level <version> overrides (e.g. plugins/6play 4.1.1-SNAPSHOT)
+#   - project <version> on aligned modules only (own version == previous parent),
+#     including application, fwk/api, fwk/framework, plugin-tester
+# Leaves alone (never flattens):
+#   - distributable plugin artifact <version> overrides
+#     (own version != previous parent, e.g. plugins/arte 4.1.4-SNAPSHOT)
 
 set -euo pipefail
 
@@ -280,32 +282,34 @@ def update_root(path):
         open(path, "w", encoding="utf-8", newline="\n").write(updated)
         changed.append(os.path.relpath(path, root))
 
-def update_application_project_version(path):
-    """Keep application/pom.xml project version aligned with the parent bump."""
-    text = open(path, encoding="utf-8").read()
+def project_version_span(text):
+    """Return (start, end) of the project-level <version> after </parent>, or None."""
     parent_m = re.search(r"<parent\b[^>]*>.*?</parent>", text, flags=re.I | re.S)
     if not parent_m:
-        return
-    before, parent_block, after = (
-        text[: parent_m.start()],
-        parent_m.group(0),
-        text[parent_m.end() :],
-    )
-    if not re.search(r"<artifactId>\s*application\s*</artifactId>", after, flags=re.I):
-        return
-    after2, n = re.subn(
-        r"(<version>\s*)" + old_re + r"(\s*</version>)",
-        r"\g<1>" + new_esc + r"\2",
-        after,
-        count=1,
-        flags=re.I,
-    )
-    if n:
-        open(path, "w", encoding="utf-8", newline="\n").write(before + parent_block + after2)
-        changed.append(os.path.relpath(path, root))
+        return None
+    after = text[parent_m.end() :]
+    # Ignore dependency / build versions.
+    cut = after
+    for marker in (
+        "<dependencies>",
+        "<dependencyManagement>",
+        "<build>",
+        "<profiles>",
+        "<modules>",
+    ):
+        idx = cut.find(marker)
+        if idx != -1:
+            cut = cut[:idx]
+    ver_m = re.search(r"<version>\s*([^<]+)\s*</version>", cut, flags=re.I)
+    if not ver_m:
+        return None
+    abs_start = parent_m.end() + ver_m.start()
+    abs_end = parent_m.end() + ver_m.end()
+    return abs_start, abs_end, ver_m.group(1).strip()
 
 def update_child(path):
     text = open(path, encoding="utf-8").read()
+    original = text
 
     def repl_parent(m):
         block = m.group(0)
@@ -318,21 +322,41 @@ def update_child(path):
         )
         return block2 if n else block
 
-    updated, n = re.subn(
+    text, _ = re.subn(
         r"<parent\b[^>]*>.*?</parent>",
         repl_parent,
         text,
         flags=re.I | re.S,
     )
-    # Only write when parent version actually changed.
-    if updated != text:
-        open(path, "w", encoding="utf-8", newline="\n").write(updated)
+
+    # Align project version only when it previously matched the old parent.
+    # Plugin overrides (own != old) are never rewritten here.
+    span = project_version_span(original)
+    if span is not None:
+        start, end, own = span
+        if own == old:
+            # Recompute span on updated text (parent block length may change).
+            span2 = project_version_span(text)
+            if span2 is not None:
+                s2, e2, own2 = span2
+                if own2 == old:
+                    text = (
+                        text[:s2]
+                        + re.sub(
+                            r"(<version>\s*)" + old_re + r"(\s*</version>)",
+                            r"\g<1>" + new_esc + r"\2",
+                            text[s2:e2],
+                            count=1,
+                            flags=re.I,
+                        )
+                        + text[e2:]
+                    )
+
+    if text != original:
+        open(path, "w", encoding="utf-8", newline="\n").write(text)
         changed.append(os.path.relpath(path, root))
 
 update_root(os.path.join(root, "pom.xml"))
-app_pom = os.path.join(root, "application", "pom.xml")
-if os.path.isfile(app_pom):
-    update_application_project_version(app_pom)
 for dirpath, dirnames, filenames in os.walk(root):
     # Skip build outputs and VCS
     dirnames[:] = [

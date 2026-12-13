@@ -369,7 +369,9 @@ cleanup_apply_fixture() {
 }
 trap cleanup_apply_fixture EXIT
 
-mkdir -p "$APPLY_FIXTURE/plugins/demo" "$APPLY_FIXTURE/application/app"
+mkdir -p "$APPLY_FIXTURE/plugins/demo" "$APPLY_FIXTURE/plugins/arte" \
+  "$APPLY_FIXTURE/plugins/francetv" "$APPLY_FIXTURE/plugins/plugin-tester" \
+  "$APPLY_FIXTURE/fwk/api" "$APPLY_FIXTURE/application/app"
 cat > "$APPLY_FIXTURE/pom.xml" <<'EOF'
 <project>
   <groupId>com.dabi.habitv</groupId>
@@ -387,6 +389,50 @@ cat > "$APPLY_FIXTURE/plugins/demo/pom.xml" <<'EOF'
   </parent>
   <artifactId>demo</artifactId>
   <version>1.0.1-SNAPSHOT</version>
+</project>
+EOF
+cat > "$APPLY_FIXTURE/plugins/arte/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>arte</artifactId>
+  <version>4.1.4-SNAPSHOT</version>
+</project>
+EOF
+cat > "$APPLY_FIXTURE/plugins/francetv/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>francetv</artifactId>
+  <version>4.1.5-SNAPSHOT</version>
+</project>
+EOF
+cat > "$APPLY_FIXTURE/plugins/plugin-tester/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>plugin-tester</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
+</project>
+EOF
+cat > "$APPLY_FIXTURE/fwk/api/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>api</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
 </project>
 EOF
 cat > "$APPLY_FIXTURE/application/pom.xml" <<'EOF'
@@ -429,18 +475,25 @@ else
   TESTS_PASSED=$((TESTS_PASSED + 1))
 fi
 
-echo -n "Testing: apply feat bumps parent and preserves plugin override ... "
+echo -n "Testing: apply feat bumps aligned modules and preserves plugin overrides ... "
 bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --type feat >/dev/null
 root_v="$(sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' "$APPLY_FIXTURE/pom.xml" | head -n1 | tr -d '[:space:]')"
 parent_v="$(tr '\n' ' ' < "$APPLY_FIXTURE/plugins/demo/pom.xml" | sed -n 's/.*<parent>\(.*\)<\/parent>.*/\1/p' | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | head -n1 | tr -d '[:space:]')"
 plugin_v="$(grep -n '<version>' "$APPLY_FIXTURE/plugins/demo/pom.xml" | tail -n1 | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | tr -d '[:space:]')"
+arte_v="$(grep -n '<version>' "$APPLY_FIXTURE/plugins/arte/pom.xml" | tail -n1 | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | tr -d '[:space:]')"
+ftv_v="$(grep -n '<version>' "$APPLY_FIXTURE/plugins/francetv/pom.xml" | tail -n1 | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | tr -d '[:space:]')"
+api_v="$(tr '\n' ' ' < "$APPLY_FIXTURE/fwk/api/pom.xml" | sed -n 's/.*<\/parent>\(.*\)/\1/p' | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | head -n1 | tr -d '[:space:]')"
+tester_v="$(tr '\n' ' ' < "$APPLY_FIXTURE/plugins/plugin-tester/pom.xml" | sed -n 's/.*<\/parent>\(.*\)/\1/p' | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | head -n1 | tr -d '[:space:]')"
 app_proj="$(tr '\n' ' ' < "$APPLY_FIXTURE/application/pom.xml" | sed -n 's/.*<\/parent>\(.*\)/\1/p' | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | head -n1 | tr -d '[:space:]')"
 app_parent="$(tr '\n' ' ' < "$APPLY_FIXTURE/application/app/pom.xml" | sed -n 's/.*<parent>\(.*\)<\/parent>.*/\1/p' | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | head -n1 | tr -d '[:space:]')"
-if [[ "$root_v" == "1.1.0-SNAPSHOT" && "$parent_v" == "1.1.0-SNAPSHOT" && "$plugin_v" == "1.0.1-SNAPSHOT" && "$app_proj" == "1.1.0-SNAPSHOT" && "$app_parent" == "1.1.0-SNAPSHOT" ]]; then
+if [[ "$root_v" == "1.1.0-SNAPSHOT" && "$parent_v" == "1.1.0-SNAPSHOT" \
+  && "$plugin_v" == "1.0.1-SNAPSHOT" && "$arte_v" == "4.1.4-SNAPSHOT" && "$ftv_v" == "4.1.5-SNAPSHOT" \
+  && "$api_v" == "1.1.0-SNAPSHOT" && "$tester_v" == "1.1.0-SNAPSHOT" \
+  && "$app_proj" == "1.1.0-SNAPSHOT" && "$app_parent" == "1.1.0-SNAPSHOT" ]]; then
   echo "✅"
   TESTS_PASSED=$((TESTS_PASSED + 1))
 else
-  echo "❌ (root=$root_v parent=$parent_v plugin=$plugin_v app_proj=$app_proj app=$app_parent)"
+  echo "❌ (root=$root_v parent=$parent_v demo=$plugin_v arte=$arte_v ftv=$ftv_v api=$api_v tester=$tester_v app_proj=$app_proj app=$app_parent)"
   TESTS_FAILED=$((TESTS_FAILED + 1))
 fi
 echo -n "Testing: apply --check passes after bump ... "
@@ -620,6 +673,100 @@ else
   echo "❌"
   TESTS_FAILED=$((TESTS_FAILED + 1))
 fi
+
+echo ""
+echo "=== apply-plugin-version-bump.sh ==="
+PLUGIN_APPLY="$SCRIPT_DIR/scripts/apply-plugin-version-bump.sh"
+
+# Reset a fresh mini-reactor for plugin-scoped bumps (already at 1.2.0-SNAPSHOT
+# from earlier apply). Capture pre-bump fingerprints of parent + francetv.
+parent_before="$(cksum "$APPLY_FIXTURE/pom.xml" | awk '{print $1" "$2}')"
+ftv_before="$(cksum "$APPLY_FIXTURE/plugins/francetv/pom.xml" | awk '{print $1" "$2}')"
+arte_before="$(grep -n '<version>' "$APPLY_FIXTURE/plugins/arte/pom.xml" | tail -n1 | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | tr -d '[:space:]')"
+
+echo -n "Testing: Arte bump does not modify FranceTV or parent ... "
+bash "$PLUGIN_APPLY" --root "$APPLY_FIXTURE" --plugin arte --to 4.1.5-SNAPSHOT >/dev/null
+arte_after="$(grep -n '<version>' "$APPLY_FIXTURE/plugins/arte/pom.xml" | tail -n1 | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | tr -d '[:space:]')"
+parent_after="$(cksum "$APPLY_FIXTURE/pom.xml" | awk '{print $1" "$2}')"
+ftv_after="$(cksum "$APPLY_FIXTURE/plugins/francetv/pom.xml" | awk '{print $1" "$2}')"
+ftv_ver="$(grep -n '<version>' "$APPLY_FIXTURE/plugins/francetv/pom.xml" | tail -n1 | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | tr -d '[:space:]')"
+root_still="$(sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' "$APPLY_FIXTURE/pom.xml" | head -n1 | tr -d '[:space:]')"
+if [[ "$arte_before" == "4.1.4-SNAPSHOT" && "$arte_after" == "4.1.5-SNAPSHOT" \
+  && "$parent_before" == "$parent_after" && "$ftv_before" == "$ftv_after" \
+  && "$ftv_ver" == "4.1.5-SNAPSHOT" && "$root_still" == "1.2.0-SNAPSHOT" ]]; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌ (arte $arte_before→$arte_after root=$root_still ftv=$ftv_ver parent_ck=$parent_before/$parent_after)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: ordinary PR retains existing SNAPSHOT (consistency without bump) ... "
+# Tree already consistent at parent 1.2.0-SNAPSHOT with plugin overrides; no bump required.
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo ""
+echo "=== Updater major.minor eligibility (documented filter) ==="
+echo -n "Testing: incompatible plugins identified by major.minor prefix ... "
+# Mirrors FindArtifactUtils.getVersionMaj + isVersionEligible: core 4.3.x
+# only accepts remote plugin versions starting with "4.3".
+set +e
+python3 - <<'PY'
+def version_maj(core):
+    parts = core.split(".")
+    return parts[0] + "." + parts[1]
+
+def eligible(version, core):
+    maj = version_maj(core)
+    return version.startswith(maj)
+
+core = "4.3.3-SNAPSHOT"
+assert eligible("4.3.1-SNAPSHOT", core)
+assert not eligible("4.1.4-SNAPSHOT", core), "4.1.x must be incompatible with core 4.3"
+assert not eligible("4.2.1-SNAPSHOT", core)
+print("ok")
+PY
+maj_status=$?
+set -e
+if [[ $maj_status -eq 0 ]]; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo ""
+echo "=== Published coordinate reuse guard (isolated staging) ==="
+STAGING="$(mktemp -d)"
+mkdir -p "$STAGING/com/dabi/habitv/arte/4.1.5"
+printf 'fake' > "$STAGING/com/dabi/habitv/arte/4.1.5/arte-4.1.5.jar"
+
+echo -n "Testing: refuse silent reuse of published stable coordinate ... "
+if bash "$PLUGIN_APPLY" --root "$APPLY_FIXTURE" --plugin arte --to 4.1.5 --staging-dir "$STAGING" >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+
+echo -n "Testing: free staging coordinate allows dry-run target ... "
+rm -f "$STAGING/com/dabi/habitv/arte/4.1.5/arte-4.1.5.jar"
+if bash "$PLUGIN_APPLY" --root "$APPLY_FIXTURE" --plugin arte --to 4.1.6 --staging-dir "$STAGING" --dry-run >/dev/null 2>&1; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+rm -rf "$STAGING"
 
 echo ""
 echo "=== Test Summary ==="

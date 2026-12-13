@@ -89,8 +89,11 @@ release-please — see `docs/modernization.md` phase g and
 
 ## Plugin versioning
 
-Plugins inherit the parent version unless a **user-visible** change
-requires an override:
+Distributable provider/utility plugins keep **independent artifact
+versions**. Ordinary product PRs may leave both the parent SNAPSHOT and
+plugin overrides unchanged.
+
+Bump a plugin only for a **user-visible** change:
 
 - downloader/parser behavior
 - user-facing endpoint or channel slug
@@ -101,11 +104,22 @@ Inside an overridden plugin, depend on `api` / `framework` /
 `plugin-tester` with `${project.parent.version}` (or omit the version
 when dependencyManagement supplies it). Never hard-code those versions.
 
-When the parent version changes at release, keep each plugin override
-as-is unless that plugin itself needs a user-visible bump. Plugin JARs
-ship and update separately via the HTTPS update repository: at plugin
-release time, raise only that module’s override, build its JAR, and
-republish the update site (`scripts/static-repo/`).
+Parent release bumps must never flatten plugin overrides. Aligned
+modules (`fwk/api`, `fwk/framework`, `application`, `plugin-tester`)
+move with the parent; each `plugins/<id>` override stays until that
+plugin is released on its own cycle.
+
+### Release-time plugin bump
+
+```bash
+bash scripts/apply-plugin-version-bump.sh --plugin arte --to 4.1.5-SNAPSHOT
+# Optional Conventional Commit planning:
+bash scripts/apply-plugin-version-bump.sh --plugin youtube --type fix
+bash scripts/validate-version-consistency.sh
+# Build the module JAR, then republish the update repository
+# (scripts/static-repo/). Never overwrite a published non-SNAPSHOT
+# coordinate; tests may pass --staging-dir to assert that guard.
+```
 
 ## Out of scope unless explicitly requested
 
