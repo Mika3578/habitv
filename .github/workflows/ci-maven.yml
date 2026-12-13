@@ -111,12 +111,32 @@ jobs:
         with:
           name: compile-and-package-java8-artifacts
 
-  # Cross-platform validate signal (non-required, diagnostic). Mirrors the
-  # Windows signal in build.yml so macOS regressions surface on develop PRs.
-  # Uses Liberica JDK 8 (the project's trusted distribution; it ships macOS
-  # aarch64 JDK 8, which macos-latest runners need). validate needs no JavaFX,
-  # so the plain jdk package is enough. Not part of the develop merge baseline;
-  # do not add to branch protection.
+  # Cross-platform validate signals (non-required, diagnostic). Windows used to
+  # live only in build.yml on master; keep macOS/Windows coverage on develop here.
+  # validate needs no JavaFX, so the plain jdk package is enough. Not part of the
+  # develop merge baseline; do not add to branch protection.
+  validate-windows:
+    name: validate-windows
+    needs: validate-java8
+    if: github.event_name != 'schedule'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Temurin JDK 8
+        uses: ./.github/actions/setup-build-jdk
+        with:
+          distribution: temurin
+          java-version: '8'
+
+      - name: Maven validate (Windows, Java 8)
+        run: mvn -B -ntp -DskipTests validate
+
+  # macOS uses Liberica JDK 8 (ships macos aarch64 JDK 8 for macos-latest).
   validate-macos:
     name: validate-macos
     needs: validate-java8

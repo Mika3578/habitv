@@ -98,7 +98,7 @@ Ruleset JSON payloads (admin): `docs/github-rulesets/`.
 | Required (other) | `dependency-review`, `Validate Version Bump Consistency` | Unchanged |
 | Aggregate (optional ruleset) | `habitv-ci-gate` | Rollup of the three stable aggregates |
 | Diagnostic | `compatibility-java17`, `compatibility-java21`, … | `continue-on-error`; not a supported runtime |
-| Diagnostic | `validate-macos`, `full-test-suite` | Signal only |
+| Diagnostic | `validate-windows`, `validate-macos`, `full-test-suite` | Signal only |
 | Organization | Snyk, optional review bots | Policy outside the repo; Dependabot JAXB majors via dedicated PRs |
 
 Ruleset transition (add/remove order, merge-ref / strict up-to-date notes):
