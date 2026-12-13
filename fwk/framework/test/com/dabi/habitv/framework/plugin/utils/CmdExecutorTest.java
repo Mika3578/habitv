@@ -209,6 +209,63 @@ public class CmdExecutorTest {
 	}
 
 	@Test(timeout = 8000)
+	public void silentOutputAllowedDoesNotMarkProcessHung() throws ExecutorFailedException {
+		final CmdExecutor quietCmd = new CmdExecutor("", "", 200) {
+
+			@Override
+			protected Process buildProcess() throws ExecutorFailedException {
+				return new Process() {
+
+					@Override
+					public int waitFor() throws InterruptedException {
+						return 0;
+					}
+
+					@Override
+					public OutputStream getOutputStream() {
+						return null;
+					}
+
+					@Override
+					public InputStream getInputStream() {
+						return new TwoLineDelayedInputStream("merge-start\n", "merge-done\n", 700L);
+					}
+
+					@Override
+					public InputStream getErrorStream() {
+						return new ByteArrayInputStream(new byte[0]);
+					}
+
+					@Override
+					public int exitValue() {
+						return 0;
+					}
+
+					@Override
+					public void destroy() {
+					}
+				};
+			}
+
+			@Override
+			protected long getHungProcessTime() {
+				return 200L;
+			}
+
+			@Override
+			protected boolean allowSilentOutput() {
+				return true;
+			}
+
+			@Override
+			protected String handleProgression(final String line) {
+				return line;
+			}
+		};
+		quietCmd.start();
+	}
+
+	@Test(timeout = 8000)
 	public void stallDetectionDestroysProcessSoBlockedReadersExit() throws ExecutorFailedException {
 		final AtomicBoolean destroyed = new AtomicBoolean(false);
 		final BlockingUntilClosedInputStream stderr = new BlockingUntilClosedInputStream();

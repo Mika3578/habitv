@@ -124,4 +124,17 @@ public class YtDlpCmdExecutor extends CmdExecutor {
 		return FrameworkConf.HUNG_PROCESS_TIME;
 	}
 
+	/**
+	 * yt-dlp/ffmpeg post-processing often emits a single status line then stays
+	 * quiet for minutes while remuxing. Treating that silence as hung aborts
+	 * otherwise successful downloads.
+	 */
+	@Override
+	protected boolean allowSilentOutput() {
+		synchronized (getProgressLock()) {
+			final DownloadProgressSnapshot snapshot = progressSnapshot;
+			return snapshot != null && snapshot.getStage() != null && snapshot.getStage().isPostProcessing();
+		}
+	}
+
 }

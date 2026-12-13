@@ -160,8 +160,13 @@ public class CmdExecutor implements ProcessHolder {
 					}
 					newOutPut = fullOutput.toString();
 					if (oldOutPut != null && oldOutPut.equals(newOutPut)) {
-						hungThread = true;
-						destroyCurrentProcess();
+						if (allowSilentOutput()) {
+							// Still working (e.g. ffmpeg merge) without new stdout/stderr.
+							oldOutPut = newOutPut;
+						} else {
+							hungThread = true;
+							destroyCurrentProcess();
+						}
 					} else {
 						oldOutPut = fullOutput.toString();
 					}
@@ -173,6 +178,14 @@ public class CmdExecutor implements ProcessHolder {
 
 	protected long getHungProcessTime() {
 		return -1;
+	}
+
+	/**
+	 * When true, unchanged process output does not count as a hung process.
+	 * Subclasses use this for stages that legitimately go quiet (e.g. merge).
+	 */
+	protected boolean allowSilentOutput() {
+		return false;
 	}
 
 	protected Map<String, String> getProcessEnvironment() {
