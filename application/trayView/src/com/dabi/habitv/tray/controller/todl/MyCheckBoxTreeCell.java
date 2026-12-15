@@ -261,4 +261,4 @@ public abstract class MyCheckBoxTreeCell<T> extends TreeCell<T> {
 	protected abstract boolean isBold(T item);
 
 	protected abstract boolean showCheckBox(T item);
-}
+}
