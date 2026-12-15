@@ -7,17 +7,15 @@ listed at the bottom.
 
 ## Current direction (modernization program)
 
-Ordered migration off the Java 8 merge baseline. Keep `develop` buildable on
-Java 8 until the platform PR series lands; **priority** is no longer “park JDK
-work until providers and backlog hygiene finish.”
+Ordered migration: **JAXB Jakarta** landed on `develop` ([#306](https://github.com/Mika3578/habitv/pull/306));
+**Java 21 + OpenJFX + packaging** is the active platform step.
 
 1. **Platform — Java 21 + OpenJFX + packaging**
    Vehicle: PR [#237](https://github.com/Mika3578/habitv/pull/237) (Draft):
    `release 21`, explicit OpenJFX dependencies, packagers back in the reactor.
-   Rebase, resolve conflicts, address Snyk, flip required CI and
-   `docs/github-rulesets/protect-develop.json` at merge. Prerequisite or tight
-   parallel: dedicated **JAXB `javax` → `jakarta`** migration (not a blind
-   Dependabot major). Then **jpackage** native installers ([#173](https://github.com/Mika3578/habitv/issues/173)).
+   Rebase onto `develop`, resolve conflicts, address Snyk, flip required CI and
+   `docs/github-rulesets/protect-develop.json` at merge. Then **jpackage** native
+   installers ([#173](https://github.com/Mika3578/habitv/issues/173)).
 2. **yt-dlp download UX** — configured tool paths ([#167](https://github.com/Mika3578/habitv/issues/167)),
    single-file mux ([#160](https://github.com/Mika3578/habitv/issues/160)), binary
    publish and Windows diagnostics, execution hardening ([#169](https://github.com/Mika3578/habitv/issues/169),
@@ -32,7 +30,7 @@ work until providers and backlog hygiene finish.”
 
 Console fat JAR remains supported; GUI shipping moves to OpenJFX + `jpackage`
 after the runtime migration. Compatibility CI on 11/17/21/25 stays diagnostic
-until JAXB/JavaFX migrations and required-check alignment complete.
+until required-check alignment completes on Java 21.
 
 ## Scope
 
@@ -59,9 +57,10 @@ become the required migration gate.
 | Compatibility matrix 11/17/21/25, macOS + Windows validate | Present (diagnostic) | `ci-maven.yml`, `build.yml` |
 | Maven dependency cache in CI | Present (`setup-java` `cache: maven` in the shared JDK action) | [`.github/actions/setup-build-jdk`](../.github/actions/setup-build-jdk/action.yml) |
 | Static analysis | CodeQL + SonarCloud + Snyk | `codeql.yml`, SonarCloud, Snyk checks |
+| SBOM + OSV scan | Diagnostic: aggregate CycloneDX SBOM (artifact) scanned by OSV-Scanner, SARIF to code scanning; weekly and on `develop` POM changes | [`sbom.yml`](../.github/workflows/sbom.yml) |
 | Dependency review on PRs | `actions/dependency-review-action`, fails on high severity | `dependency-review.yml` |
 | Dependency updates | Dependabot: Maven weekly (grouped minor/patch, Jakarta-namespace majors ignored) + grouped GitHub Actions | [`dependabot.yml`](../.github/dependabot.yml) |
-| Conventional Commits + version bump consistency | CI validated | `validate-versions.yml` |
+| Conventional Commits + reactor version consistency | CI validated | `validate-versions.yml` (parent bump at release, not per PR) |
 | Agent policy layout checks | `agent-policy`, `agent-policy (windows)` | `agent-policy.yml` |
 | Branch protection | squash only, linear history, review-thread resolution, CodeQL and code-quality gates, no bypass actors | [`github-rulesets/`](github-rulesets/README.md) |
 | Editor formatting | `.editorconfig`, `.vscode/java-formatter.xml` (Eclipse formatter) | repository config |
