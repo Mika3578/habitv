@@ -369,7 +369,9 @@ cleanup_apply_fixture() {
 }
 trap cleanup_apply_fixture EXIT
 
-mkdir -p "$APPLY_FIXTURE/plugins/demo" "$APPLY_FIXTURE/application/app"
+mkdir -p "$APPLY_FIXTURE/plugins/demo" "$APPLY_FIXTURE/plugins/arte" \
+  "$APPLY_FIXTURE/plugins/francetv" "$APPLY_FIXTURE/plugins/plugin-tester" \
+  "$APPLY_FIXTURE/fwk/api" "$APPLY_FIXTURE/application/app"
 cat > "$APPLY_FIXTURE/pom.xml" <<'EOF'
 <project>
   <groupId>com.dabi.habitv</groupId>
@@ -387,6 +389,50 @@ cat > "$APPLY_FIXTURE/plugins/demo/pom.xml" <<'EOF'
   </parent>
   <artifactId>demo</artifactId>
   <version>1.0.1-SNAPSHOT</version>
+</project>
+EOF
+cat > "$APPLY_FIXTURE/plugins/arte/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>arte</artifactId>
+  <version>4.1.4-SNAPSHOT</version>
+</project>
+EOF
+cat > "$APPLY_FIXTURE/plugins/francetv/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>francetv</artifactId>
+  <version>4.1.5-SNAPSHOT</version>
+</project>
+EOF
+cat > "$APPLY_FIXTURE/plugins/plugin-tester/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>plugin-tester</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
+</project>
+EOF
+cat > "$APPLY_FIXTURE/fwk/api/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.0.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>api</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
 </project>
 EOF
 cat > "$APPLY_FIXTURE/application/pom.xml" <<'EOF'
@@ -429,18 +475,25 @@ else
   TESTS_PASSED=$((TESTS_PASSED + 1))
 fi
 
-echo -n "Testing: apply feat bumps parent and preserves plugin override ... "
+echo -n "Testing: apply feat bumps aligned modules and preserves plugin overrides ... "
 bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --type feat >/dev/null
 root_v="$(sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' "$APPLY_FIXTURE/pom.xml" | head -n1 | tr -d '[:space:]')"
 parent_v="$(tr '\n' ' ' < "$APPLY_FIXTURE/plugins/demo/pom.xml" | sed -n 's/.*<parent>\(.*\)<\/parent>.*/\1/p' | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | head -n1 | tr -d '[:space:]')"
 plugin_v="$(grep -n '<version>' "$APPLY_FIXTURE/plugins/demo/pom.xml" | tail -n1 | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | tr -d '[:space:]')"
+arte_v="$(grep -n '<version>' "$APPLY_FIXTURE/plugins/arte/pom.xml" | tail -n1 | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | tr -d '[:space:]')"
+ftv_v="$(grep -n '<version>' "$APPLY_FIXTURE/plugins/francetv/pom.xml" | tail -n1 | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | tr -d '[:space:]')"
+api_v="$(tr '\n' ' ' < "$APPLY_FIXTURE/fwk/api/pom.xml" | sed -n 's/.*<\/parent>\(.*\)/\1/p' | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | head -n1 | tr -d '[:space:]')"
+tester_v="$(tr '\n' ' ' < "$APPLY_FIXTURE/plugins/plugin-tester/pom.xml" | sed -n 's/.*<\/parent>\(.*\)/\1/p' | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | head -n1 | tr -d '[:space:]')"
 app_proj="$(tr '\n' ' ' < "$APPLY_FIXTURE/application/pom.xml" | sed -n 's/.*<\/parent>\(.*\)/\1/p' | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | head -n1 | tr -d '[:space:]')"
 app_parent="$(tr '\n' ' ' < "$APPLY_FIXTURE/application/app/pom.xml" | sed -n 's/.*<parent>\(.*\)<\/parent>.*/\1/p' | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | head -n1 | tr -d '[:space:]')"
-if [[ "$root_v" == "1.1.0-SNAPSHOT" && "$parent_v" == "1.1.0-SNAPSHOT" && "$plugin_v" == "1.0.1-SNAPSHOT" && "$app_proj" == "1.1.0-SNAPSHOT" && "$app_parent" == "1.1.0-SNAPSHOT" ]]; then
+if [[ "$root_v" == "1.1.0-SNAPSHOT" && "$parent_v" == "1.1.0-SNAPSHOT" \
+  && "$plugin_v" == "1.0.1-SNAPSHOT" && "$arte_v" == "4.1.4-SNAPSHOT" && "$ftv_v" == "4.1.5-SNAPSHOT" \
+  && "$api_v" == "1.1.0-SNAPSHOT" && "$tester_v" == "1.1.0-SNAPSHOT" \
+  && "$app_proj" == "1.1.0-SNAPSHOT" && "$app_parent" == "1.1.0-SNAPSHOT" ]]; then
   echo "✅"
   TESTS_PASSED=$((TESTS_PASSED + 1))
 else
-  echo "❌ (root=$root_v parent=$parent_v plugin=$plugin_v app_proj=$app_proj app=$app_parent)"
+  echo "❌ (root=$root_v parent=$parent_v demo=$plugin_v arte=$arte_v ftv=$ftv_v api=$api_v tester=$tester_v app_proj=$app_proj app=$app_parent)"
   TESTS_FAILED=$((TESTS_FAILED + 1))
 fi
 echo -n "Testing: apply --check passes after bump ... "
@@ -475,6 +528,604 @@ if bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.1.0-SNAPSHOT --check >/de
 else
   echo "✅"
   TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+
+echo ""
+echo "=== validate-version-consistency.sh ==="
+CONSISTENCY_SCRIPT="$SCRIPT_DIR/scripts/validate-version-consistency.sh"
+
+# Repair stale child so the fixture is consistent at 1.1.0-SNAPSHOT again.
+python3 - "$APPLY_FIXTURE/application/app/pom.xml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read().replace("1.0.0-SNAPSHOT", "1.1.0-SNAPSHOT", 1)
+open(path, "w", encoding="utf-8", newline="\n").write(text)
+PY
+
+echo -n "Testing: consistency OK for aligned fixture with plugin override ... "
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: consistency fails on stale child parent ... "
+python3 - "$APPLY_FIXTURE/application/app/pom.xml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read().replace("1.1.0-SNAPSHOT", "1.0.0-SNAPSHOT", 1)
+open(path, "w", encoding="utf-8", newline="\n").write(text)
+PY
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+# restore
+python3 - "$APPLY_FIXTURE/application/app/pom.xml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read().replace("1.0.0-SNAPSHOT", "1.1.0-SNAPSHOT", 1)
+open(path, "w", encoding="utf-8", newline="\n").write(text)
+PY
+
+echo -n "Testing: consistency fails when non-plugin diverges ... "
+python3 - "$APPLY_FIXTURE/application/pom.xml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+# Change only the project version after </parent>, leave parent block alone.
+import re
+def repl(m):
+    return m.group(1) + "9.9.9-SNAPSHOT" + m.group(2)
+text2, n = re.subn(
+    r"(</parent>\s*<artifactId>\s*application\s*</artifactId>\s*<version>\s*)[^<]+(\s*</version>)",
+    repl,
+    text,
+    count=1,
+    flags=re.I | re.S,
+)
+if n != 1:
+    raise SystemExit("fixture rewrite failed")
+open(path, "w", encoding="utf-8", newline="\n").write(text2)
+PY
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+
+echo -n "Testing: consistency fails on hard-coded internal plugin dep ... "
+python3 - "$APPLY_FIXTURE/plugins/demo/pom.xml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+if "<dependencies>" not in text:
+    text = text.replace(
+        "</project>",
+        """  <dependencies>
+    <dependency>
+      <groupId>com.dabi.habitv</groupId>
+      <artifactId>framework</artifactId>
+      <version>1.0.0-SNAPSHOT</version>
+    </dependency>
+  </dependencies>
+</project>""",
+    )
+else:
+    text = text.replace(
+        "</dependencies>",
+        """    <dependency>
+      <groupId>com.dabi.habitv</groupId>
+      <artifactId>framework</artifactId>
+      <version>1.0.0-SNAPSHOT</version>
+    </dependency>
+  </dependencies>""",
+    )
+open(path, "w", encoding="utf-8", newline="\n").write(text)
+PY
+# Restore application project version so only the plugin dep fails.
+python3 - "$APPLY_FIXTURE/application/pom.xml" <<'PY'
+import sys, re
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+text2, n = re.subn(
+    r"(</parent>\s*<artifactId>\s*application\s*</artifactId>\s*<version>\s*)[^<]+(\s*</version>)",
+    r"\g<1>1.1.0-SNAPSHOT\2",
+    text,
+    count=1,
+    flags=re.I | re.S,
+)
+open(path, "w", encoding="utf-8", newline="\n").write(text2)
+PY
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+
+echo -n "Testing: consistency accepts parent bump already on tree ... "
+# Simulate a PR that already bumped parent: whole tree at 1.2.0-SNAPSHOT
+# except plugin override remains 1.0.1-SNAPSHOT.
+bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.2.0-SNAPSHOT >/dev/null
+# Fix demo plugin dep to use property after previous hard-code test.
+python3 - "$APPLY_FIXTURE/plugins/demo/pom.xml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read().replace(
+    "<version>1.0.0-SNAPSHOT</version>",
+    "<version>${project.parent.version}</version>",
+)
+open(path, "w", encoding="utf-8", newline="\n").write(text)
+PY
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo ""
+echo "=== apply-plugin-version-bump.sh ==="
+PLUGIN_APPLY="$SCRIPT_DIR/scripts/apply-plugin-version-bump.sh"
+
+# Reset a fresh mini-reactor for plugin-scoped bumps (already at 1.2.0-SNAPSHOT
+# from earlier apply). Capture pre-bump fingerprints of parent + francetv.
+parent_before="$(cksum "$APPLY_FIXTURE/pom.xml" | awk '{print $1" "$2}')"
+ftv_before="$(cksum "$APPLY_FIXTURE/plugins/francetv/pom.xml" | awk '{print $1" "$2}')"
+arte_before="$(grep -n '<version>' "$APPLY_FIXTURE/plugins/arte/pom.xml" | tail -n1 | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | tr -d '[:space:]')"
+
+echo -n "Testing: Arte bump does not modify FranceTV or parent ... "
+bash "$PLUGIN_APPLY" --root "$APPLY_FIXTURE" --plugin arte --to 4.1.5-SNAPSHOT >/dev/null
+arte_after="$(grep -n '<version>' "$APPLY_FIXTURE/plugins/arte/pom.xml" | tail -n1 | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | tr -d '[:space:]')"
+parent_after="$(cksum "$APPLY_FIXTURE/pom.xml" | awk '{print $1" "$2}')"
+ftv_after="$(cksum "$APPLY_FIXTURE/plugins/francetv/pom.xml" | awk '{print $1" "$2}')"
+ftv_ver="$(grep -n '<version>' "$APPLY_FIXTURE/plugins/francetv/pom.xml" | tail -n1 | sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' | tr -d '[:space:]')"
+root_still="$(sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' "$APPLY_FIXTURE/pom.xml" | head -n1 | tr -d '[:space:]')"
+if [[ "$arte_before" == "4.1.4-SNAPSHOT" && "$arte_after" == "4.1.5-SNAPSHOT" \
+  && "$parent_before" == "$parent_after" && "$ftv_before" == "$ftv_after" \
+  && "$ftv_ver" == "4.1.5-SNAPSHOT" && "$root_still" == "1.2.0-SNAPSHOT" ]]; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌ (arte $arte_before→$arte_after root=$root_still ftv=$ftv_ver parent_ck=$parent_before/$parent_after)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: ordinary PR retains existing SNAPSHOT (consistency without bump) ... "
+# Tree already consistent at parent 1.2.0-SNAPSHOT with plugin overrides; no bump required.
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo ""
+echo "=== Updater major.minor eligibility (documented filter) ==="
+echo -n "Testing: incompatible plugins identified by major.minor prefix ... "
+# Mirrors FindArtifactUtils.getVersionMaj + isVersionEligible: core 4.3.x
+# only accepts remote plugin versions starting with "4.3".
+set +e
+python3 - <<'PY'
+def version_maj(core):
+    parts = core.split(".")
+    return parts[0] + "." + parts[1]
+
+def eligible(version, core):
+    maj = version_maj(core)
+    return version.startswith(maj)
+
+core = "4.3.3-SNAPSHOT"
+assert eligible("4.3.1-SNAPSHOT", core)
+assert not eligible("4.1.4-SNAPSHOT", core), "4.1.x must be incompatible with core 4.3"
+assert not eligible("4.2.1-SNAPSHOT", core)
+print("ok")
+PY
+maj_status=$?
+set -e
+if [[ $maj_status -eq 0 ]]; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo ""
+echo "=== Published coordinate reuse guard (isolated staging) ==="
+STAGING="$(mktemp -d)"
+mkdir -p "$STAGING/com/dabi/habitv/arte/4.1.5"
+printf 'fake' > "$STAGING/com/dabi/habitv/arte/4.1.5/arte-4.1.5.jar"
+
+echo -n "Testing: refuse silent reuse of published stable coordinate ... "
+if bash "$PLUGIN_APPLY" --root "$APPLY_FIXTURE" --plugin arte --to 4.1.5 --staging-dir "$STAGING" >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+
+echo -n "Testing: free staging coordinate allows dry-run target ... "
+rm -f "$STAGING/com/dabi/habitv/arte/4.1.5/arte-4.1.5.jar"
+if bash "$PLUGIN_APPLY" --root "$APPLY_FIXTURE" --plugin arte --to 4.1.6 --staging-dir "$STAGING" --dry-run >/dev/null 2>&1; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+rm -rf "$STAGING"
+
+echo -n "Testing: plugin-tester rejected as plugin bump target ... "
+if bash "$PLUGIN_APPLY" --root "$APPLY_FIXTURE" --plugin plugin-tester --to 1.2.1-SNAPSHOT >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+
+echo -n "Testing: parent bump preserves plugin override equal to old parent ... "
+# Fresh distributable override whose artifact version equals the current parent.
+cat > "$APPLY_FIXTURE/plugins/demo/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.2.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>demo</artifactId>
+  <version>1.2.0-SNAPSHOT</version>
+</project>
+EOF
+bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.3.0-SNAPSHOT >/dev/null
+demo_own="$(python3 - "$APPLY_FIXTURE/plugins/demo/pom.xml" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+parent = re.search(r"<parent\b[^>]*>.*?</parent>", text, re.I | re.S)
+after = text[parent.end():]
+m = re.search(r"<version>\s*([^<]+)\s*</version>", after, re.I)
+print(m.group(1).strip() if m else "")
+PY
+)"
+root_now="$(sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' "$APPLY_FIXTURE/pom.xml" | head -n1 | tr -d '[:space:]')"
+if [[ "$root_now" == "1.3.0-SNAPSHOT" && "$demo_own" == "1.2.0-SNAPSHOT" ]]; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌ (root=$root_now demo=$demo_own)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: consistency rejects hard-coded dep when plugin version equals parent ... "
+mkdir -p "$APPLY_FIXTURE/plugins/equal"
+cat > "$APPLY_FIXTURE/plugins/equal/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.3.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>equal</artifactId>
+  <version>1.3.0-SNAPSHOT</version>
+  <dependencies>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>api</artifactId>
+      <version>1.2.0-SNAPSHOT</version>
+    </dependency>
+  </dependencies>
+</project>
+EOF
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+rm -rf "$APPLY_FIXTURE/plugins/equal"
+
+echo -n "Testing: parent bump ignores commented version stubs ... "
+python3 - "$APPLY_FIXTURE/application/pom.xml" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+# Insert a commented old version before the live project version.
+needle = "</parent>"
+idx = text.find(needle)
+if idx == -1:
+    raise SystemExit("no parent")
+insert_at = idx + len(needle)
+stub = "\n  <!-- <version>0.9.0-SNAPSHOT</version> -->"
+text = text[:insert_at] + stub + text[insert_at:]
+open(path, "w", encoding="utf-8", newline="\n").write(text)
+PY
+bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.4.0-SNAPSHOT >/dev/null
+app_own="$(python3 - "$APPLY_FIXTURE/application/pom.xml" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+parent = re.search(r"<parent\b[^>]*>.*?</parent>", text, re.I | re.S)
+after = text[parent.end():]
+m = re.search(r"<version>\s*([^<]+)\s*</version>", after, re.I)
+print(m.group(1).strip() if m else "")
+PY
+)"
+if [[ "$app_own" == "1.4.0-SNAPSHOT" ]]; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌ (app_own=$app_own)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: parent bump finds version after modules section ... "
+cat > "$APPLY_FIXTURE/application/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.4.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>application</artifactId>
+  <modules>
+    <module>app</module>
+  </modules>
+  <version>1.4.0-SNAPSHOT</version>
+</project>
+EOF
+bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.5.0-SNAPSHOT >/dev/null
+app_after="$(python3 - "$APPLY_FIXTURE/application/pom.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+elem = ET.parse(sys.argv[1]).getroot()
+def local(t):
+  return t.split('}',1)[-1] if '}' in t else t
+for c in list(elem):
+  if local(c.tag)=='version' and c.text:
+    print(c.text.strip()); break
+PY
+)"
+if [[ "$app_after" == "1.5.0-SNAPSHOT" ]]; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌ (app=$app_after)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: parent bump does not rewrite reporting plugin version ... "
+mkdir -p "$APPLY_FIXTURE/application/reportmod"
+cat > "$APPLY_FIXTURE/application/reportmod/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>application</artifactId>
+    <version>1.5.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>reportmod</artifactId>
+  <reporting>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-project-info-reports-plugin</artifactId>
+        <version>1.5.0-SNAPSHOT</version>
+      </plugin>
+    </plugins>
+  </reporting>
+</project>
+EOF
+bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.6.0-SNAPSHOT >/dev/null
+rep_ver="$(python3 - "$APPLY_FIXTURE/application/reportmod/pom.xml" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+# last version in file should remain the reporting plugin pin
+vers = re.findall(r"<version>\s*([^<]+)\s*</version>", text, re.I)
+print(vers[-1].strip() if vers else "")
+PY
+)"
+parent_now="$(python3 - "$APPLY_FIXTURE/application/reportmod/pom.xml" <<'PY'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8").read()
+m = re.search(r"<parent\b[^>]*>.*?</parent>", text, re.I | re.S)
+print(re.search(r"<version>\s*([^<]+)\s*</version>", m.group(0), re.I).group(1).strip())
+PY
+)"
+if [[ "$parent_now" == "1.6.0-SNAPSHOT" && "$rep_ver" == "1.5.0-SNAPSHOT" ]]; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌ (parent=$parent_now reporting=$rep_ver)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: consistency fails on unparseable POM ... "
+mkdir -p "$APPLY_FIXTURE/plugins/broken"
+cat > "$APPLY_FIXTURE/plugins/broken/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.6.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>broken</artifactId>
+  <version>9.9.9-SNAPSHOT</version>
+  <unclosed>
+</project>
+EOF
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "❌ (expected failure)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+else
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+fi
+rm -rf "$APPLY_FIXTURE/plugins/broken"
+
+echo -n "Testing: consistency ignores commented hard-coded deps ... "
+cat > "$APPLY_FIXTURE/plugins/arte/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.6.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>arte</artifactId>
+  <version>1.6.0-SNAPSHOT</version>
+  <dependencies>
+    <!--
+    <dependency>
+      <groupId>com.dabi.habitv</groupId>
+      <artifactId>api</artifactId>
+      <version>1.2.0-SNAPSHOT</version>
+    </dependency>
+    -->
+  </dependencies>
+</project>
+EOF
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: parent bump finds version after spaced self-closing tag ... "
+cat > "$APPLY_FIXTURE/application/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.6.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>application</artifactId>
+  <properties />
+  <version>1.6.0-SNAPSHOT</version>
+</project>
+EOF
+bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.7.0-SNAPSHOT >/dev/null
+app_sc="$(python3 - "$APPLY_FIXTURE/application/pom.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+elem = ET.parse(sys.argv[1]).getroot()
+def local(t):
+  return t.split('}',1)[-1] if '}' in t else t
+for c in list(elem):
+  if local(c.tag)=='version' and c.text:
+    print(c.text.strip()); break
+PY
+)"
+if [[ "$app_sc" == "1.7.0-SNAPSHOT" ]]; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌ (app=$app_sc)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: parent bump finds version after attributed self-closing tag ... "
+cat > "$APPLY_FIXTURE/application/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.7.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>application</artifactId>
+  <foo bar="http://example.test/x" />
+  <version>1.7.0-SNAPSHOT</version>
+</project>
+EOF
+bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.8.0-SNAPSHOT >/dev/null
+app_attr="$(python3 - "$APPLY_FIXTURE/application/pom.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+elem = ET.parse(sys.argv[1]).getroot()
+def local(t):
+  return t.split('}',1)[-1] if '}' in t else t
+for c in list(elem):
+  if local(c.tag)=='version' and c.text:
+    print(c.text.strip()); break
+PY
+)"
+if [[ "$app_attr" == "1.8.0-SNAPSHOT" ]]; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌ (app=$app_attr)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: parent bump finds version after CDATA with markup ... "
+cat > "$APPLY_FIXTURE/application/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.8.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>application</artifactId>
+  <description><![CDATA[Use <br> for a line break.]]></description>
+  <version>1.8.0-SNAPSHOT</version>
+</project>
+EOF
+bash "$APPLY_SCRIPT" --root "$APPLY_FIXTURE" --to 1.9.0-SNAPSHOT >/dev/null
+app_cd="$(python3 - "$APPLY_FIXTURE/application/pom.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+elem = ET.parse(sys.argv[1]).getroot()
+def local(t):
+  return t.split('}',1)[-1] if '}' in t else t
+for c in list(elem):
+  if local(c.tag)=='version' and c.text:
+    print(c.text.strip()); break
+PY
+)"
+if [[ "$app_cd" == "1.9.0-SNAPSHOT" ]]; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌ (app=$app_cd)"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+echo -n "Testing: consistency ignores CDATA hard-coded deps ... "
+cat > "$APPLY_FIXTURE/plugins/arte/pom.xml" <<'EOF'
+<project>
+  <parent>
+    <groupId>com.dabi.habitv</groupId>
+    <artifactId>parent</artifactId>
+    <version>1.9.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>arte</artifactId>
+  <version>1.9.0-SNAPSHOT</version>
+  <dependencies>
+    <description><![CDATA[
+    <dependency>
+      <groupId>com.dabi.habitv</groupId>
+      <artifactId>api</artifactId>
+      <version>1.2.0-SNAPSHOT</version>
+    </dependency>
+    ]]></description>
+  </dependencies>
+</project>
+EOF
+if bash "$CONSISTENCY_SCRIPT" --root "$APPLY_FIXTURE" >/dev/null 2>&1; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
 fi
 
 echo ""

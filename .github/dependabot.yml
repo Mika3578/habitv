@@ -18,9 +18,9 @@ updates:
         update-types:
           - "minor"
           - "patch"
-    # Major bumps are opened as individual PRs for review. javax JAXB artifacts
-    # are retired after the dedicated Jakarta migration PR; Dependabot may
-    # propose jakarta.xml.bind and jaxb-runtime majors separately from #237.
+    # Major bumps are opened as individual PRs for review. javax JAXB majors
+    # stay ignored; Dependabot may propose jakarta.xml.bind and jaxb-runtime
+    # majors separately from platform PRs.
     ignore:
       - dependency-name: "javax.xml.bind:jaxb-api"
         update-types:
