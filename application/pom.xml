@@ -20,6 +20,7 @@
 		<module>habiTv</module>
 		<module>habiTv-linux</module>
 		<module>habiTv-windows</module>
+		<module>habiTv-macos</module>
 	</modules>
 
 	<dependencyManagement>
