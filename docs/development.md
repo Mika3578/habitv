@@ -175,6 +175,11 @@ https://docs.sourcery.ai/reviews/configure/ and
      `protect-develop`) before squash-merge.
 4. Squash-merge into `develop` when checks and review policy are satisfied.
 
+Merges to protected branches, ruleset imports, secrets, and security-sensitive
+Actions settings stay **maintainer-gated** (agents open Draft PRs and validate;
+they do not merge or change org security configuration). See
+[`modernization.md`](modernization.md#agent-autonomy-boundaries).
+
 ## Editor (Cursor / VS Code)
 
 Shared workspace files live under `.vscode/` (`settings.json`,
@@ -211,7 +216,7 @@ names (see [git-workflow](../.agents/skills/git-workflow/SKILL.md)).
 | Layer | Role |
 |-------|------|
 | Cursor **User Rules** (global) | Context-economy habits shared across repos — not duplicated here |
-| [`AGENTS.md`](../AGENTS.md) | Short project constitution (Java 8, providers, routing) |
+| [`AGENTS.md`](../AGENTS.md) | Short project constitution (Java 21, providers, routing) |
 | `.cursor/rules/*.mdc` | File-scoped conventions (Java, JavaFX, tests); thin always-on pointers |
 | [`.agents/skills/`](../.agents/skills/) | On-demand procedures (PR, bug, modernization, git text, …) |
 | `.cursor/skills/*/SKILL.md` | Thin stubs that point at `.agents/skills/` (required by policy checks) |
