@@ -1,0 +1,69 @@
+name: docker console image
+
+# Build the console fat JAR Docker image as a CI check only.
+# Does not push to a registry or publish releases.
+
+on:
+  pull_request:
+    branches:
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-console-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docker-console-image:
+    name: docker-console-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build console image
+        run: docker build -t habitv-console:ci .
+
+      - name: Verify image entrypoint
+        run: |
+          set -euo pipefail
+          # Unknown option prints CLI help without loading config or plugins.
+          help_out="$(docker run --rm habitv-console:ci --bogus 2>&1 || true)"
+          echo "$help_out"
+          if ! echo "$help_out" | grep -q 'habiTv'; then
+            echo "console image smoke output did not include CLI help" >&2
+            exit 1
+          fi
+          # Keep the container so filesystem evidence can prove DirUtils local mode.
+          docker rm -f habitv-console-smoke >/dev/null 2>&1 || true
+          lp_out="$(docker run --name habitv-console-smoke habitv-console:ci -lp 2>&1)"
+          echo "$lp_out"
+          if echo "$lp_out" | grep -qi 'FileNotFoundException'; then
+            echo "console -lp still failed to use writable local config under /app" >&2
+            docker rm -f habitv-console-smoke >/dev/null 2>&1 || true
+            exit 1
+          fi
+          diff_out="$(docker diff habitv-console-smoke)"
+          echo "$diff_out"
+          # Positive: init writes grabconfig beside the JAR under /app.
+          if ! echo "$diff_out" | grep -qE '(^| )[AC] /app/grabconfig\.xml$'; then
+            echo "expected /app/grabconfig.xml after -lp (local mode)" >&2
+            docker rm -f habitv-console-smoke >/dev/null 2>&1 || true
+            exit 1
+          fi
+          # Console log4j still defaults to ${user.home}/habitv/habiTv.log (no LogUtils
+          # remapping). Allow that log path only; reject home config/plugin fallback.
+          non_log="$(echo "$diff_out" | grep '/root/habitv' | grep -vE '[AC] /root/habitv$' | grep -vE '[AC] /root/habitv/habiTv\.log' || true)"
+          if [ -n "$non_log" ]; then
+            echo "unexpected non-log writes under /root/habitv (local mode not used for config/plugins):" >&2
+            echo "$non_log" >&2
+            docker rm -f habitv-console-smoke >/dev/null 2>&1 || true
+            exit 1
+          fi
+          docker rm -f habitv-console-smoke >/dev/null 2>&1 || true

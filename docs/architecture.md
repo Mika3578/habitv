@@ -101,7 +101,8 @@ repository is historical only ([`history.md`](history.md)).
 
 | Artifact | How to get it | Notes |
 |----------|---------------|--------|
-| Console fat JAR | `mvn -B -ntp -DskipTests -pl application/consoleView -am package` | `application/consoleView/target/consoleView-4.1.0-SNAPSHOT-all.jar` |
+| Console fat JAR | `mvn -B -ntp -DskipTests -pl application/consoleView -am package` | `application/consoleView/target/consoleView-*-SNAPSHOT-all.jar` |
+| Console Docker image | `docker build -t habitv-console .` | Headless JDK 21 image with local-mode config under `/app`; see root `Dockerfile` |
 | GUI uber JAR | Full package on **JDK 21** | OpenJFX comes from Maven dependencies |
 | Windows / Linux installers | Opt-in profiles `windows-jpackage` / `linux-jpackage` | Needs the platform packaging tools |
 
