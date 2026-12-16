@@ -43,8 +43,15 @@ Default Surefire excludes live `*PluginManagerTest` and
 `-Plive-provider-tests`.
 
 Console fat JAR:
-`application/consoleView/target/consoleView-4.1.0-SNAPSHOT-all.jar`
+`application/consoleView/target/consoleView-*-SNAPSHOT-all.jar`
 (copy or rename to `habitv.jar` if you want the commands below).
+
+Console Docker image (headless, JDK 21 runtime):
+
+```bash
+docker build -t habitv-console .
+docker run --rm habitv-console -lp
+```
 
 Native installers (opt-in profiles):
 `mvn -B -ntp -P linux-jpackage package` or

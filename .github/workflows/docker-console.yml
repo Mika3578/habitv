@@ -1,0 +1,42 @@
+name: docker console image
+
+# Build the console fat JAR Docker image as a CI check only.
+# Does not push to a registry or publish releases.
+
+on:
+  pull_request:
+    branches:
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-console-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docker-console-image:
+    name: docker-console-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build console image
+        run: docker build -t habitv-console:ci .
+
+      - name: Verify image entrypoint
+        run: |
+          set -euo pipefail
+          # Unknown option prints CLI help without loading config or plugins.
+          out="$(docker run --rm habitv-console:ci --bogus 2>&1 || true)"
+          echo "$out"
+          if ! echo "$out" | grep -q 'habiTv'; then
+            echo "console image smoke output did not include CLI help" >&2
+            exit 1
+          fi
