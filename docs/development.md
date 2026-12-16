@@ -46,11 +46,14 @@ Console fat JAR:
 `application/consoleView/target/consoleView-*-SNAPSHOT-all.jar`
 (copy or rename to `habitv.jar` if you want the commands below).
 
-Console Docker image (headless, JDK 21 runtime):
+Console Docker image (headless, JDK 21 runtime). The image ships
+`configuration.xml` beside the JAR so local mode uses `/app` and
+`/app/plugins`:
 
 ```bash
 docker build -t habitv-console .
 docker run --rm habitv-console -lp
+docker run --rm -v "$PWD/plugins:/app/plugins" habitv-console -lp
 ```
 
 Native installers (opt-in profiles):

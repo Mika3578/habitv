@@ -34,9 +34,16 @@ jobs:
         run: |
           set -euo pipefail
           # Unknown option prints CLI help without loading config or plugins.
-          out="$(docker run --rm habitv-console:ci --bogus 2>&1 || true)"
-          echo "$out"
-          if ! echo "$out" | grep -q 'habiTv'; then
+          help_out="$(docker run --rm habitv-console:ci --bogus 2>&1 || true)"
+          echo "$help_out"
+          if ! echo "$help_out" | grep -q 'habiTv'; then
             echo "console image smoke output did not include CLI help" >&2
+            exit 1
+          fi
+          # Default CMD (-lp) must start in local mode under /app without writing /root/habitv.
+          lp_out="$(docker run --rm habitv-console:ci -lp 2>&1)"
+          echo "$lp_out"
+          if echo "$lp_out" | grep -qiE 'FileNotFoundException|/root/habitv'; then
+            echo "console -lp still failed to use writable local config under /app" >&2
             exit 1
           fi

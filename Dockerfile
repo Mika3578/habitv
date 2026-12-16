@@ -1,6 +1,7 @@
 # Console fat JAR image (headless). Local/CI build only; no registry publish.
-# Build: docker build -t habitv-console .
-# Run:   docker run --rm -v "$PWD/plugins:/app/plugins" habitv-console -lp
+# Ships configuration.xml beside the JAR so DirUtils local mode uses /app
+# (including /app/plugins). Mount host plugins with:
+#   docker run --rm -v "$PWD/plugins:/app/plugins" habitv-console -lp
 
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /src
@@ -12,7 +13,8 @@ RUN mvn -B -ntp -DskipTests -pl application/consoleView -am package \
 
 FROM eclipse-temurin:21-jre
 WORKDIR /app
-RUN mkdir -p /app/plugins
+RUN mkdir -p /app/plugins /app/downloads
 COPY --from=build /tmp/habitv.jar /app/habitv.jar
+COPY docker/console/configuration.xml /app/configuration.xml
 ENTRYPOINT ["java", "-jar", "/app/habitv.jar"]
 CMD ["-lp"]
