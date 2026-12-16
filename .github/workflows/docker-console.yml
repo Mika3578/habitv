@@ -40,10 +40,27 @@ jobs:
             echo "console image smoke output did not include CLI help" >&2
             exit 1
           fi
-          # Default CMD (-lp) must start in local mode under /app without writing /root/habitv.
-          lp_out="$(docker run --rm habitv-console:ci -lp 2>&1)"
+          # Keep the container so filesystem evidence can prove DirUtils local mode.
+          docker rm -f habitv-console-smoke >/dev/null 2>&1 || true
+          lp_out="$(docker run --name habitv-console-smoke habitv-console:ci -lp 2>&1)"
           echo "$lp_out"
           if echo "$lp_out" | grep -qiE 'FileNotFoundException|/root/habitv'; then
             echo "console -lp still failed to use writable local config under /app" >&2
+            docker rm -f habitv-console-smoke >/dev/null 2>&1 || true
             exit 1
           fi
+          diff_out="$(docker diff habitv-console-smoke)"
+          echo "$diff_out"
+          # Positive: init writes grabconfig beside the JAR under /app.
+          if ! echo "$diff_out" | grep -qE '(^| )[AC] /app/grabconfig\.xml$'; then
+            echo "expected /app/grabconfig.xml after -lp (local mode)" >&2
+            docker rm -f habitv-console-smoke >/dev/null 2>&1 || true
+            exit 1
+          fi
+          # Negative: home fallback must not be used when local mode is active.
+          if echo "$diff_out" | grep -q '/root/habitv'; then
+            echo "unexpected writes under /root/habitv; local mode was not used" >&2
+            docker rm -f habitv-console-smoke >/dev/null 2>&1 || true
+            exit 1
+          fi
+          docker rm -f habitv-console-smoke >/dev/null 2>&1 || true
