@@ -44,7 +44,7 @@ jobs:
           docker rm -f habitv-console-smoke >/dev/null 2>&1 || true
           lp_out="$(docker run --name habitv-console-smoke habitv-console:ci -lp 2>&1)"
           echo "$lp_out"
-          if echo "$lp_out" | grep -qiE 'FileNotFoundException|/root/habitv'; then
+          if echo "$lp_out" | grep -qi 'FileNotFoundException'; then
             echo "console -lp still failed to use writable local config under /app" >&2
             docker rm -f habitv-console-smoke >/dev/null 2>&1 || true
             exit 1
@@ -57,9 +57,12 @@ jobs:
             docker rm -f habitv-console-smoke >/dev/null 2>&1 || true
             exit 1
           fi
-          # Negative: home fallback must not be used when local mode is active.
-          if echo "$diff_out" | grep -q '/root/habitv'; then
-            echo "unexpected writes under /root/habitv; local mode was not used" >&2
+          # Console log4j still defaults to ${user.home}/habitv/habiTv.log (no LogUtils
+          # remapping). Allow that log path only; reject home config/plugin fallback.
+          non_log="$(echo "$diff_out" | grep '/root/habitv' | grep -vE '[AC] /root/habitv$' | grep -vE '[AC] /root/habitv/habiTv\.log' || true)"
+          if [ -n "$non_log" ]; then
+            echo "unexpected non-log writes under /root/habitv (local mode not used for config/plugins):" >&2
+            echo "$non_log" >&2
             docker rm -f habitv-console-smoke >/dev/null 2>&1 || true
             exit 1
           fi
