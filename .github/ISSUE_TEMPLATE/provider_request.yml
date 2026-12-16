@@ -52,5 +52,5 @@ body:
     attributes:
       label: Constraints
       options:
-        - label: Stays within the current Java 8 merge baseline unless a dedicated platform PR exists
+        - label: Stays within the current Java 21 merge baseline unless a dedicated platform PR exists
         - label: Credentials or cookies stay local and out of git
