@@ -5,39 +5,28 @@ instead of restating compiler flags.
 
 ## Java baseline (current vs target)
 
-Verified against: root `pom.xml` `maven-compiler-plugin` (`<source>1.8</source>`
-`<target>1.8</target>`), no `maven.compiler.release`, no toolchains file,
-required jobs in `.github/workflows/ci-maven.yml` (`java-version: "8"`,
-Liberica `jdk+fx`), `.github/workflows/build.yml` (Temurin 8),
-`.github/workflows/codeql.yml` (Liberica 8 `jdk+fx`). GUI modules still
-use JavaFX 2.x / `jfxrt` on Java 8. Out-of-reactor
-`habiTv-linux` / `habiTv-windows` pin `maven.compiler.source/target` 1.8
-and `${jdk.home}`.
+Verified against: root `pom.xml` `maven-compiler-plugin`
+(`<release>${maven.compiler.release}</release>` with `maven.compiler.release`
+`21`), OpenJFX `${openjfx.version}` in dependency management, required jobs in
+`.github/workflows/ci-maven.yml` (`java-version: "21"`, Temurin),
+`.github/workflows/codeql.yml` (Temurin 21). GUI modules use OpenJFX Maven
+dependencies on Java 21. Packaging modules `habiTv-linux` / `habiTv-windows` are
+in the `application` reactor.
 
 | | |
 |--|--|
-| **Current build / runtime baseline** | **Java 8** bytecode and required CI |
-| **Active modernization program** | **Java 21** + OpenJFX + `jpackage`, then yt-dlp UX, provider purge, build hygiene — [`modernization.md`](modernization.md) |
-| **XML binding on `develop`** | Jakarta XML Binding 3.x ([#306](https://github.com/Mika3578/habitv/pull/306)); JavaFX still 2.x/`jfxrt` until #237 |
-| **Next runtime target** | **Java 25** (after 21 soaks) |
-| `maven.compiler.release` | unset |
+| **Current build / runtime baseline** | **Java 21** bytecode and required CI |
+| **Next runtime target** | **Java 25** (after 21 soaks) — [`modernization.md`](modernization.md) |
+| `maven.compiler.release` | `21` |
 
-Required `develop` checks are `validate-java8`,
-`deterministic-tests-java8`, `compile-and-package-java8`,
-`dependency-review`. Jobs `compatibility-java17` / `21` (and 11/25 on
-schedule or `workflow_dispatch`) are **diagnostic** (`continue-on-error`). Do not call them
-supported runtimes.
+Required `develop` checks are `validate-java21`,
+`deterministic-tests-java21`, `compile-and-package-java21`,
+`dependency-review`. Jobs `compatibility-java*` (and broader sweeps on
+schedule or `workflow_dispatch`) are **diagnostic** (`continue-on-error`).
+JDKs below 21 cannot compile the reactor (`--release 21`).
 
-Do not introduce Java 9+ language or APIs until a dedicated migration
-changes the compiler and required CI.
-
-GUI work needs a **JavaFX-capable JDK 8** (Liberica Full 8 or Zulu 8 with
-FX). Plain Temurin 8 often has no JavaFX. JDK 11+ may compile via
-`javafx-openjfx-compile`; that is not a runtime migration.
-
-Prerequisites: JDK 8, Maven 3.6+, Git.
-Default reactor: **35** modules. Out of reactor:
-`application/habiTv-linux`, `application/habiTv-windows`.
+Prerequisites: JDK 21, Maven 3.6+, Git.
+Default reactor includes Linux and Windows packaging modules.
 `build/static-repo-publisher` is profile-only.
 
 ## Commands
@@ -45,7 +34,7 @@ Default reactor: **35** modules. Out of reactor:
 ```bash
 mvn -B -ntp -DskipTests validate
 mvn -B -ntp -DskipTests compile
-mvn -B -ntp -DskipTests -pl "!application/trayView,!application/habiTv" package
+mvn -B -ntp -DskipTests package
 mvn -B -ntp -pl <module> -am test
 ```
 
@@ -56,6 +45,26 @@ Default Surefire excludes live `*PluginManagerTest` and
 Console fat JAR:
 `application/consoleView/target/consoleView-4.1.0-SNAPSHOT-all.jar`
 (copy or rename to `habitv.jar` if you want the commands below).
+
+Native installers (opt-in profiles):
+`mvn -B -ntp -P linux-jpackage package` or
+`mvn -B -ntp -P windows-jpackage package`.
+
+## Run (GUI)
+
+The GUI fat JAR (`application/habiTv/target/habiTv-*-SNAPSHOT.jar`) does not
+shade OpenJFX. Copy runtime dependencies and the platform OpenJFX JARs
+(`javafx-*-linux.jar` or `javafx-*-win.jar`) into a `javafx/` directory, put
+the remaining JARs beside the GUI JAR, then launch:
+
+```bash
+java -p javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics,javafx.base \
+  -cp 'habiTv-4.3.3-SNAPSHOT.jar:…' com.dabi.habitv.HabitvLauncher
+```
+
+`mvn -B -ntp -pl application/trayView javafx:run` is an alternative during
+development. Native installers from `-P linux-jpackage` / `-P windows-jpackage`
+use the same module-path layout (`$APPDIR/javafx`) via `jpackage`.
 
 ## Run (console)
 
@@ -83,6 +92,40 @@ path: `habitv.static.repo.path` (default
 point at the local `habitv-repo` checkout. This is maintainer publish
 only — runtime clients still use the HTTPS URL above.
 
+## Versioning
+
+Parent SNAPSHOT on `develop` is stable between releases. Ordinary PRs
+do not bump it. **Validate Version Bump Consistency**
+(`.github/workflows/validate-versions.yml`) verifies reactor
+consistency and plugin override rules; it does not require a SemVer
+bump against the PR base.
+
+| Family | Policy |
+|--------|--------|
+| Parent, `fwk/*`, `application/*`, `plugin-tester`, aggregators | Shared parent SNAPSHOT; raise at release with `scripts/apply-parent-version-bump.sh` (aligned module project versions only; never flattens plugin overrides) |
+| Distributable `plugins/<id>` with override | Independent SNAPSHOT; raise only for user-visible provider/tool changes via `scripts/apply-plugin-version-bump.sh`; publish JAR to the update repository |
+| Plugin internal deps on `api` / `framework` / `plugin-tester` | `${project.parent.version}` or omit |
+
+Release checklist (parent):
+
+```bash
+bash scripts/apply-parent-version-bump.sh --type fix   # or --to X.Y.Z-SNAPSHOT
+bash scripts/apply-parent-version-bump.sh --to <ver> --check
+bash scripts/validate-version-consistency.sh
+```
+
+Release checklist (single plugin):
+
+```bash
+bash scripts/apply-plugin-version-bump.sh --plugin <id> --to X.Y.Z-SNAPSHOT
+bash scripts/validate-version-consistency.sh
+# then package that module and republish scripts/static-repo/
+```
+
+Later options (not required now): Maven `${revision}` + flatten, or
+release-please — see [`modernization.md`](modernization.md) phase g.
+Contributor detail: [`CONTRIBUTING.md`](../CONTRIBUTING.md).
+
 ## CI
 
 Workflow: `.github/workflows/ci-maven.yml`. Java version policy is in
@@ -94,23 +137,43 @@ Ruleset JSON payloads (admin): `docs/github-rulesets/`.
 
 | Kind | GitHub context / job | Notes |
 |------|----------------------|--------|
-| Required (ruleset `protect-develop`) | `validate-java8`, `deterministic-tests-java8`, `compile-and-package-java8`, `dependency-review` | Must pass before merge to `develop` |
-| Aggregate (optional ruleset) | `habitv-ci-gate` | Single rollup of the three Java 8 jobs; add to ruleset when adopted |
+| Required (stable aggregates) | `validate`, `deterministic-tests`, `compile-and-package` | Fixed names; each `needs` the current baseline worker (`*-java21`) |
+| Required (baseline workers) | `validate-java21`, `deterministic-tests-java21`, `compile-and-package-java21` | Must pass before merge to `develop` |
+| Required (other) | `dependency-review`, `Validate Version Bump Consistency` | Unchanged |
+| Aggregate (optional ruleset) | `habitv-ci-gate` | Rollup of the three stable aggregates |
 | Diagnostic | `compatibility-java17`, `compatibility-java21`, … | `continue-on-error`; not a supported runtime |
 | Diagnostic | `validate-macos`, `full-test-suite` | Signal only |
 | Organization | Snyk, optional review bots | Policy outside the repo; Dependabot JAXB majors via dedicated PRs |
+
+Ruleset transition (add/remove order, merge-ref / strict up-to-date notes):
+see the Project store runbook `internal/generic-checks-migration-runbook.md`.
+For the **initial** stable-aggregate adoption, do not import
+`protect-develop.json` until the workflow that defines those aggregates is
+already on `develop` (see Merge checklist). Later ruleset updates whose
+required contexts already exist keep the normal import-before-merge step.
+
+### Sourcery reviews
+
+Root `.sourcery.yaml` only documents the legacy GitHub-bot
+`github.ignore_labels` opt-out (`sourcery-ignore`). PR summary, reviewer
+guide, tips/commands comments, and comment volume (Quiet / Balanced /
+Verbose) are dashboard Review Settings, not YAML keys — see
+https://docs.sourcery.ai/reviews/configure/ and
+[`github-rulesets/README.md`](github-rulesets/README.md).
 
 ### Merge checklist
 
 1. Rebase the PR branch onto `origin/develop` (linear history).
 2. Wait for required CI contexts to pass (including `dependency-review`).
-3. When `docs/github-rulesets/protect-develop.json` changes, import the JSON into GitHub **Rulesets** (Settings → Rules → `protect-develop`).
+3. When `docs/github-rulesets/protect-develop.json` changes:
+   - **Initial adoption of new required check names:** squash-merge the
+     workflow that produces those contexts under the **existing** live
+     ruleset first; import the dual/updated JSON only after the new
+     contexts have appeared on `develop`.
+   - **Later updates** whose required contexts already exist on `develop`:
+     import the JSON into GitHub **Rulesets** (Settings → Rules →
+     `protect-develop`) before squash-merge.
 4. Squash-merge into `develop` when checks and review policy are satisfied.
-
-Merges to protected branches, ruleset imports, secrets, and security-sensitive
-Actions settings stay **maintainer-gated** (agents open Draft PRs and validate;
-they do not merge or change org security configuration). See
-[`modernization.md`](modernization.md#agent-autonomy-boundaries).
 
 ## Editor (Cursor / VS Code)
 
@@ -119,10 +182,9 @@ Shared workspace files live under `.vscode/` (`settings.json`,
 `.editorconfig`.
 
 - Install the workspace recommended extensions when prompted.
-- Keep the project compile runtime on **JDK 8** (set
+- Keep the project compile runtime on **JDK 21** (set
   `java.configuration.runtimes` in your **user** settings to your local
-  JavaFX-capable JDK 8). Do **not** set `java.jdt.ls.java.home` to JDK 8:
-  the Java extension embeds a newer JRE for the language server.
+  JDK 21).
 - After POM changes, use **Java: Reload Projects** if the Problems view
   looks stale.
 
