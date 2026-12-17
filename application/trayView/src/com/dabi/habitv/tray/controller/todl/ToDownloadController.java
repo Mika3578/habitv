@@ -628,8 +628,11 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 
 	private void emptyEpisodeList() {
 		ObservableList<EpisodeDTO> obsEp = FXCollections.observableArrayList();
+		currentEpisodes = null;
 		episodeTableView.setPlaceholder(new Label(PLACEHOLDER_SELECT_CATEGORY));
 		episodeTableView.setItems(obsEp);
+		updateMetadataColumnsVisibility();
+		updateDownloadSelectionUi();
 	}
 
 	private void buildContextMenu(final TreeItem<CategoryDTO> treeItem) {
@@ -1019,9 +1022,10 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 	}
 
 	private void updateEpisodePlaceholder(final Collection<EpisodeDTO> shownEpisodes) {
-		final boolean noEpisodeAtAll = currentEpisodes == null || currentEpisodes.isEmpty();
 		final String text;
-		if (noEpisodeAtAll) {
+		if (currentEpisodes == null) {
+			text = PLACEHOLDER_SELECT_CATEGORY;
+		} else if (currentEpisodes.isEmpty()) {
 			text = PLACEHOLDER_NO_EPISODE;
 		} else if (shownEpisodes == null || shownEpisodes.isEmpty()) {
 			text = PLACEHOLDER_NO_MATCH;
