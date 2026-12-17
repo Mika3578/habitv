@@ -78,8 +78,10 @@ replies, resolves, and reconciles live state.
 
 ## Local durable state (resumability)
 
-Store operational metadata only under `agent_space/pr-<number>/` (gitignored).
-Never commit it. Never cite it in public git text.
+Store operational PR metadata under `agent_space/pr-<number>/` (gitignored).
+Runtime configs, downloads, and test media go under `_local/test_env/`
+([`AGENTS.md`](../../../AGENTS.md)). Never commit either. Never cite them in
+public git text.
 
 Live GitHub state **overrides** stale local files.
 

@@ -6,8 +6,9 @@ alwaysApply: false
 
 # JavaFX (HabiTV)
 
-Applies to GUI modules (`trayView`, `habiTv`). Runtime is still **Java 8 +
-JavaFX 2.x** (`jfxrt`) unless an explicit migration task says otherwise.
+Applies to GUI modules (`trayView`, `habiTv`). Runtime baseline is **Java 21 +
+OpenJFX** — see @AGENTS.md. Do not mix a Java 25 or toolkit migration into UI
+bugfix.
 
 - Keep UI code in tray/GUI packages; business/download logic stays in
   `application/core` and plugins.
@@ -17,6 +18,6 @@ JavaFX 2.x** (`jfxrt`) unless an explicit migration task says otherwise.
 - Controllers live under `…/controller/`; follow existing listener and
   lifecycle patterns in the same package.
 - Prefer existing resource/FXML loading helpers; do not invent a second
-  UI framework or migrate OpenJFX in a non-migration PR.
+  UI framework.
 - Remove listeners/subscriptions when controllers tear down if the file
   already does so for similar hooks.

@@ -57,6 +57,8 @@ repository/
 
 # Maintainer-local notes, setup traces, and machine-specific docs (never commit)
 /local/
+/_local/
+_local/
 /agent_space/
 
 # OS junk
@@ -69,6 +71,13 @@ agent_space/
 
 # Local runtime/test layouts
 local/
+downloads/
+bin/
+/bin/
+
+# Local runtime configs (keep *.sample in git when present)
+configuration.xml
+grabconfig.xml
 
 # Editor backups
 *~
