@@ -17,6 +17,7 @@ import com.dabi.habitv.api.plugin.pub.Publisher;
 import com.dabi.habitv.core.dao.DownloadedDAO;
 import com.dabi.habitv.core.event.EpisodeStateEnum;
 import com.dabi.habitv.core.event.RetreiveEvent;
+import com.dabi.habitv.core.fs.DownloadTempFilePolicy;
 import com.dabi.habitv.core.fs.FinishedMediaPublisher;
 import com.dabi.habitv.core.metadata.MediaNamingService;
 import com.dabi.habitv.framework.FrameworkConf;
@@ -36,6 +37,12 @@ public class DownloadTask extends AbstractEpisodeTask {
 	private final DownloadedDAO downloadedDAO;
 
 	private boolean manual;
+
+	/** Final destination path for the current attempt; used by cancel cleanup. */
+	private volatile String currentFinalOutputPath;
+
+	/** Active work file while download runs; classified as ACTIVE. */
+	private volatile File activeWorkFile;
 
 	public DownloadTask(final EpisodeDTO episode,
 			final PluginProviderInterface provider,
@@ -62,6 +69,7 @@ public class DownloadTask extends AbstractEpisodeTask {
 		if (LOG.isDebugEnabled()) {
 			LOG.debug("Download failure detail for " + getEpisode(), e);
 		}
+		cleanAbandonedTemps();
 		if (e instanceof ExecutorStoppedException) {
 			publisher.addNews(new RetreiveEvent(getEpisode(),
 					EpisodeStateEnum.STOPPED, e, "download"));
@@ -87,6 +95,7 @@ public class DownloadTask extends AbstractEpisodeTask {
 	@Override
 	protected void canceled() {
 		LOG.info("Cancel of " + getEpisode() + " done");
+		cleanAbandonedTemps();
 		publisher.addNews(new RetreiveEvent(getEpisode(),
 				EpisodeStateEnum.STOPPED));
 	}
@@ -95,59 +104,59 @@ public class DownloadTask extends AbstractEpisodeTask {
 	protected Object doCall() throws DownloadFailedException {
 		final String outputFilename = MediaNamingService.resolveOutputPath(
 				downloaders.getDownloadOutput(), getEpisode());
+		currentFinalOutputPath = outputFilename;
 		final File outputFile = new File(outputFilename);
 		ensureParentDirectory(outputFile);
 
 		final MediaFileKind destinationKind = DownloadOutputResolver
 				.classifyDestination(outputFile);
 		if (destinationKind == MediaFileKind.COMPLETED) {
-			// Existing valid media is never deleted or overwritten by default.
-			// Replacing it requires explicit user removal of the destination.
 			LOG.info("Existing media preserved at " + outputFile.getAbsolutePath()
 					+ " for " + getEpisode());
 			return null;
 		}
 
-		clearIncompleteWorkProducts(outputFilename);
+		// Never wipe resumable partials; only abandoned app-owned debris.
+		DownloadTempFilePolicy.cleanAbandonedApplicationOwned(outputFilename);
+
+		final File unpublished = DownloadTempFilePolicy
+				.findCompletedButUnpublished(outputFilename);
+		if (unpublished != null) {
+			FinishedMediaPublisher.publish(unpublished, outputFile);
+			return null;
+		}
+
 		final String outputTmpFileName = outputFilename + DownloadOutputResolver.TMP_SUFFIX;
-		download(outputTmpFileName);
+		final File workFile = new File(outputTmpFileName);
+		activeWorkFile = workFile;
+		try {
+			if (isCanceled()) {
+				return null;
+			}
+			download(outputTmpFileName);
+			if (isCanceled()) {
+				return null;
+			}
 
-		final File finished = DownloadOutputResolver
-				.findDownloadResultForFinalPath(outputFilename);
-		if (finished == null) {
-			throw new TechnicalException("Download finished file missing for "
-					+ outputFilename);
+			final File finished = DownloadOutputResolver
+					.findDownloadResultForFinalPath(outputFilename);
+			if (finished == null) {
+				throw new TechnicalException("Download finished file missing for "
+						+ outputFilename);
+			}
+			FinishedMediaPublisher.publish(finished, outputFile);
+			return null;
+		} finally {
+			activeWorkFile = null;
 		}
-		FinishedMediaPublisher.publish(finished, outputFile);
-		return null;
 	}
 
-	/**
-	 * Clear only incomplete / invalid work products for this episode. Never
-	 * touches a completed destination or unrelated files.
-	 */
-	private static void clearIncompleteWorkProducts(final String outputFilename) {
-		final File expectedTmp = new File(outputFilename + DownloadOutputResolver.TMP_SUFFIX);
-		deleteIfIncompleteOrInvalid(expectedTmp);
-		for (final String extension : DownloadOutputResolver.mergeContainerExtensions()) {
-			deleteIfIncompleteOrInvalid(new File(expectedTmp.getPath() + extension));
-		}
-		final File alternate = DownloadOutputResolver
-				.findAlternateIncompleteInDirectory(outputFilename);
-		deleteIfIncompleteOrInvalid(alternate);
-	}
-
-	private static void deleteIfIncompleteOrInvalid(final File file) {
-		if (file == null || !file.exists()) {
+	private void cleanAbandonedTemps() {
+		final String outputPath = currentFinalOutputPath;
+		if (outputPath == null) {
 			return;
 		}
-		final MediaFileKind kind = DownloadOutputResolver.classifyWorkFile(file);
-		if (kind == MediaFileKind.INCOMPLETE || kind == MediaFileKind.INVALID) {
-			if (!file.delete()) {
-				throw new TechnicalException("can't delete incomplete file "
-						+ file.getAbsolutePath());
-			}
-		}
+		DownloadTempFilePolicy.cleanAbandonedApplicationOwned(outputPath, activeWorkFile);
 	}
 
 	private static void ensureParentDirectory(final File outputFile) {

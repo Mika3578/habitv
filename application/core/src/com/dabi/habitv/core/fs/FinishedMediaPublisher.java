@@ -7,6 +7,7 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 
 import org.apache.log4j.Logger;
 
@@ -24,6 +25,18 @@ public final class FinishedMediaPublisher {
 	public static final String PARTIAL_SUFFIX = ".habitv-partial";
 
 	static final String EMPTY_CLAIM_SUFFIX = ".habitv-empty-claim";
+
+	/** Test hook: throw after the staging partial exists and before commit. */
+	static volatile boolean failBeforeCommit;
+
+	/** Test hook: throw inside {@link #exclusiveCopy} after CREATE_NEW. */
+	static volatile boolean failAfterCreateNew;
+
+	/** Test hook: counted down once the staging partial is ready. */
+	public static volatile CountDownLatch partialStaged;
+
+	/** Test hook: publish waits on this latch while the staging partial is live. */
+	public static volatile CountDownLatch pauseAfterPartialStaged;
 
 	private static final Logger LOG = Logger.getLogger(FinishedMediaPublisher.class);
 
@@ -48,7 +61,8 @@ public final class FinishedMediaPublisher {
 		refuseNonEmptyDestination(destination, source);
 		claimEmptyDestination(destination, source);
 
-		final File partial = newOwnedPartial(destination);
+		final PublicationLease lease = PublicationLease.open(destination);
+		final File partial = lease.partial();
 		final long sourceSize = source.length();
 		try {
 			Files.copy(source.toPath(), partial.toPath());
@@ -59,6 +73,12 @@ public final class FinishedMediaPublisher {
 						+ " bytes, copied " + partial.length()
 						+ " bytes). Source kept at " + source.getAbsolutePath());
 			}
+			awaitTestPause();
+			if (failBeforeCommit) {
+				deleteQuietly(partial);
+				throw new TechnicalException("Injected publish failure before commit. Source kept at "
+						+ source.getAbsolutePath());
+			}
 			commitIntoPlace(partial, destination, source);
 		} catch (TechnicalException e) {
 			throw e;
@@ -67,6 +87,8 @@ public final class FinishedMediaPublisher {
 			throw new TechnicalException("Failed to publish finished file to "
 					+ destination.getAbsolutePath() + ". Source kept at "
 					+ source.getAbsolutePath(), e);
+		} finally {
+			lease.close();
 		}
 
 		if (!source.delete()) {
@@ -97,30 +119,35 @@ public final class FinishedMediaPublisher {
 		if (!destination.exists()) {
 			return;
 		}
-		final File claim = newEmptyClaim(destination);
+		final PublicationLease lease = PublicationLease.open(destination);
+		final File claim = lease.emptyClaim();
 		try {
-			Files.move(destination.toPath(), claim.toPath());
-		} catch (IOException e) {
-			throw new TechnicalException("Cannot claim empty destination: "
-					+ destination.getAbsolutePath() + ". Source kept at "
-					+ source.getAbsolutePath(), e);
-		}
-		if (claim.length() > 0L) {
 			try {
-				Files.move(claim.toPath(), destination.toPath());
-			} catch (IOException restoreFailed) {
-				throw new TechnicalException("Destination conflict at "
-						+ destination.getAbsolutePath()
-						+ " and failed to restore claimed file "
-						+ claim.getAbsolutePath() + ". Source kept at "
-						+ source.getAbsolutePath(), restoreFailed);
+				Files.move(destination.toPath(), claim.toPath());
+			} catch (IOException e) {
+				throw new TechnicalException("Cannot claim empty destination: "
+						+ destination.getAbsolutePath() + ". Source kept at "
+						+ source.getAbsolutePath(), e);
 			}
-			throw destinationExists(destination, source, null);
-		}
-		if (!claim.delete()) {
-			LOG.warn("Claimed empty destination at " + destination.getAbsolutePath()
-					+ " but could not delete claim file " + claim.getAbsolutePath()
-					+ "; claim retained for cleanup");
+			if (claim.length() > 0L) {
+				try {
+					Files.move(claim.toPath(), destination.toPath());
+				} catch (IOException restoreFailed) {
+					throw new TechnicalException("Destination conflict at "
+							+ destination.getAbsolutePath()
+							+ " and failed to restore claimed file "
+							+ claim.getAbsolutePath() + ". Source kept at "
+							+ source.getAbsolutePath(), restoreFailed);
+				}
+				throw destinationExists(destination, source, null);
+			}
+			if (!claim.delete()) {
+				LOG.warn("Claimed empty destination at " + destination.getAbsolutePath()
+						+ " but could not delete claim file " + claim.getAbsolutePath()
+						+ "; claim retained for cleanup");
+			}
+		} finally {
+			lease.close();
 		}
 	}
 
@@ -183,6 +210,9 @@ public final class FinishedMediaPublisher {
 		final OutputStream out = Files.newOutputStream(destination.toPath(),
 				StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
 		try {
+			if (failAfterCreateNew) {
+				throw new IOException("Injected failure after CREATE_NEW");
+			}
 			Files.copy(partial.toPath(), out);
 			out.close();
 		} catch (IOException e) {
@@ -220,6 +250,23 @@ public final class FinishedMediaPublisher {
 	private static void deleteQuietly(final File file) {
 		if (file != null && file.exists()) {
 			file.delete();
+		}
+	}
+
+	private static void awaitTestPause() {
+		final CountDownLatch staged = partialStaged;
+		final CountDownLatch pause = pauseAfterPartialStaged;
+		if (staged == null || staged.getCount() <= 0L) {
+			return;
+		}
+		staged.countDown();
+		if (pause != null) {
+			try {
+				pause.await();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				throw new TechnicalException("Publication pause interrupted", e);
+			}
 		}
 	}
 }

@@ -31,11 +31,19 @@ abstract class AbstractTask<R> implements Callable<R> {
 				started();
 				Thread.currentThread().setName(toString());
 				result = doCall();
+				if (canceled) {
+					// Cancelled work must not be recorded as completed.
+					return null;
+				}
 				if (listener != null) {
 					listener.onTaskEnded();
 				}
 				ended();
 			} catch (final Throwable e) {
+				if (canceled) {
+					// Prefer cancel semantics over failure when stop was requested.
+					return null;
+				}
 				if (listener != null) {
 					listener.onTaskFailed();
 				}
@@ -43,7 +51,7 @@ abstract class AbstractTask<R> implements Callable<R> {
 				throw new TaskFailedException(e);
 			} finally {
 				running = false;
-				if (canceled){
+				if (canceled) {
 					canceled();
 				}
 			}
@@ -111,6 +119,10 @@ abstract class AbstractTask<R> implements Callable<R> {
 		if (future != null) {
 			future.cancel(true);
 		}
+	}
+
+	protected final boolean isCanceled() {
+		return canceled;
 	}
 
 }
