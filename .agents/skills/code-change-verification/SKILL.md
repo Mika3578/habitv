@@ -5,9 +5,8 @@ description: Runs focused then full Maven validation and records evidence before
 
 # Code change verification
 
-Canonical build baseline and commands: [`docs/development.md`](../../../docs/development.md).
-Policy gates: [`AGENTS.md`](../../../AGENTS.md) and
-[`docs/development.md`](../../../docs/development.md). PR orchestration:
+Commands and CI names: [`docs/development.md`](../../../docs/development.md).
+Policy: [`AGENTS.md`](../../../AGENTS.md). PR orchestration:
 [pr-review](../pr-review/SKILL.md).
 
 ## Workflow
@@ -37,8 +36,8 @@ real-user functional test when runtime behavior changed
   developer convenience only and is **not** the Ready gate.
 - Record the exact command and outcome in the PR body. Do not claim success
   without actual output.
-- Real-user functional validation is separate; see
-  [`.agents/skills/pr-review/SKILL.md`](../../../.agents/skills/pr-review/SKILL.md).
+- Scratch outputs and local run configs belong in `_local/test_env/`.
+- Real-user functional validation is separate; see [pr-review](../pr-review/SKILL.md).
 
 ## Docs-only exemption
 

@@ -211,8 +211,9 @@ names (see [git-workflow](../.agents/skills/git-workflow/SKILL.md)).
 | Layer | Role |
 |-------|------|
 | Cursor **User Rules** (global) | Context-economy habits shared across repos — not duplicated here |
-| [`AGENTS.md`](../AGENTS.md) | Short project constitution (Java 8, providers, routing) |
-| `.cursor/rules/*.mdc` | File-scoped conventions (Java, JavaFX, tests); thin always-on pointers |
+| [`AGENTS.md`](../AGENTS.md) | Project constitution (Java 21, architecture, handoff, routing) |
+| [`CLAUDE.md`](../CLAUDE.md) | Claude Code entry; contents are `@AGENTS.md` only |
+| `.cursor/rules/*.mdc` | Thin always-on pointer (`habitv-core.mdc`) + file-scoped Java/JavaFX/tests |
 | [`.agents/skills/`](../.agents/skills/) | On-demand procedures (PR, bug, modernization, git text, …) |
 | `.cursor/skills/*/SKILL.md` | Thin stubs that point at `.agents/skills/` (required by policy checks) |
 | `docs/` | Technical reference; URLs/tool flags belong here, not long source comments |
@@ -225,11 +226,12 @@ Pull request orchestration lives in
 (not in the always-loaded `AGENTS.md` body).
 Live snapshots: `scripts/pr-gh-snapshot.sh` / `.ps1`.
 
-**Other agents:** Claude Code, Gemini CLI, Jules, Junie, Cline, Roo, Windsurf,
-Devin, and similar tools should read root `AGENTS.md` when supported. Portable
-skills live under `.agents/skills/`. **Aider:** pass `AGENTS.md` explicitly
-(for example `aider --read AGENTS.md`) rather than maintaining a separate
-`.aider.conf.yml` in the repository.
+**Other agents:** Claude Code loads root `CLAUDE.md` (`@AGENTS.md` only). Codex /
+Gemini CLI / Jules / Junie / Cline / Roo / Windsurf / Devin and similar tools
+should read root `AGENTS.md` when supported. Portable skills live under
+`.agents/skills/`. **Aider:** pass `AGENTS.md` explicitly (for example
+`aider --read AGENTS.md`) rather than maintaining a separate `.aider.conf.yml`
+in the repository. Maintainer-local notes: `_local/` (gitignored; English).
 
 **Cursor Cloud Agents — branch prefix:** In the Cursor Dashboard, open
 [Cloud Agents defaults](https://cursor.com/dashboard/cloud-agents#my-defaults)
