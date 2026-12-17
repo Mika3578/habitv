@@ -16,7 +16,9 @@ import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Ignore;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import com.dabi.habitv.api.plugin.api.PluginProviderDownloaderInterface;
 import com.dabi.habitv.api.plugin.dto.CategoryDTO;
@@ -34,6 +36,9 @@ import com.dabi.habitv.core.event.EpisodeStateEnum;
 import com.dabi.habitv.core.event.RetreiveEvent;
 
 public class DownloadTaskTest {
+
+	@Rule
+	public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
 	private DownloadTask task;
 
@@ -123,9 +128,8 @@ public class DownloadTaskTest {
 					final DownloaderPluginHolder downloadersr)
 					throws DownloadFailedException {
 				this.downloadParam = downloadParam;
-				assertEquals(
-						"episode1234567890123_channel_category_extension.tmp",
-						downloadParam.getDownloadOutput());
+				assertTrue(downloadParam.getDownloadOutput().endsWith(
+						"episode1234567890123_channel_category_extension.tmp"));
 
 				return processHolder;
 			}
@@ -135,10 +139,16 @@ public class DownloadTaskTest {
 				return DownloadableState.IMPOSSIBLE;
 			}
 		};
+		final String outputPattern;
+		try {
+			outputPattern = temporaryFolder.getRoot().getAbsolutePath()
+					+ File.separator
+					+ "#EPISODE_NAME§20#_#CHANNEL_NAME#_#TVSHOW_NAME#_#EXTENSION#";
+		} catch (RuntimeException e) {
+			throw e;
+		}
 		final DownloaderPluginHolder downloader = new DownloaderPluginHolder(
-				null, null, null,
-				"#EPISODE_NAME§20#_#CHANNEL_NAME#_#TVSHOW_NAME#_#EXTENSION#",
-				"indexDir", "bin", "plugins");
+				null, null, null, outputPattern, "indexDir", "bin", "plugins");
 		final Publisher<RetreiveEvent> publisher = new Publisher<>();
 		final Subscriber<RetreiveEvent> subscriber = new Subscriber<RetreiveEvent>() {
 
@@ -175,7 +185,8 @@ public class DownloadTaskTest {
 			}
 		};
 		publisher.attach(subscriber);
-		final DownloadedDAO downloadedDAO = new DownloadedDAO(category, ".") {
+		final DownloadedDAO downloadedDAO = new DownloadedDAO(category,
+				temporaryFolder.getRoot().getAbsolutePath()) {
 
 			@Override
 			public void addDownloadedFiles(final boolean manual,
