@@ -1,0 +1,80 @@
+name: Modernization task
+description: Tracked modernization or governance change for Habitv
+title: "chore: "
+labels:
+  - modernization
+  - tracker
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use English. One concern per tracker item. See `docs/modernization.md`.
+        Keep the title short and generic.
+
+  - type: input
+    id: scope_slug
+    attributes:
+      label: Scope slug
+      description: Short kebab-case scope
+      placeholder: java21
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: Concrete bullets of what is in scope
+      placeholder: |
+        -
+        -
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Motivation
+      description: Why this matters now
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      placeholder: |
+        - [ ]
+        - [ ]
+    validations:
+      required: true
+
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: Out of scope
+      description: What this item does not change
+
+  - type: textarea
+    id: validation
+    attributes:
+      label: Validation commands
+      description: Commands a reviewer can run
+      value: |
+        - `mvn -B -ntp -DskipTests validate`
+    validations:
+      required: true
+
+  - type: textarea
+    id: risk
+    attributes:
+      label: Risk
+      placeholder: |
+        - Existing:
+        - New:
+
+  - type: textarea
+    id: rollback
+    attributes:
+      label: Rollback
+      description: How to revert if this lands but causes regressions
