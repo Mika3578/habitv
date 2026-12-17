@@ -5,16 +5,20 @@ work lives in GitHub issues and PRs; this page records the chosen order and the
 reasoning behind each tooling decision. Sources consulted through December 2026
 are listed at the bottom.
 
-## Snapshot (December 2026)
+## Snapshot (2026-12-17)
 
 | Item | State |
 |------|--------|
 | Merge baseline on `develop` | **Java 21** + OpenJFX ([#237](https://github.com/Mika3578/habitv/pull/237) **merged**) |
 | JAXB Jakarta (`jakarta.xml.bind` 3.x) | **Merged** [#306](https://github.com/Mika3578/habitv/pull/306) |
-| Policy / packaging deferral docs | Merged [#302](https://github.com/Mika3578/habitv/pull/302), [#297](https://github.com/Mika3578/habitv/pull/297) |
-| yt-dlp structured options / mux suffix | Merged [#296](https://github.com/Mika3578/habitv/pull/296), [#301](https://github.com/Mika3578/habitv/pull/301) |
-| Linux jpackage CI artifacts | **Draft** [#319](https://github.com/Mika3578/habitv/pull/319) — restack on `develop` |
-| Download queue / refresh serialize | Open [#318](https://github.com/Mika3578/habitv/pull/318) (lifecycle F-01/F-02; rebase after #237) |
+| yt-dlp core UX / tool hardening | Issues [#167](https://github.com/Mika3578/habitv/issues/167), [#160](https://github.com/Mika3578/habitv/issues/160), [#169](https://github.com/Mika3578/habitv/issues/169), [#170](https://github.com/Mika3578/habitv/issues/170), [#256](https://github.com/Mika3578/habitv/issues/256) **closed**; [#296](https://github.com/Mika3578/habitv/pull/296), [#301](https://github.com/Mika3578/habitv/pull/301) merged |
+| Provider graceful-degradation umbrella | **Closed** [#175](https://github.com/Mika3578/habitv/issues/175) |
+| SBOM + OSV / CI gate / SemVer | Merged [#312](https://github.com/Mika3578/habitv/pull/312), [#262](https://github.com/Mika3578/habitv/pull/262), [#253](https://github.com/Mika3578/habitv/pull/253) |
+| Linux / Windows jpackage CI | **Draft** [#319](https://github.com/Mika3578/habitv/pull/319), [#352](https://github.com/Mika3578/habitv/pull/352) |
+| Update-manifest SHA-256 | Open [#310](https://github.com/Mika3578/habitv/pull/310) (feeds [#342](https://github.com/Mika3578/habitv/issues/342)) |
+| Release / installer verification | Open [#339](https://github.com/Mika3578/habitv/issues/339)–[#344](https://github.com/Mika3578/habitv/issues/344), [#341](https://github.com/Mika3578/habitv/issues/341) |
+| Download queue / refresh serialize | Open [#318](https://github.com/Mika3578/habitv/pull/318); media follow-ups Draft [#345](https://github.com/Mika3578/habitv/pull/345), [#346](https://github.com/Mika3578/habitv/pull/346) |
+| Quality helper setting | **Draft** [#317](https://github.com/Mika3578/habitv/pull/317) |
 | Next runtime target | **Java 25** after 21 soaks |
 
 ## Current direction (modernization program)
@@ -22,33 +26,44 @@ are listed at the bottom.
 Ordered migration: **JAXB Jakarta** and **Java 21 + OpenJFX** are on
 `develop` ([#306](https://github.com/Mika3578/habitv/pull/306),
 [#237](https://github.com/Mika3578/habitv/pull/237)). Active platform work is
-**packaging and distribution**, then yt-dlp UX and provider hygiene.
+**packaging, update-site, and release gates**.
 
 1. **Platform — packaging after Java 21**
    Runtime baseline is `release 21` with OpenJFX and packagers in the reactor.
    Confirm ruleset / required-check import matches
    `docs/github-rulesets/protect-develop.json` (maintainer). Leave Jakarta 4.x
-   Dependabot majors for separate review. Next: **jpackage** native installers
-   ([#173](https://github.com/Mika3578/habitv/issues/173)); Linux artifact CI is
-   Draft [#319](https://github.com/Mika3578/habitv/pull/319), then Windows/macOS
-   CI as separate PRs.
-2. **yt-dlp download UX** — structured options and mux-suffix validation landed
-   ([#296](https://github.com/Mika3578/habitv/pull/296), [#301](https://github.com/Mika3578/habitv/pull/301)).
-   Still open: configured tool paths ([#167](https://github.com/Mika3578/habitv/issues/167)),
-   single-file mux UX ([#160](https://github.com/Mika3578/habitv/issues/160)), binary
-   publish and Windows diagnostics, execution hardening ([#169](https://github.com/Mika3578/habitv/issues/169),
-   [#170](https://github.com/Mika3578/habitv/issues/170)). One concern per PR.
+   Dependabot majors for separate review. Next: land **jpackage** CI Drafts
+   [#319](https://github.com/Mika3578/habitv/pull/319) (Linux) and
+   [#352](https://github.com/Mika3578/habitv/pull/352) (Windows), then clean-host
+   installer checks ([#339](https://github.com/Mika3578/habitv/issues/339),
+   [#340](https://github.com/Mika3578/habitv/issues/340)) and RC gate
+   ([#344](https://github.com/Mika3578/habitv/issues/344)). Legacy packager
+   decision [#173](https://github.com/Mika3578/habitv/issues/173) is closed.
+2. **yt-dlp download UX** — core path, mux, and execution-hardening issues are
+   closed ([#167](https://github.com/Mika3578/habitv/issues/167),
+   [#160](https://github.com/Mika3578/habitv/issues/160),
+   [#169](https://github.com/Mika3578/habitv/issues/169),
+   [#170](https://github.com/Mika3578/habitv/issues/170)); structured options /
+   mux suffix landed ([#296](https://github.com/Mika3578/habitv/pull/296),
+   [#301](https://github.com/Mika3578/habitv/pull/301)). Remaining: quality
+   helper Draft [#317](https://github.com/Mika3578/habitv/pull/317). One
+   concern per PR.
 3. **Download lifecycle correctness** — Open [#318](https://github.com/Mika3578/habitv/pull/318)
-   covers refresh serialization and identity-keyed queue tasks (rebase on
-   current `develop`). Follow-ups (media existence check, episode
-   equals/identity category keys) stay single-concern PRs with offline tests.
-4. **Retire obsolete provider scrapers** — graceful degradation umbrella
-   ([#175](https://github.com/Mika3578/habitv/issues/175)); triage legacy provider
-   drafts; remove or disable modules that cannot be maintained.
+   covers refresh serialization and identity-keyed queue tasks. Follow-ups
+   (existing media, temp cleanup, dedup) are Draft [#345](https://github.com/Mika3578/habitv/pull/345),
+   [#346](https://github.com/Mika3578/habitv/pull/346) and issues
+   [#336](https://github.com/Mika3578/habitv/issues/336),
+   [#337](https://github.com/Mika3578/habitv/issues/337).
+4. **Retire obsolete provider scrapers** — umbrella
+   [#175](https://github.com/Mika3578/habitv/issues/175) **closed**. Keep
+   parking diagnostic drafts; do not batch-restore.
 5. **Build and CI hygiene** — Maven Wrapper, Enforcer, reproducible builds,
-   Spotless on a JDK 21 job, supply-chain and release automation (phases below).
+   Spotless, Scorecard, and release-please remain gaps; SBOM/OSV and the CI
+   gate already landed ([#312](https://github.com/Mika3578/habitv/pull/312),
+   [#262](https://github.com/Mika3578/habitv/pull/262)).
 6. **Selective provider restoration** — offline fixtures first, one module per
-   change, after platform and yt-dlp are stable ([#261](https://github.com/Mika3578/habitv/issues/261)).
+   change, after packaging and update-site work stabilize
+   ([#261](https://github.com/Mika3578/habitv/pull/261) merged).
 
 Console fat JAR remains supported; GUI shipping uses OpenJFX + `jpackage`.
 Compatibility jobs on other JDKs stay diagnostic; required `develop` checks
@@ -105,10 +120,11 @@ Java desktop Maven multi-module applications on an LTS baseline.
 
 ## Phased roadmap
 
-**Program order (2026):** packaging after Java 21 (g + Draft #319) → yt-dlp UX
-(b) → provider purge/restoration split (f) → supply chain and build tooling
-(c + d) → release/site republish (g). Phase (a) backlog hygiene continues in
-parallel. Phase (e) Java 21 vehicle is **merged**.
+**Program order (2026):** packaging after Java 21 (g + Drafts #319 / #352) →
+update-site checksums and republish (#310 / #341 / #342) → remaining yt-dlp /
+lifecycle polish (b) → provider restoration (f) → supply-chain and build
+tooling gaps (c + d). Phase (a) backlog hygiene continues in parallel. Phase
+(e) Java 21 vehicle is **merged**.
 
 One concern per task and one module per change remain the standing rules.
 Phases (a)–(g) below keep historical detail; execution follows the numbered
@@ -125,91 +141,65 @@ an explicit blocker, or closable. Rules for this phase:
   HEAD, threads resolved, mergeable, and squash.
 - Prefer finishing small PRs over starting new ones.
 
-Dated snapshot only (2026-12-03). Live triage belongs in open GitHub issues
+Dated snapshot only (2026-12-17). Live triage belongs in open GitHub issues
 and PRs; do not treat this table as a second backlog. Recommendation per PR:
 
 | PR | Topic | Recommendation |
 |----|-------|----------------|
-| [#284](https://github.com/Mika3578/habitv/pull/284) | grouped Maven minor/patch updates | Merged 2026-11-27 (squash `357fd91f`) |
-| [#280](https://github.com/Mika3578/habitv/pull/280) | grouped Maven update (superseded by #284) | Closed 2026-11-27 |
-| [#285](https://github.com/Mika3578/habitv/pull/285) | modernization roadmap docs | Superseded in part by #302 / this page; close or fold leftovers |
-| [#286](https://github.com/Mika3578/habitv/pull/286) | queued-download restart guard | Keep Draft; phase (b) vehicle for #256 |
-| [#287](https://github.com/Mika3578/habitv/pull/287) | JAXB plugin major bump | Closed; replaced by merged [#306](https://github.com/Mika3578/habitv/pull/306) |
-| [#214–#223](https://github.com/Mika3578/habitv/pulls), [#225](https://github.com/Mika3578/habitv/pull/225), [#228](https://github.com/Mika3578/habitv/pull/228) | provider feat drafts (closed 2026-12-12) | Closed unmerged; selective restore later via fresh PRs (#261). Branches kept until inventory delete pass |
-| [#224](https://github.com/Mika3578/habitv/pull/224), [#226](https://github.com/Mika3578/habitv/pull/226), [#227](https://github.com/Mika3578/habitv/pull/227), [#229](https://github.com/Mika3578/habitv/pull/229), [#230](https://github.com/Mika3578/habitv/pull/230), [#231](https://github.com/Mika3578/habitv/pull/231), [#233](https://github.com/Mika3578/habitv/pull/233), [#265](https://github.com/Mika3578/habitv/pull/265) | provider diagnostic drafts | Park for phase (f); rebase when that phase starts, or close when superseded |
-| [#225](https://github.com/Mika3578/habitv/pull/225) | RTBF provider | Closed with other stale feat drafts; restore later with fixtures |
-| [#235](https://github.com/Mika3578/habitv/pull/235) | category-tree logos | Low priority UI; finish or close later |
 | [#237](https://github.com/Mika3578/habitv/pull/237) | Java 21 + OpenJFX | **Merged** — baseline on `develop` |
-| [#318](https://github.com/Mika3578/habitv/pull/318) | refresh serialize / TaskMgr keys | Open lifecycle F-01/F-02; rebase on post-#237 `develop` |
-| [#319](https://github.com/Mika3578/habitv/pull/319) | Linux jpackage CI artifacts | Draft; restack on `develop`; no Release assets |
-| [#253](https://github.com/Mika3578/habitv/pull/253) | parent SemVer enforcement | Rebase after #262; finish — it implements #252 |
-| [#261](https://github.com/Mika3578/habitv/pull/261) | yt-dlp priority docs | Rebase; check overlap with `docs/providers.md`, then finish |
-| [#262](https://github.com/Mika3578/habitv/pull/262) | CI governance gate | Rebase and finish before #253; pairs with phase (c)/(d) gates |
-| [#263](https://github.com/Mika3578/habitv/pull/263) | sample channel ids | Low priority hygiene; finish or close |
-| [#266](https://github.com/Mika3578/habitv/pull/266) | agent policy slimming | Rebase, dispose review threads, return/keep Draft until the human Ready gate |
-| [#267](https://github.com/Mika3578/habitv/pull/267) | shell hook hardening | After #266; rebase, dispose threads, keep Draft |
-| [#269](https://github.com/Mika3578/habitv/pull/269) | dark mode | Platform-created head; keep on that head, low priority |
-| [#271](https://github.com/Mika3578/habitv/pull/271) | review/merge policy split | Rebase; finish |
-| [#272](https://github.com/Mika3578/habitv/pull/272) | versioning workflow input quoting | Rebase; finish (small CI correctness fix) |
-| [#279](https://github.com/Mika3578/habitv/pull/279) | tray message escaping | Rebase; finish |
-| [#282](https://github.com/Mika3578/habitv/pull/282) | episode row actions while loading | Rebase; recheck macOS; finish |
+| [#286](https://github.com/Mika3578/habitv/pull/286) | queued-download restart guard | **Merged** (closes #256) |
+| [#253](https://github.com/Mika3578/habitv/pull/253) | parent SemVer enforcement | **Merged** |
+| [#261](https://github.com/Mika3578/habitv/pull/261) | yt-dlp priority docs | **Merged** |
+| [#262](https://github.com/Mika3578/habitv/pull/262) | CI governance gate | **Merged** |
+| [#306](https://github.com/Mika3578/habitv/pull/306) | JAXB Jakarta | **Merged** |
+| [#312](https://github.com/Mika3578/habitv/pull/312) | CycloneDX SBOM + OSV | **Merged** (diagnostic) |
+| [#310](https://github.com/Mika3578/habitv/pull/310) | update-manifest SHA-256 | Open; pairs with #342 / #341 |
+| [#318](https://github.com/Mika3578/habitv/pull/318) | refresh serialize / TaskMgr keys | Open lifecycle; rebase as needed |
+| [#319](https://github.com/Mika3578/habitv/pull/319) | Linux jpackage CI artifacts | Draft; restack on `develop` |
+| [#352](https://github.com/Mika3578/habitv/pull/352) | Windows jpackage CI | Draft; restack on `develop` |
+| [#317](https://github.com/Mika3578/habitv/pull/317) | quality helper setting | Draft; after packaging soak |
+| [#345](https://github.com/Mika3578/habitv/pull/345), [#346](https://github.com/Mika3578/habitv/pull/346) | existing media / temp cleanup | Draft; single-concern lifecycle |
+| [#224](https://github.com/Mika3578/habitv/pull/224), [#226](https://github.com/Mika3578/habitv/pull/226), [#227](https://github.com/Mika3578/habitv/pull/227), [#233](https://github.com/Mika3578/habitv/pull/233) | provider diagnostic drafts | Park for phase (f) |
+| [#235](https://github.com/Mika3578/habitv/pull/235), [#269](https://github.com/Mika3578/habitv/pull/269) | UI extras | Low priority; finish or close later |
+| [#271](https://github.com/Mika3578/habitv/pull/271) | review/merge policy split | Draft; finish when ready |
+| Older hygiene / Dependabot / UI PRs | various | Prefer finishing small Ready PRs; close superseded drafts |
 
 ### Phase b — core download correctness
 
-Priority order (highest user impact first):
+**Landed:** [#256](https://github.com/Mika3578/habitv/issues/256) via
+[#286](https://github.com/Mika3578/habitv/pull/286);
+[#167](https://github.com/Mika3578/habitv/issues/167),
+[#160](https://github.com/Mika3578/habitv/issues/160),
+[#245](https://github.com/Mika3578/habitv/issues/245) closed.
 
-1. [#256](https://github.com/Mika3578/habitv/issues/256) — queued-download
-   restart NPE. Fix shape per the issue: validate state before constructing
-   `DownloadedDAO` in `EpisodeManager.restart`, and make the DAO defend its
-   invariants with a controlled technical error instead of an NPE. Add
-   deterministic offline tests for null, unresolved-placeholder, and valid
-   destination paths. Any runtime change stays in Draft until a real
-   application run is confirmed. Implementation in flight: PR
-   [#286](https://github.com/Mika3578/habitv/pull/286).
-2. [#167](https://github.com/Mika3578/habitv/issues/167) — pass the
-   configured tool location to the external tool argument list
-   (`--ffmpeg-location` equivalent). Small, testable, unblocks quality
-   settings.
-3. [#160](https://github.com/Mika3578/habitv/issues/160) — single-file mux
-   for split video/audio downloads. Larger; design first against yt-dlp
-   output templates, then implement with offline fixtures.
-4. Verify-and-close sweep: confirm [#245](https://github.com/Mika3578/habitv/issues/245)
-   (progress bar width) against merged PR
-   [#278](https://github.com/Mika3578/habitv/pull/278) and close with
-   evidence once confirmed.
+Remaining polish (one concern per PR):
+
+1. Quality helper setting — Draft [#317](https://github.com/Mika3578/habitv/pull/317).
+2. Lifecycle follow-ups — [#318](https://github.com/Mika3578/habitv/pull/318),
+   Drafts [#345](https://github.com/Mika3578/habitv/pull/345) /
+   [#346](https://github.com/Mika3578/habitv/pull/346), issues
+   [#336](https://github.com/Mika3578/habitv/issues/336) /
+   [#337](https://github.com/Mika3578/habitv/issues/337).
 
 ### Phase c — update and execution chain security
 
-1. [#169](https://github.com/Mika3578/habitv/issues/169) — launch external
-   tools with argument lists instead of a shell command string. Prerequisite
-   for #170 because argument lists remove most injection surface.
-2. [#170](https://github.com/Mika3578/habitv/issues/170) — sanitize tool
-   command strings in DEBUG and preflight logs.
-3. [#166](https://github.com/Mika3578/habitv/issues/166) — verify update
-   artifacts against the update manifest. Staged approach, current practice
-   for desktop updaters:
-   - Step 1: publish SHA-256 for every artifact in the update manifest and
-     verify before install (fail closed, no checksum means reject).
-   - Step 2: sign the manifest with an Ed25519/minisign key; ship the public
-     key in the application; serve the signed bytes unchanged; verify the
-     signature before parsing; keep download URLs out of the signed payload.
-   - Step 3: anti-downgrade — signed version binding and a monotonic
-     installed-version floor. Keep the private key in a controlled signing
-     place, never in CI or the repository.
-   - Practical tool: `minisign` (small, audited Ed25519) rather than cosign,
-     which targets container images.
-4. SBOM + open vulnerability scanning: generate a CycloneDX aggregate SBOM
-   with `cyclonedx-maven-plugin:makeAggregateBom` at release and on a weekly
-   schedule, then scan it with Google `osv-scanner` and upload SARIF to code
-   scanning. Keep Snyk as the commercial layer; OWASP dependency-check is
-   only worth its NVD-download cost if NVD-based reporting is explicitly
-   required.
-5. [OSSF Scorecard](https://github.com/ossf/scorecard-action) workflow:
-   pinned by commit SHA, `cache-mode: none`, `publish_results: true`
-   (requires `id-token: write`), weekly schedule. Improves the public
-   supply-chain posture signal and feeds the Scorecard badge.
-6. Land the CI governance gate (#262) so these checks become part of the
-   merge baseline instead of best effort.
+**Landed:** [#169](https://github.com/Mika3578/habitv/issues/169),
+[#170](https://github.com/Mika3578/habitv/issues/170),
+[#166](https://github.com/Mika3578/habitv/issues/166) closed as tracked
+work; diagnostic SBOM + OSV ([#312](https://github.com/Mika3578/habitv/pull/312));
+CI governance gate ([#262](https://github.com/Mika3578/habitv/pull/262)).
+
+Still open / staged:
+
+1. Publish and require SHA-256 in the update path — Open
+   [#310](https://github.com/Mika3578/habitv/pull/310) and
+   [#342](https://github.com/Mika3578/habitv/issues/342); then sync the
+   distribution site ([#341](https://github.com/Mika3578/habitv/issues/341)).
+2. Later signing steps (Ed25519/minisign, anti-downgrade) remain as documented
+   practice after checksums fail closed in production.
+3. [OSSF Scorecard](https://github.com/ossf/scorecard-action) workflow still
+   missing: pin by commit SHA, `cache-mode: none`, `publish_results: true`
+   (requires `id-token: write`), weekly schedule.
 
 ### Phase d — build tooling and quality gates
 
@@ -277,9 +267,9 @@ Remaining follow-ups (each its own PR):
 1. Confirm live GitHub ruleset contexts match
    `docs/github-rulesets/protect-develop.json` (maintainer).
 2. Review Jakarta 4.x Dependabot majors separately after 21 soaks.
-3. jpackage CI per OS ([#319](https://github.com/Mika3578/habitv/pull/319)
-   Linux first, then Windows/macOS); retire obsolete `${jdk.home}` packager
-   paths (#173) — see phase (g).
+3. jpackage CI per OS — Drafts [#319](https://github.com/Mika3578/habitv/pull/319)
+   (Linux) and [#352](https://github.com/Mika3578/habitv/pull/352) (Windows);
+   macOS later; #173 closed — see phase (g).
 4. Optional mechanical leftovers with OpenRewrite
    (`UpgradeToJava21` / later `UpgradeToJava25`) only when needed; prefer
    fixing libraries over sprinkling `--add-opens`.
@@ -287,9 +277,9 @@ Remaining follow-ups (each its own PR):
 
 ### Phase f — provider restoration
 
-Umbrella: [#175](https://github.com/Mika3578/habitv/issues/175) (graceful
-degradation of obsolete listing providers). Per-provider work, one module
-per change, offline fixtures first:
+Umbrella [#175](https://github.com/Mika3578/habitv/issues/175) is **closed**.
+Per-provider restoration remains last in program order: one module per
+change, offline fixtures first:
 
 - [#254](https://github.com/Mika3578/habitv/issues/254) TF1+ (in flight: PR
   [#265](https://github.com/Mika3578/habitv/pull/265))
@@ -317,15 +307,19 @@ per change, offline fixtures first:
 2. **Packaging** — `jpackage` native installers per OS (Windows MSI, macOS
    DMG 11+, Linux DEB/RPM on GTK3) built on their own runners, `jlink`
    runtime image with platform JavaFX jmods, Docker image for the console
-   fat JAR ([#173](https://github.com/Mika3578/habitv/issues/173)).
-   Packagers are already in the reactor after [#237](https://github.com/Mika3578/habitv/pull/237).
-   Land Linux CI artifacts via Draft [#319](https://github.com/Mika3578/habitv/pull/319),
-   then Windows/macOS as separate PRs; do not patch obsolete `jdk.home` paths.
-3. **Artifacts** — attach SHA-256 checksums (and later the signed manifest
-   from phase (c)) and the CycloneDX SBOM to each GitHub Release.
+   fat JAR. Packagers are in the reactor after
+   [#237](https://github.com/Mika3578/habitv/pull/237). In flight: Drafts
+   [#319](https://github.com/Mika3578/habitv/pull/319) (Linux) and
+   [#352](https://github.com/Mika3578/habitv/pull/352) (Windows); then
+   clean-host verification [#339](https://github.com/Mika3578/habitv/issues/339) /
+   [#340](https://github.com/Mika3578/habitv/issues/340) and RC gate
+   [#344](https://github.com/Mika3578/habitv/issues/344).
+3. **Artifacts** — attach SHA-256 checksums (Open
+   [#310](https://github.com/Mika3578/habitv/pull/310) / [#342](https://github.com/Mika3578/habitv/issues/342))
+   and the CycloneDX SBOM to each GitHub Release; signing later.
 4. **Update-site republish** (`Mika3578/habitv-repo`, GitHub Pages; last
-   published 2026-05-30). Maintainer-only; this repository cannot be pushed
-   to from CI. Needed:
+   published 2026-05-30; tracked by [#341](https://github.com/Mika3578/habitv/issues/341)).
+   Maintainer-only; this repository cannot be pushed to from CI. Needed:
    - Build the current plugin set and publish the full repository with the
      `static-repo-deploy` / `static-repo-publish` profiles into a local
      `habitv-repo` checkout (`scripts/static-repo/`; PowerShell wrappers use
@@ -347,29 +341,32 @@ per change, offline fixtures first:
   credentials — do not reuse; dedicated cleanup later.
 - Packagers `application/habiTv-linux` / `habiTv-windows` are in the reactor
   on Java 21 / OpenJFX; finish jpackage CI and installer verification in
-  phase (g) ([#173](https://github.com/Mika3578/habitv/issues/173),
-  Draft [#319](https://github.com/Mika3578/habitv/pull/319)).
+  phase (g) (Drafts [#319](https://github.com/Mika3578/habitv/pull/319),
+  [#352](https://github.com/Mika3578/habitv/pull/352); issues
+  [#339](https://github.com/Mika3578/habitv/issues/339)–[#344](https://github.com/Mika3578/habitv/issues/344)).
 - Shade duplicate-class warnings on fat JARs (JAXB/Activation overlap)
   are a known packaging smell, not a docs task.
 - Confirm live ruleset contexts stay aligned with
   `docs/github-rulesets/protect-develop.json` after the #237 flip
   (maintainer).
+- Maven Wrapper, Enforcer, Spotless, Scorecard, and release-please remain
+  phase (d)/(g) gaps.
 
 ## Sequencing notes
 
-- **Platform track:** #237 merged; packaging next (#319 / #173 / `jpackage`
-  per OS). Do not reopen Java 8 packaging paths.
-- **yt-dlp / download UX:** continue #167 / #160 / #169 / #170 as separate
-  PRs. Structured options and mux suffix already landed (#296, #301).
-- **Lifecycle:** rebase and land #318 when gates allow; then F-03..F-05 style
-  follow-ups with offline tests only.
-- **Providers:** purge obsolete scrapers before large restoration pushes;
-  phase (f) restoration is last in the program order.
+- **Platform track:** #237 merged; packaging next (#319 / #352 / `jpackage`
+  per OS, then #339 / #340 / #344). Do not reopen Java 8 packaging paths.
+- **Update site:** land #310 → #342 → #341 before broad provider restore.
+- **yt-dlp / download UX:** core issues closed; remaining polish is #317 and
+  lifecycle Drafts. Structured options and mux suffix already landed
+  (#296, #301).
+- **Lifecycle:** rebase and land #318 when gates allow; then #345 / #346 and
+  #336 / #337 with offline tests only.
+- **Providers:** umbrella #175 closed; phase (f) restoration is last in the
+  program order.
 - Phases (a) and open CI hygiene PRs proceed in parallel with packaging soak.
-- Phase (c) items 1–2 are small and unblock #166; (d) Spotless and similar
-  can land now that required CI uses JDK 21.
-- Everything in (c) and (d) is additive tooling — diagnostic CI first, then
-  required when green on `develop`.
+- Phase (d) Spotless / Wrapper / Enforcer can land now that required CI uses
+  JDK 21 — diagnostic first, then required when green on `develop`.
 - **Autonomy:** agents Draft and validate; humans merge, import rulesets, and
   own secrets / release publishing.
 
