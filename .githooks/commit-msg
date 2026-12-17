@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Local commit-msg hook: Conventional Commits + subject length.
+# Enable once per clone: git config core.hooksPath .githooks
+set -euo pipefail
+
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+if [[ -z "$ROOT" ]]; then
+  echo "commit-msg: not inside a git work tree"
+  exit 1
+fi
+
+MSG_FILE="${1:-}"
+if [[ -z "$MSG_FILE" || ! -f "$MSG_FILE" ]]; then
+  echo "commit-msg: missing commit message file"
+  exit 1
+fi
+
+MSG="$(cat "$MSG_FILE")"
+exec bash "$ROOT/scripts/validate-conventional-commit.sh" "$MSG"

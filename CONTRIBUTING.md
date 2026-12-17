@@ -36,6 +36,22 @@ Required scope, imperative subject, ≤ 72 characters.
 Allowed types: `feat`, `fix`, `refactor`, `perf`, `docs`, `test`,
 `chore`, `ci`, `build`, `style`, `revert`.
 
+### Local commit hook
+
+Enable once per clone so commits are checked locally:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+The hook runs `scripts/validate-conventional-commit.sh` (format and
+length only). Agents also run
+`scripts/validate-pr-public-git-text.sh` before marking a PR Ready.
+
+To reduce third-party PR description noise, disable Sourcery / cubic
+auto-summaries in their dashboards (see
+[`docs/github-rulesets/README.md`](docs/github-rulesets/README.md)).
+
 ## Validation
 
 Java baseline and build details: [`docs/development.md`](docs/development.md).

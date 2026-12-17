@@ -30,6 +30,23 @@ procedure and examples (loaded only when publishing git/PR text).
    evidence. Do not restate the diff or narrate runtime/provider behavior.
 5. On an existing PR whose head is a platform `cursor/...` branch: keep
    title/body generic; do not rename the PR head on GitHub (closes the PR).
+6. Before Ready, run
+   [`scripts/validate-pr-public-git-text.sh`](../../../scripts/validate-pr-public-git-text.sh)
+   (or `.ps1`) on the PR title, commit subjects, and body. Failure blocks
+   Ready until rewritten. Format and template only — no forbidden-word
+   lists.
+
+## Local commit hook
+
+Enable once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+`.githooks/commit-msg` runs
+[`scripts/validate-conventional-commit.sh`](../../../scripts/validate-conventional-commit.sh)
+(required scope, subject ≤ 72 characters).
 
 ## Branches
 
