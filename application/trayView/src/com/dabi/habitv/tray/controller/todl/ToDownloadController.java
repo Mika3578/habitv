@@ -124,6 +124,9 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 
 	private Collection<EpisodeDTO> currentEpisodes;
 
+	/** Incremented on the FX thread each time the episode list source changes. */
+	private int episodeLoadGeneration;
+
 	private TextField categoryFilter;
 
 	private Set<String> downloadedEpisodes;
@@ -628,6 +631,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 
 	private void emptyEpisodeList() {
 		ObservableList<EpisodeDTO> obsEp = FXCollections.observableArrayList();
+		episodeLoadGeneration++;
 		currentEpisodes = null;
 		episodeTableView.setPlaceholder(new Label(PLACEHOLDER_SELECT_CATEGORY));
 		episodeTableView.setItems(obsEp);
@@ -777,15 +781,22 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		downloadedEpisodes = resolvedDownloads == null ? java.util.Collections
 				.<String> emptySet() : resolvedDownloads;
 
+		final int loadGeneration = ++episodeLoadGeneration;
 		new Thread(new Runnable() {
 
 			@Override
 			public void run() {
-				currentEpisodes = getController().findEpisodeByCategory(category);
+				final Collection<EpisodeDTO> loaded = getController().findEpisodeByCategory(category);
 				Platform.runLater(new Runnable() {
 
 			        @Override
 			        public void run() {
+				        // Ignore a load that a newer category selection superseded.
+				        if (loadGeneration != episodeLoadGeneration) {
+					        return;
+				        }
+				        currentEpisodes = loaded == null
+						        ? java.util.Collections.<EpisodeDTO> emptyList() : loaded;
 				        initEpisodeItems(currentEpisodes);
 				        filterEpisodeListView("");
 			        }
