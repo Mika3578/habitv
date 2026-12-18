@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.apache.log4j.Logger;
 
+import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
 import com.dabi.habitv.api.plugin.exception.TechnicalException;
 
 public class TaskMgr<T extends AbstractTask<R>, R> {
@@ -38,11 +39,34 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 		this.category2PoolSize = category2PoolSize;
 	}
 
-	public void addTask(final Object object, final T task) {
-		addTask(object, task, DEFAULT);
+	public boolean addTask(final Object object, final T task) {
+		return addTask(object, task, DEFAULT);
 	}
 
-	public synchronized void addTask(final Object object, final T task, final String category) {
+	/**
+	 * Canonical map key so equal episode instances share one queue entry.
+	 */
+	static Object resolveTaskKey(final Object object) {
+		if (object instanceof EpisodeDTO) {
+			return EpisodeIdentity.fromEpisode((EpisodeDTO) object);
+		}
+		return object;
+	}
+
+	/**
+	 * @return true if {@code task} was submitted; false if an equivalent task is
+	 *         already queued or active (caller still gets that future via
+	 *         {@link AbstractTask#getResult()})
+	 */
+	public synchronized boolean addTask(final Object object, final T task, final String category) {
+		final Object key = resolveTaskKey(object);
+		final T existing = object2Task.get(key);
+		if (existing != null && existing.isQueuedOrActive()) {
+			LOG.info("Skipping duplicate task for " + object + " because an equivalent task is already queued or active");
+			final String shareCategory = existing.getCategory() != null ? existing.getCategory() : category;
+			task.addedTo(shareCategory, existing.getFuture());
+			return false;
+		}
 		task.adding();
 		ExecutorService executorService = category2ExecutorService.get(category);
 		if (executorService == null) {
@@ -56,11 +80,12 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 					+ category);
 		}
 		task.addedTo(category, executorService.submit(task));
-		object2Task.put(object, task);
+		object2Task.put(key, task);
+		return true;
 	}
 
 	public synchronized boolean hasQueuedOrActiveTask(final Object object) {
-		final T task = object2Task.get(object);
+		final T task = object2Task.get(resolveTaskKey(object));
 		return task != null && task.isQueuedOrActive();
 	}
 
@@ -92,10 +117,7 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 			@Override
 			public void afterExecute(final Runnable r, final Throwable t) {
 				super.afterExecute(r, t);
-				if (getActiveCount() <= 1) {
-					taskMgrListener.onAllTreatmentDone();
-				}
-
+				final boolean allDone;
 				synchronized (TaskMgr.this) {
 					Iterator<Entry<Object, T>> it = object2Task.entrySet().iterator();
 					while (it.hasNext()) {
@@ -103,6 +125,14 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 							it.remove();
 						}
 					}
+					// Snapshot under the monitor; listeners must re-check after
+					// we release (they may take EpisodeManager first).
+					allDone = getQueuedOrActiveTaskCount() == 0;
+				}
+				// Invoke outside the TaskMgr monitor to avoid lock-order
+				// deadlock with EpisodeManager -> TaskMgr callers.
+				if (allDone) {
+					taskMgrListener.onAllTreatmentDone();
 				}
 			}
 		};
@@ -136,11 +166,11 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 		}
 	}
 
-	public void cancelTask(Object object) {
-		T task = object2Task.get(object);
+	public synchronized void cancelTask(Object object) {
+		T task = object2Task.get(resolveTaskKey(object));
 		if (task != null) {
 			task.cancel();
 		}
 
 	}
-}
+}
