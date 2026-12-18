@@ -160,15 +160,6 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		}
 	}
 
-	private synchronized void drainPendingRefresh() {
-		final Map<String, CategoryDTO> pending = pendingRefreshCategories;
-		pendingRefreshCategories = null;
-		if (pending != null) {
-			LOG.info("Running coalesced pending refresh");
-			retreiveEpisode(pending);
-		}
-	}
-
 	private TaskMgrListener buildExportTaskMgrListener() {
 		return new TaskMgrListener() {
 
@@ -224,10 +215,16 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 
 			@Override
 			public void onAllTreatmentDone() {
+				final Map<String, CategoryDTO> pending;
 				synchronized (EpisodeManager.this) {
 					searchCycleActive = false;
 					searchPublisher.addNews(new SearchEvent(SearchStateEnum.ALL_SEARCH_DONE));
-					drainPendingRefresh();
+					pending = pendingRefreshCategories;
+					pendingRefreshCategories = null;
+				}
+				if (pending != null) {
+					LOG.info("Running coalesced pending refresh");
+					retreiveEpisode(pending);
 				}
 			}
 		};

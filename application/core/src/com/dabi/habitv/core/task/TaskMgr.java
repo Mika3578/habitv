@@ -117,6 +117,7 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 			@Override
 			public void afterExecute(final Runnable r, final Throwable t) {
 				super.afterExecute(r, t);
+				final boolean allDone;
 				synchronized (TaskMgr.this) {
 					Iterator<Entry<Object, T>> it = object2Task.entrySet().iterator();
 					while (it.hasNext()) {
@@ -126,9 +127,12 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 					}
 					// Fire only when nothing remains queued or active so a
 					// newly admitted task cannot race past ALL_*_DONE.
-					if (getQueuedOrActiveTaskCount() == 0) {
-						taskMgrListener.onAllTreatmentDone();
-					}
+					allDone = getQueuedOrActiveTaskCount() == 0;
+				}
+				// Invoke outside the TaskMgr monitor: listeners may take other
+				// locks (e.g. EpisodeManager) that already call back into us.
+				if (allDone) {
+					taskMgrListener.onAllTreatmentDone();
 				}
 			}
 		};
