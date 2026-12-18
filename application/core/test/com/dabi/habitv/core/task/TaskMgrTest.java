@@ -475,8 +475,8 @@ public class TaskMgrTest {
 					TaskMgr.resolveTaskKey(equalOtherInstance));
 		} finally {
 			release.countDown();
+			taskMgr.shutdownNow();
 		}
-		taskMgr.shutdownNow();
 	}
 
 	@Test
@@ -501,8 +501,8 @@ public class TaskMgrTest {
 			}, 2000));
 		} finally {
 			release.countDown();
+			taskMgr.shutdownNow();
 		}
-		taskMgr.shutdownNow();
 	}
 
 	@Test
@@ -590,18 +590,19 @@ public class TaskMgrTest {
 			assertTrue(secondTask.isQueuedOrActive());
 			assertTrue(taskMgr.addTask(otherCategory, otherCategoryTask));
 			assertTrue(taskMgr.hasQueuedOrActiveTask(otherCategory));
+			release.countDown();
+			assertTrue(waitForCondition(new Callable<Boolean>() {
+				@Override
+				public Boolean call() {
+					return otherCategoryStarted.get() == 1;
+				}
+			}, 2000));
+			assertEquals(0, secondStarted.get());
+			assertEquals(1, otherCategoryStarted.get());
 		} finally {
 			release.countDown();
+			taskMgr.shutdownNow();
 		}
-		assertTrue(waitForCondition(new Callable<Boolean>() {
-			@Override
-			public Boolean call() {
-				return otherCategoryStarted.get() == 1;
-			}
-		}, 2000));
-		taskMgr.shutdownNow();
-		assertEquals(0, secondStarted.get());
-		assertEquals(1, otherCategoryStarted.get());
 	}
 
 }
