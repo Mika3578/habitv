@@ -95,24 +95,39 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		this.maxAttempts = maxAttempts;
 	}
 
-	void retreiveEpisode(final Map<String, CategoryDTO> categoriesToGrab) {
+	synchronized void retreiveEpisode(final Map<String, CategoryDTO> categoriesToGrab) {
 		Collection<PluginProviderInterface> providerPlugins = getProviderPluginHolder().getPlugins();
-		searchPublisher.addNews(new SearchEvent(SearchStateEnum.STARTING, String.valueOf(providerPlugins.size())));
-		boolean oneTask = false;
+		boolean skippedOverlap = false;
+		final List<PluginProviderInterface> providersToSearch = new ArrayList<>();
+		final List<Set<CategoryDTO>> categoriesToSearch = new ArrayList<>();
 		for (final PluginProviderInterface provider : providerPlugins) {
 			CategoryDTO categoryPlugin = categoriesToGrab.get(provider.getName());
 			if (categoryPlugin != null) {
 				final Set<CategoryDTO> categories = categoryPlugin.getSubCategories();
 				if (categories != null && !categories.isEmpty()) {
-					searchMgr.addTask(categories, new SearchTask(provider, categories, this, searchPublisher, retreivePublisher,
-							downloader, exporter));
-					oneTask = true;
+					final String providerKey = provider.getName();
+					if (searchMgr.hasQueuedOrActiveTask(providerKey)) {
+						LOG.info("Skipping overlapping refresh for provider " + providerKey);
+						skippedOverlap = true;
+						continue;
+					}
+					providersToSearch.add(provider);
+					categoriesToSearch.add(categories);
 				} else {
 					searchPublisher.addNews(new SearchEvent(provider.getName(), SearchStateEnum.DONE));
 				}
 			}
 		}
-		if (!oneTask) {
+		if (!providersToSearch.isEmpty()) {
+			searchPublisher.addNews(new SearchEvent(SearchStateEnum.STARTING,
+					String.valueOf(providersToSearch.size())));
+			for (int i = 0; i < providersToSearch.size(); i++) {
+				final PluginProviderInterface provider = providersToSearch.get(i);
+				searchMgr.addTask(provider.getName(),
+						new SearchTask(provider, categoriesToSearch.get(i), this, searchPublisher,
+								retreivePublisher, downloader, exporter));
+			}
+		} else if (!skippedOverlap) {
 			searchPublisher.addNews(new SearchEvent(SearchStateEnum.ALL_SEARCH_DONE));
 		}
 	}
