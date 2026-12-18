@@ -95,23 +95,25 @@ public class EpisodeManagerRefreshSerializationTest {
 		});
 		final Map<String, CategoryDTO> categoriesToGrab = buildCategoriesToGrab();
 		episodeManager.retreiveEpisode(categoriesToGrab);
-		assertTrue("first refresh should reach provider findEpisode",
-				enteredFindEpisode.await(5, TimeUnit.SECONDS));
-		assertEquals(1, findEpisodeCalls.get());
-		assertTrue(searchStates.contains(SearchStateEnum.STARTING));
-		final int startingBeforeOverlap = countStates(searchStates, SearchStateEnum.STARTING);
+		try {
+			assertTrue("first refresh should reach provider findEpisode",
+					enteredFindEpisode.await(5, TimeUnit.SECONDS));
+			assertEquals(1, findEpisodeCalls.get());
+			assertTrue(searchStates.contains(SearchStateEnum.STARTING));
+			final int startingBeforeOverlap = countStates(searchStates, SearchStateEnum.STARTING);
 
-		episodeManager.retreiveEpisode(categoriesToGrab);
-		assertEquals("overlapping refresh must not enqueue a second search", 1,
-				findEpisodeCalls.get());
-		assertFalse("second SearchTask must not reach findEpisode while first is active",
-				secondFindEpisode.await(200, TimeUnit.MILLISECONDS));
-		assertEquals(1, findEpisodeCalls.get());
-		assertEquals("full skip must not publish another STARTING", startingBeforeOverlap,
-				countStates(searchStates, SearchStateEnum.STARTING));
-		assertFalse(searchStates.contains(SearchStateEnum.ALL_SEARCH_DONE));
-
-		releaseFindEpisode.countDown();
+			episodeManager.retreiveEpisode(categoriesToGrab);
+			assertEquals("overlapping refresh must not enqueue a second search", 1,
+					findEpisodeCalls.get());
+			assertFalse("second SearchTask must not reach findEpisode while first is active",
+					secondFindEpisode.await(200, TimeUnit.MILLISECONDS));
+			assertEquals(1, findEpisodeCalls.get());
+			assertEquals("full skip must not publish another STARTING", startingBeforeOverlap,
+					countStates(searchStates, SearchStateEnum.STARTING));
+			assertFalse(searchStates.contains(SearchStateEnum.ALL_SEARCH_DONE));
+		} finally {
+			releaseFindEpisode.countDown();
+		}
 		assertTrue("first SearchTask should complete after release",
 				firstSearchTaskDone.await(5, TimeUnit.SECONDS));
 		assertEquals("skipped overlap must not leave a deferred second search", 1,

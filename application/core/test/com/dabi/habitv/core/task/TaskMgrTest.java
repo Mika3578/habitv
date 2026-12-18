@@ -455,9 +455,9 @@ public class TaskMgrTest {
 		final CountDownLatch entered = new CountDownLatch(1);
 		final CountDownLatch release = new CountDownLatch(1);
 		final AbstractTask<Object> task = buildLatchTask("identity-task", entered, release);
-		taskMgr.addTask(first, task);
-		assertTrue(entered.await(5, TimeUnit.SECONDS));
 		try {
+			taskMgr.addTask(first, task);
+			assertTrue(entered.await(5, TimeUnit.SECONDS));
 			assertTrue(taskMgr.hasQueuedOrActiveTask(equalOtherInstance));
 			assertEquals(EpisodeIdentity.fromEpisode(first),
 					TaskMgr.resolveTaskKey(equalOtherInstance));
@@ -477,9 +477,9 @@ public class TaskMgrTest {
 		final CountDownLatch entered = new CountDownLatch(1);
 		final CountDownLatch release = new CountDownLatch(1);
 		final AbstractTask<Object> task = buildLatchTask("cancel-identity-task", entered, release);
-		taskMgr.addTask(first, task);
-		assertTrue(entered.await(5, TimeUnit.SECONDS));
 		try {
+			taskMgr.addTask(first, task);
+			assertTrue(entered.await(5, TimeUnit.SECONDS));
 			taskMgr.cancelTask(equalOtherInstance);
 			assertTrue(waitForCondition(new Callable<Boolean>() {
 				@Override
@@ -545,9 +545,9 @@ public class TaskMgrTest {
 				return "duplicate-identity-task";
 			}
 		};
-		taskMgr.addTask(first, firstTask);
-		assertTrue(entered.await(5, TimeUnit.SECONDS));
 		try {
+			taskMgr.addTask(first, firstTask);
+			assertTrue(entered.await(5, TimeUnit.SECONDS));
 			assertFalse(taskMgr.addTask(equalOtherInstance, secondTask));
 			assertEquals(1, runCount.get());
 			assertEquals(0, secondStarted.get());
