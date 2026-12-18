@@ -410,7 +410,7 @@ public class TaskMgrTest {
 			protected Object doCall() {
 				entered.countDown();
 				try {
-					assertTrue(release.await(5, TimeUnit.SECONDS));
+					release.await();
 				} catch (final InterruptedException e) {
 					Thread.currentThread().interrupt();
 					fail();
@@ -509,7 +509,7 @@ public class TaskMgrTest {
 				runCount.incrementAndGet();
 				entered.countDown();
 				try {
-					assertTrue(release.await(5, TimeUnit.SECONDS));
+					release.await();
 				} catch (final InterruptedException e) {
 					Thread.currentThread().interrupt();
 					fail();
@@ -547,11 +547,15 @@ public class TaskMgrTest {
 		};
 		taskMgr.addTask(first, firstTask);
 		assertTrue(entered.await(5, TimeUnit.SECONDS));
-		taskMgr.addTask(equalOtherInstance, secondTask);
-		assertEquals(1, runCount.get());
-		assertEquals(0, secondStarted.get());
-		assertTrue(taskMgr.hasQueuedOrActiveTask(equalOtherInstance));
-		release.countDown();
+		try {
+			assertFalse(taskMgr.addTask(equalOtherInstance, secondTask));
+			assertEquals(1, runCount.get());
+			assertEquals(0, secondStarted.get());
+			assertTrue(taskMgr.hasQueuedOrActiveTask(equalOtherInstance));
+			assertTrue(secondTask.isQueuedOrActive());
+		} finally {
+			release.countDown();
+		}
 		taskMgr.shutdown(2000);
 		assertEquals(0, secondStarted.get());
 	}

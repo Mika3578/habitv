@@ -39,8 +39,8 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 		this.category2PoolSize = category2PoolSize;
 	}
 
-	public void addTask(final Object object, final T task) {
-		addTask(object, task, DEFAULT);
+	public boolean addTask(final Object object, final T task) {
+		return addTask(object, task, DEFAULT);
 	}
 
 	/**
@@ -53,12 +53,19 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 		return object;
 	}
 
-	public synchronized void addTask(final Object object, final T task, final String category) {
+	/**
+	 * @return true if {@code task} was submitted; false if an equivalent task is
+	 *         already queued or active (caller still gets that future via
+	 *         {@link AbstractTask#getResult()})
+	 */
+	public synchronized boolean addTask(final Object object, final T task, final String category) {
 		final Object key = resolveTaskKey(object);
 		final T existing = object2Task.get(key);
 		if (existing != null && existing.isQueuedOrActive()) {
 			LOG.info("Skipping duplicate task for " + object + " because an equivalent task is already queued or active");
-			return;
+			final String shareCategory = existing.getCategory() != null ? existing.getCategory() : category;
+			task.addedTo(shareCategory, existing.getFuture());
+			return false;
 		}
 		task.adding();
 		ExecutorService executorService = category2ExecutorService.get(category);
@@ -74,6 +81,7 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 		}
 		task.addedTo(category, executorService.submit(task));
 		object2Task.put(key, task);
+		return true;
 	}
 
 	public synchronized boolean hasQueuedOrActiveTask(final Object object) {

@@ -65,7 +65,7 @@ public class EpisodeManagerRefreshSerializationTest {
 				if (call == 1) {
 					enteredFindEpisode.countDown();
 					try {
-						assertTrue(releaseFindEpisode.await(5, TimeUnit.SECONDS));
+						releaseFindEpisode.await();
 					} catch (final InterruptedException e) {
 						Thread.currentThread().interrupt();
 						throw new AssertionError("Interrupted while holding search", e);

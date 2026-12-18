@@ -71,6 +71,10 @@ abstract class AbstractTask<R> implements Callable<R> {
 		this.future = future;
 	}
 
+	final Future<R> getFuture() {
+		return future;
+	}
+
 	void waitEndOfTreatment() {
 		getResult();
 	}

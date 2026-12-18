@@ -100,6 +100,7 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		boolean skippedOverlap = false;
 		final List<PluginProviderInterface> providersToSearch = new ArrayList<>();
 		final List<Set<CategoryDTO>> categoriesToSearch = new ArrayList<>();
+		final List<String> emptyProviderNames = new ArrayList<>();
 		for (final PluginProviderInterface provider : providerPlugins) {
 			CategoryDTO categoryPlugin = categoriesToGrab.get(provider.getName());
 			if (categoryPlugin != null) {
@@ -114,13 +115,20 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 					providersToSearch.add(provider);
 					categoriesToSearch.add(categories);
 				} else {
-					searchPublisher.addNews(new SearchEvent(provider.getName(), SearchStateEnum.DONE));
+					emptyProviderNames.add(provider.getName());
 				}
 			}
 		}
 		if (!providersToSearch.isEmpty()) {
-			searchPublisher.addNews(new SearchEvent(SearchStateEnum.STARTING,
-					String.valueOf(providersToSearch.size())));
+			// Fresh cycle only: STARTING then empty DONEs, then enqueue. Partial
+			// overlap skips STARTING so leftover DONEs cannot reset/complete the UI bar.
+			if (!skippedOverlap) {
+				searchPublisher.addNews(new SearchEvent(SearchStateEnum.STARTING,
+						String.valueOf(providersToSearch.size() + emptyProviderNames.size())));
+				for (final String emptyProvider : emptyProviderNames) {
+					searchPublisher.addNews(new SearchEvent(emptyProvider, SearchStateEnum.DONE));
+				}
+			}
 			for (int i = 0; i < providersToSearch.size(); i++) {
 				final PluginProviderInterface provider = providersToSearch.get(i);
 				searchMgr.addTask(provider.getName(),
@@ -128,6 +136,13 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 								retreivePublisher, downloader, exporter));
 			}
 		} else if (!skippedOverlap) {
+			if (!emptyProviderNames.isEmpty()) {
+				searchPublisher.addNews(new SearchEvent(SearchStateEnum.STARTING,
+						String.valueOf(emptyProviderNames.size())));
+				for (final String emptyProvider : emptyProviderNames) {
+					searchPublisher.addNews(new SearchEvent(emptyProvider, SearchStateEnum.DONE));
+				}
+			}
 			searchPublisher.addNews(new SearchEvent(SearchStateEnum.ALL_SEARCH_DONE));
 		}
 	}
@@ -194,7 +209,9 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 
 	@Override
 	public TaskAdResult addDownloadTask(final DownloadTask downloadTask, final String channel) {
-		downloadMgr.addTask(downloadTask.getEpisode(), downloadTask, DOWNLOAD_POOL_CATEGORY);
+		if (!downloadMgr.addTask(downloadTask.getEpisode(), downloadTask, DOWNLOAD_POOL_CATEGORY)) {
+			return new TaskAdResult(TaskState.ALREADY_ADD);
+		}
 		return new TaskAdResult(TaskState.ADDED);
 	}
 
@@ -286,8 +303,12 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 				}
 			});
 			runningRetreiveTasks.add(retreiveTask.getEpisode().hashCode());
-			retreiveMgr.addTask(retreiveTask.getEpisode(), retreiveTask);
-			state = TaskState.ADDED;
+			if (!retreiveMgr.addTask(retreiveTask.getEpisode(), retreiveTask)) {
+				runningRetreiveTasks.remove(retreiveTask.getEpisode().hashCode());
+				state = TaskState.ALREADY_ADD;
+			} else {
+				state = TaskState.ADDED;
+			}
 		} else {
 			state = TaskState.ALREADY_ADD;
 		}
@@ -300,7 +321,9 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 
 	@Override
 	public TaskAdResult addExportTask(final ExportTask exportTask, final String category) {
-		exportMgr.addTask(exportTask.getEpisode(), exportTask, category);
+		if (!exportMgr.addTask(exportTask.getEpisode(), exportTask, category)) {
+			return new TaskAdResult(TaskState.ALREADY_ADD);
+		}
 		final EpisodeExportState episodeExportState = new EpisodeExportState(exportTask.getEpisode(), exportTask.getRank());
 		exportDAO.addExportStep(episodeExportState);
 		exportTask.setListener(new TaskListener() {
@@ -406,8 +429,8 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 	}
 
 	public void cancelTask(EpisodeDTO episode) {
-		retreiveMgr.cancelTask(episode);
 		downloadMgr.cancelTask(episode);
 		exportMgr.cancelTask(episode);
+		retreiveMgr.cancelTask(episode);
 	}
 }
