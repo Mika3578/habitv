@@ -125,12 +125,12 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 							it.remove();
 						}
 					}
-					// Fire only when nothing remains queued or active so a
-					// newly admitted task cannot race past ALL_*_DONE.
+					// Snapshot under the monitor; listeners must re-check after
+					// we release (they may take EpisodeManager first).
 					allDone = getQueuedOrActiveTaskCount() == 0;
 				}
-				// Invoke outside the TaskMgr monitor: listeners may take other
-				// locks (e.g. EpisodeManager) that already call back into us.
+				// Invoke outside the TaskMgr monitor to avoid lock-order
+				// deadlock with EpisodeManager -> TaskMgr callers.
 				if (allDone) {
 					taskMgrListener.onAllTreatmentDone();
 				}

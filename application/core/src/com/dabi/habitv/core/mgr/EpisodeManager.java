@@ -200,6 +200,11 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 
 			@Override
 			public void onAllTreatmentDone() {
+				// Re-check after TaskMgr released its monitor: a new retrieve
+				// may have been admitted in the gap.
+				if (retreiveMgr.getQueuedOrActiveTaskCount() > 0) {
+					return;
+				}
 				searchPublisher.addNews(new SearchEvent(SearchStateEnum.ALL_RETREIVE_DONE));
 			}
 		};
@@ -215,16 +220,24 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 
 			@Override
 			public void onAllTreatmentDone() {
-				final Map<String, CategoryDTO> pending;
 				synchronized (EpisodeManager.this) {
+					// Re-check under EpisodeManager then TaskMgr (safe lock
+					// order) so ALL_SEARCH_DONE is not published if addTask
+					// won the gap after TaskMgr released its monitor.
+					if (searchMgr.getQueuedOrActiveTaskCount() > 0) {
+						return;
+					}
 					searchCycleActive = false;
 					searchPublisher.addNews(new SearchEvent(SearchStateEnum.ALL_SEARCH_DONE));
-					pending = pendingRefreshCategories;
+					final Map<String, CategoryDTO> pending = pendingRefreshCategories;
 					pendingRefreshCategories = null;
-				}
-				if (pending != null) {
-					LOG.info("Running coalesced pending refresh");
-					retreiveEpisode(pending);
+					if (pending != null) {
+						LOG.info("Running coalesced pending refresh");
+						// Reentrant: keep EpisodeManager locked so a concurrent
+						// manual refresh cannot overwrite pending with a stale
+						// snapshot while we start the coalesced cycle.
+						retreiveEpisode(pending);
+					}
 				}
 			}
 		};
