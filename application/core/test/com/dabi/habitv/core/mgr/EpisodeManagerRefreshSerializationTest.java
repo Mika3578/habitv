@@ -29,8 +29,8 @@ import com.dabi.habitv.core.event.SearchEvent;
 import com.dabi.habitv.core.event.SearchStateEnum;
 
 /**
- * Overlapping refresh cycles must not start a second SearchTask for the same
- * provider while one is still queued or active. Offline and latch-driven.
+ * Overlapping refresh cycles must not start a second SearchTask while a search
+ * cycle is active; one pending refresh is coalesced after ALL_SEARCH_DONE.
  */
 public class EpisodeManagerRefreshSerializationTest {
 
@@ -88,7 +88,8 @@ public class EpisodeManagerRefreshSerializationTest {
 			@Override
 			public void update(final SearchEvent event) {
 				searchStates.add(event.getState());
-				if (event.getState() == SearchStateEnum.ALL_SEARCH_DONE) {
+				if (event.getState() == SearchStateEnum.ALL_SEARCH_DONE
+						&& findEpisodeCalls.get() >= 1) {
 					firstSearchTaskDone.countDown();
 				}
 			}
@@ -103,7 +104,7 @@ public class EpisodeManagerRefreshSerializationTest {
 			final int startingBeforeOverlap = countStates(searchStates, SearchStateEnum.STARTING);
 
 			episodeManager.retreiveEpisode(categoriesToGrab);
-			assertEquals("overlapping refresh must not enqueue a second search", 1,
+			assertEquals("overlapping refresh must not enqueue a second search yet", 1,
 					findEpisodeCalls.get());
 			assertFalse("second SearchTask must not reach findEpisode while first is active",
 					secondFindEpisode.await(200, TimeUnit.MILLISECONDS));
@@ -116,9 +117,9 @@ public class EpisodeManagerRefreshSerializationTest {
 		}
 		assertTrue("first SearchTask should complete after release",
 				firstSearchTaskDone.await(5, TimeUnit.SECONDS));
-		assertEquals("skipped overlap must not leave a deferred second search", 1,
-				findEpisodeCalls.get());
-		assertFalse(secondFindEpisode.await(50, TimeUnit.MILLISECONDS));
+		assertTrue("coalesced pending refresh must run after ALL_SEARCH_DONE",
+				secondFindEpisode.await(5, TimeUnit.SECONDS));
+		assertEquals(2, findEpisodeCalls.get());
 	}
 
 	private static int countStates(final List<SearchStateEnum> states, final SearchStateEnum wanted) {
@@ -131,7 +132,7 @@ public class EpisodeManagerRefreshSerializationTest {
 		return count;
 	}
 
-		@Test
+	@Test
 	public void retreiveEpisodeAllowsRefreshAfterSearchCompletes() throws Exception {
 		final CountDownLatch firstFindEpisode = new CountDownLatch(1);
 		final CountDownLatch firstSearchTaskDone = new CountDownLatch(1);
@@ -180,10 +181,10 @@ public class EpisodeManagerRefreshSerializationTest {
 		episodeManager.retreiveEpisode(categoriesToGrab);
 		assertTrue("a later refresh must be allowed after the first search finishes",
 				secondFindEpisode.await(5, TimeUnit.SECONDS));
-		assertTrue(findEpisodeCalls.get() >= 2);
+		assertEquals(2, findEpisodeCalls.get());
 	}
 
-private static EpisodeManager buildEpisodeManager(final PluginProviderInterface provider,
+	private static EpisodeManager buildEpisodeManager(final PluginProviderInterface provider,
 			final String indexDirRel) {
 		final String indexDir = new File(indexDirRel).getAbsolutePath();
 		final HashMap<String, PluginProviderInterface> providers = new HashMap<>();

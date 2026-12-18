@@ -73,6 +73,18 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 
 	private final Integer maxAttempts;
 
+	/**
+	 * True from enqueue/STARTING until {@link SearchStateEnum#ALL_SEARCH_DONE}.
+	 * Closes the gap between the last search Future completing and the UI event.
+	 */
+	private boolean searchCycleActive;
+
+	/**
+	 * At most one coalesced refresh retained while a search cycle is active.
+	 * Latest overlapping request wins; drained after ALL_SEARCH_DONE.
+	 */
+	private Map<String, CategoryDTO> pendingRefreshCategories;
+
 	EpisodeManager(final DownloaderPluginHolder downloader, final ExporterPluginHolder exporter,
 			final ProviderPluginHolder providerPluginHolder, final Map<String, Integer> taskName2PoolSize,
 			final Integer maxAttempts, final int maxConcurrentDownloads, String appDir) {
@@ -97,7 +109,7 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 
 	synchronized void retreiveEpisode(final Map<String, CategoryDTO> categoriesToGrab) {
 		Collection<PluginProviderInterface> providerPlugins = getProviderPluginHolder().getPlugins();
-		boolean skippedOverlap = false;
+		boolean overlap = searchCycleActive;
 		final List<PluginProviderInterface> providersToSearch = new ArrayList<>();
 		final List<Set<CategoryDTO>> categoriesToSearch = new ArrayList<>();
 		final List<String> emptyProviderNames = new ArrayList<>();
@@ -108,9 +120,8 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 				if (categories != null && !categories.isEmpty()) {
 					final String providerKey = provider.getName();
 					if (searchMgr.hasQueuedOrActiveTask(providerKey)) {
-						LOG.info("Skipping overlapping refresh for provider " + providerKey);
-						skippedOverlap = true;
-						continue;
+						overlap = true;
+						break;
 					}
 					providersToSearch.add(provider);
 					categoriesToSearch.add(categories);
@@ -119,15 +130,17 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 				}
 			}
 		}
+		if (overlap) {
+			LOG.info("Deferring overlapping refresh until the active search cycle finishes");
+			pendingRefreshCategories = new HashMap<String, CategoryDTO>(categoriesToGrab);
+			return;
+		}
 		if (!providersToSearch.isEmpty()) {
-			// Fresh cycle only: STARTING then empty DONEs, then enqueue. Partial
-			// overlap skips STARTING so leftover DONEs cannot reset/complete the UI bar.
-			if (!skippedOverlap) {
-				searchPublisher.addNews(new SearchEvent(SearchStateEnum.STARTING,
-						String.valueOf(providersToSearch.size() + emptyProviderNames.size())));
-				for (final String emptyProvider : emptyProviderNames) {
-					searchPublisher.addNews(new SearchEvent(emptyProvider, SearchStateEnum.DONE));
-				}
+			searchCycleActive = true;
+			searchPublisher.addNews(new SearchEvent(SearchStateEnum.STARTING,
+					String.valueOf(providersToSearch.size() + emptyProviderNames.size())));
+			for (final String emptyProvider : emptyProviderNames) {
+				searchPublisher.addNews(new SearchEvent(emptyProvider, SearchStateEnum.DONE));
 			}
 			for (int i = 0; i < providersToSearch.size(); i++) {
 				final PluginProviderInterface provider = providersToSearch.get(i);
@@ -135,7 +148,7 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 						new SearchTask(provider, categoriesToSearch.get(i), this, searchPublisher,
 								retreivePublisher, downloader, exporter));
 			}
-		} else if (!skippedOverlap) {
+		} else {
 			if (!emptyProviderNames.isEmpty()) {
 				searchPublisher.addNews(new SearchEvent(SearchStateEnum.STARTING,
 						String.valueOf(emptyProviderNames.size())));
@@ -144,6 +157,15 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 				}
 			}
 			searchPublisher.addNews(new SearchEvent(SearchStateEnum.ALL_SEARCH_DONE));
+		}
+	}
+
+	private synchronized void drainPendingRefresh() {
+		final Map<String, CategoryDTO> pending = pendingRefreshCategories;
+		pendingRefreshCategories = null;
+		if (pending != null) {
+			LOG.info("Running coalesced pending refresh");
+			retreiveEpisode(pending);
 		}
 	}
 
@@ -202,7 +224,11 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 
 			@Override
 			public void onAllTreatmentDone() {
-				searchPublisher.addNews(new SearchEvent(SearchStateEnum.ALL_SEARCH_DONE));
+				synchronized (EpisodeManager.this) {
+					searchCycleActive = false;
+					searchPublisher.addNews(new SearchEvent(SearchStateEnum.ALL_SEARCH_DONE));
+					drainPendingRefresh();
+				}
 			}
 		};
 	}
@@ -350,6 +376,8 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 	}
 
 	void forceEnd() {
+		pendingRefreshCategories = null;
+		searchCycleActive = false;
 		exportMgr.shutdownNow();
 		retreiveMgr.shutdownNow();
 		searchMgr.shutdownNow();
