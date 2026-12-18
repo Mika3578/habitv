@@ -41,6 +41,7 @@ import com.dabi.habitv.tray.controller.BaseController;
 import com.dabi.habitv.tray.controller.todl.CategoryTreeItem.SelectionChangeHandler;
 import com.dabi.habitv.tray.subscriber.CoreSubscriber;
 import com.dabi.habitv.tray.utils.FxBackgroundRunner;
+import com.dabi.habitv.tray.utils.TableColumnAutoSize;
 import com.dabi.habitv.utils.FilterUtils;
 
 import javafx.application.Platform;
@@ -95,11 +96,19 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 
 	private Label episodeSelectionHint;
 
+	private TableColumn<EpisodeDTO, String> nameColumn;
+
 	private TableColumn<EpisodeDTO, Date> dateColumn;
 
 	private TableColumn<EpisodeDTO, Long> durationColumn;
 
 	private TableColumn<EpisodeDTO, Long> sizeColumn;
+
+	private TableColumn<EpisodeDTO, String> statusColumn;
+
+	private TableColumn<EpisodeDTO, Void> programColumn;
+
+	private TableColumn<EpisodeDTO, Void> actionColumn;
 
 	private static final String PLACEHOLDER_SELECT_CATEGORY =
 			"Sélectionnez une catégorie cochable dans l'arbre pour afficher ses épisodes.";
@@ -187,7 +196,8 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 	private void initEpisodeTable() {
 		episodeTableView.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
 		episodeTableView.getColumns().clear();
-		episodeTableView.getColumns().add(buildNameColumn());
+		nameColumn = buildNameColumn();
+		episodeTableView.getColumns().add(nameColumn);
 		dateColumn = buildDateColumn();
 		durationColumn = buildDurationColumn();
 		sizeColumn = buildSizeColumn();
@@ -195,9 +205,12 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		episodeTableView.getColumns().add(durationColumn);
 		episodeTableView.getColumns().add(sizeColumn);
 		episodeTableView.setPlaceholder(new Label(PLACEHOLDER_SELECT_CATEGORY));
-		episodeTableView.getColumns().add(buildStatusColumn());
-		episodeTableView.getColumns().add(buildProgramLinkColumn());
-		episodeTableView.getColumns().add(buildQuickDownloadColumn());
+		statusColumn = buildStatusColumn();
+		programColumn = buildProgramLinkColumn();
+		actionColumn = buildQuickDownloadColumn();
+		episodeTableView.getColumns().add(statusColumn);
+		episodeTableView.getColumns().add(programColumn);
+		episodeTableView.getColumns().add(actionColumn);
 		episodeTableView.setRowFactory(tv -> new TableRow<EpisodeDTO>() {
 			@Override
 			protected void updateItem(EpisodeDTO episode, boolean empty) {
@@ -331,7 +344,6 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 
 	private TableColumn<EpisodeDTO, String> buildNameColumn() {
 		final TableColumn<EpisodeDTO, String> column = new TableColumn<>("Épisode");
-		column.setPrefWidth(360);
 		column.setCellValueFactory(features -> new ReadOnlyObjectWrapper<>(
 				features.getValue() == null ? "" : features.getValue().getName()));
 		column.setCellFactory(col -> new TableCell<EpisodeDTO, String>() {
@@ -350,7 +362,6 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 
 	private TableColumn<EpisodeDTO, Date> buildDateColumn() {
 		final TableColumn<EpisodeDTO, Date> column = new TableColumn<>("Date");
-		column.setPrefWidth(90);
 		column.setCellValueFactory(features -> new ReadOnlyObjectWrapper<>(
 				features.getValue() == null ? null : features.getValue().getEpisodeDate()));
 		column.setCellFactory(col -> new TableCell<EpisodeDTO, Date>() {
@@ -366,23 +377,19 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 	}
 
 	private TableColumn<EpisodeDTO, Long> buildDurationColumn() {
-		return buildLongColumn("Durée", 80,
-				episode -> episode.getDurationSeconds(),
+		return buildLongColumn("Durée", episode -> episode.getDurationSeconds(),
 				EpisodeMetadataFormatting::formatDuration);
 	}
 
 	private TableColumn<EpisodeDTO, Long> buildSizeColumn() {
-		return buildLongColumn("Taille", 70,
-				episode -> episode.getSizeBytes(),
+		return buildLongColumn("Taille", episode -> episode.getSizeBytes(),
 				EpisodeMetadataFormatting::formatSize);
 	}
 
 	private TableColumn<EpisodeDTO, Long> buildLongColumn(final String title,
-			final double prefWidth,
 			final java.util.function.Function<EpisodeDTO, Long> extractor,
 			final java.util.function.Function<Long, String> formatter) {
 		final TableColumn<EpisodeDTO, Long> column = new TableColumn<>(title);
-		column.setPrefWidth(prefWidth);
 		column.setCellValueFactory(features -> new ReadOnlyObjectWrapper<>(
 				features.getValue() == null ? null : extractor.apply(features.getValue())));
 		column.setCellFactory(col -> new TableCell<EpisodeDTO, Long>() {
@@ -414,7 +421,6 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 
 	private TableColumn<EpisodeDTO, String> buildStatusColumn() {
 		final TableColumn<EpisodeDTO, String> column = new TableColumn<>("Statut");
-		column.setPrefWidth(100);
 		column.setCellValueFactory(features -> {
 			final EpisodeDTO episode = features.getValue();
 			final String status = EpisodeDownloadStatusResolver.resolve(episode,
@@ -427,7 +433,6 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 
 	private TableColumn<EpisodeDTO, Void> buildProgramLinkColumn() {
 		final TableColumn<EpisodeDTO, Void> column = new TableColumn<>("Programme");
-		column.setPrefWidth(140);
 		column.setSortable(false);
 		column.setCellFactory(col -> new ProgramLinkTableCell());
 		return column;
@@ -435,7 +440,6 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 
 	private TableColumn<EpisodeDTO, Void> buildQuickDownloadColumn() {
 		final TableColumn<EpisodeDTO, Void> column = new TableColumn<>("Action");
-		column.setPrefWidth(110);
 		column.setSortable(false);
 		column.setCellFactory(col -> new TableCell<EpisodeDTO, Void>() {
 			private final Button actionButton = new Button("Télécharger");
@@ -636,6 +640,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		episodeTableView.setPlaceholder(new Label(PLACEHOLDER_SELECT_CATEGORY));
 		episodeTableView.setItems(obsEp);
 		updateMetadataColumnsVisibility();
+		fitEpisodeColumnsToContent();
 		updateDownloadSelectionUi();
 	}
 
@@ -813,6 +818,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		updateEpisodePlaceholder(episodes);
 		updateMetadataColumnsVisibility();
 		episodeTableView.setItems(obsEp);
+		fitEpisodeColumnsToContent();
 		episodeTableView.getSelectionModel().clearSelection();
 		updateDownloadSelectionUi();
 		episodeTableView.refresh();
@@ -1067,6 +1073,62 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		dateColumn.setVisible(hasDate);
 		durationColumn.setVisible(hasDuration);
 		sizeColumn.setVisible(hasSize);
+	}
+
+	/**
+	 * Sizes compact columns to their header/content and leaves the episode
+	 * column flexible so it absorbs remaining table width.
+	 */
+	private void fitEpisodeColumnsToContent() {
+		double maxName = 0.0d;
+		double maxDate = 0.0d;
+		double maxDuration = 0.0d;
+		double maxSize = 0.0d;
+		double maxStatus = 0.0d;
+		double maxProgram = 0.0d;
+		final ObservableList<EpisodeDTO> items = episodeTableView.getItems();
+		if (items != null) {
+			for (EpisodeDTO episode : items) {
+				if (episode == null) {
+					continue;
+				}
+				maxName = Math.max(maxName, TableColumnAutoSize.textWidth(episode.getName()));
+				if (dateColumn.isVisible()) {
+					maxDate = Math.max(maxDate, TableColumnAutoSize
+							.textWidth(EpisodeMetadataFormatting.formatDate(episode.getEpisodeDate())));
+				}
+				if (durationColumn.isVisible()) {
+					maxDuration = Math.max(maxDuration, TableColumnAutoSize.textWidth(
+							EpisodeMetadataFormatting.formatDuration(episode.getDurationSeconds())));
+				}
+				if (sizeColumn.isVisible()) {
+					maxSize = Math.max(maxSize, TableColumnAutoSize
+							.textWidth(EpisodeMetadataFormatting.formatSize(episode.getSizeBytes())));
+				}
+				maxStatus = Math.max(maxStatus, TableColumnAutoSize.textWidth(
+						EpisodeDownloadStatusResolver.resolve(episode, downloadedEpisodes,
+								episodeLiveStates.get(episode))));
+				maxProgram = Math.max(maxProgram, TableColumnAutoSize
+						.textWidth(EpisodeMetadataFormatting.formatProgramLinkLabel(episode)));
+			}
+		}
+		// Keep room for the longest live status label even when none is shown yet.
+		maxStatus = Math.max(maxStatus, TableColumnAutoSize.textWidth("Téléchargement"));
+		TableColumnAutoSize.applyFlexible(nameColumn, maxName, 120.0d);
+		if (dateColumn.isVisible()) {
+			TableColumnAutoSize.applyFixed(dateColumn, maxDate);
+		}
+		if (durationColumn.isVisible()) {
+			TableColumnAutoSize.applyFixed(durationColumn, maxDuration);
+		}
+		if (sizeColumn.isVisible()) {
+			TableColumnAutoSize.applyFixed(sizeColumn, maxSize);
+		}
+		TableColumnAutoSize.applyFixed(statusColumn, maxStatus);
+		TableColumnAutoSize.applyFixed(programColumn, maxProgram);
+		// Button label plus horizontal padding around the control.
+		TableColumnAutoSize.applyFixed(actionColumn,
+				TableColumnAutoSize.textWidth("Télécharger") + 36.0d);
 	}
 
 	private void filterEpisodeListView(String text) {

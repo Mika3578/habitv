@@ -11,7 +11,7 @@ public class EpisodeColumn extends TableColumn<ActionProgress, String> {
 
 	public EpisodeColumn() {
 		super("Episode");
-		setPrefWidth(550);
+		setMinWidth(120);
 		setCellValueFactory(new Callback<CellDataFeatures<ActionProgress, String>, ObservableValue<String>>() {
 
 			@Override
