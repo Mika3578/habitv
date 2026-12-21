@@ -9,16 +9,8 @@ description: >-
 
 # Public git text
 
-Project pointer: [`AGENTS.md`](../../../AGENTS.md). This skill holds the
-procedure and examples (loaded only when publishing git/PR text).
-
-## Rules
-
-- English only. Detail belongs in the diff, not in public git text.
-- Keep wording **implementation-neutral** and user-facing. No AI/tool
-  footers or auto-summaries authored by agents. Third-party appended
-  blocks are tolerated and are not Ready/merge blockers.
-- Do not publish negated topic checklists in public git text.
+Language and commit policy: [`AGENTS.md`](../../../AGENTS.md).
+This skill is the **formatting procedure** only (load when publishing git/PR text).
 
 ## Procedure
 
@@ -30,13 +22,14 @@ procedure and examples (loaded only when publishing git/PR text).
    evidence. Do not restate the diff or narrate runtime/provider behavior.
 5. On an existing PR whose head is a platform `cursor/...` branch: keep
    title/body generic; do not rename the PR head on GitHub (closes the PR).
+6. Keep wording **implementation-neutral**. No AI/tool footers authored by
+   agents. Do not publish negated topic checklists.
 
 ## Branches
 
 Format: `<type>/<short-scope>` kebab-case. Types: `feat`, `fix`, `docs`,
 `test`, `refactor`, `chore`, `ci`. Scope = module or topic only. No tool
-prefixes (`cursor/`, `claude/`, `ai/`, …). No `replay` / `download` /
-diagnostic suffixes.
+prefixes (`cursor/`, `claude/`, `ai/`, …). No diagnostic suffixes.
 
 Name correctly at creation. Do not rename an open PR head on GitHub.
 
@@ -46,8 +39,7 @@ Name correctly at creation. Do not rename an open PR head on GitHub.
 | `fix/clubic-shorts-listing` | `fix/clubic` |
 | `fix/download-daemon-resilience` | `fix/background-daemon` |
 
-Cloud Agents may get a platform-prefixed branch before policy loads —
-recovery: [git-workflow](../git-workflow/SKILL.md).
+Platform-prefixed recovery: [git-workflow](../git-workflow/SKILL.md).
 
 ## PR titles and commits
 
