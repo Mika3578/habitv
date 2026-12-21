@@ -68,9 +68,11 @@ public class RetrieveTask extends AbstractEpisodeTask {
 
 	@Override
 	protected void ended() {
-		LOG.error("Episode is ready " + getEpisode());
-		retreivePublisher.addNews(new RetreiveEvent(getEpisode(),
-				EpisodeStateEnum.READY));
+		if (!isCanceled()) {
+			LOG.error("Episode is ready " + getEpisode());
+			retreivePublisher.addNews(new RetreiveEvent(getEpisode(),
+					EpisodeStateEnum.READY));
+		}
 	}
 
 	@Override

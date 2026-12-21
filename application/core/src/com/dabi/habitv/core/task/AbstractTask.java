@@ -18,39 +18,44 @@ abstract class AbstractTask<R> implements Callable<R> {
 
 	private Future<R> future;
 
-	private boolean running = false;
+	private volatile boolean running = false;
 
-	private boolean canceled = false;
+	private volatile boolean canceled = false;
 
 	@Override
 	public final R call() { // NO_UCD (test only)
-		if (!canceled) {
-			R result;
+		synchronized (this) {
+			if (canceled) {
+				return null;
+			}
 			running = true;
+		}
+		try {
+			started();
+			Thread.currentThread().setName(toString());
+			final R result = doCall();
+			if (listener != null) {
+				listener.onTaskEnded();
+			}
+			ended();
+			return result;
+		} catch (final Throwable e) {
+			if (listener != null) {
+				listener.onTaskFailed();
+			}
+			failed(e);
+			throw new TaskFailedException(e);
+		} finally {
 			try {
-				started();
-				Thread.currentThread().setName(toString());
-				result = doCall();
-				if (listener != null) {
-					listener.onTaskEnded();
-				}
-				ended();
-			} catch (final Throwable e) {
-				if (listener != null) {
-					listener.onTaskFailed();
-				}
-				failed(e);
-				throw new TaskFailedException(e);
-			} finally {
-				running = false;
-				if (canceled){
+				if (canceled) {
 					canceled();
 				}
+			} finally {
+				running = false;
+				if (listener != null) {
+					listener.onTaskFinished();
+				}
 			}
-			return result;
-		} else {
-			canceled();
-			return null;
 		}
 	}
 
@@ -66,7 +71,7 @@ abstract class AbstractTask<R> implements Callable<R> {
 
 	protected abstract R doCall() throws Exception;
 
-	final void addedTo(final String category, final Future<R> future) {
+	final synchronized void addedTo(final String category, final Future<R> future) {
 		this.category = category;
 		this.future = future;
 	}
@@ -110,7 +115,11 @@ abstract class AbstractTask<R> implements Callable<R> {
 		return future != null && !future.isDone();
 	}
 
-	public void cancel() {
+	public final boolean isCanceled() {
+		return canceled;
+	}
+
+	public synchronized void cancel() {
 		canceled = true;
 		if (future != null) {
 			future.cancel(true);

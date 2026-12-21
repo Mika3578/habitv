@@ -6,4 +6,7 @@ public interface TaskListener {
 
 	void onTaskFailed();
 
+	default void onTaskFinished() {
+	}
+
 }
