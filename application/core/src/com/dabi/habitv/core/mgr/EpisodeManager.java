@@ -346,12 +346,14 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 			if (submitted && retreiveTask.isCanceled()) {
 				// TO_DOWNLOAD subscribers can cancel synchronously during submission.
 				retreiveTask.cancel();
-				publishStoppedRetrieve(episode);
 			}
 			return new TaskAdResult(submitted ? TaskState.ADDED : TaskState.ALREADY_ADD);
 		} finally {
 			if (!submitted || (retreiveTask.isCanceled() && !retreiveTask.isRunning())) {
 				runningRetreiveTasks.remove(identity, retreiveTask);
+				if (submitted) {
+					publishStoppedRetrieve(retreiveTask);
+				}
 			}
 		}
 	}
@@ -507,14 +509,11 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 				return;
 			}
 		}
-		try {
-			publishStoppedRetrieve(task.getEpisode());
-		} finally {
-			runningRetreiveTasks.remove(identity, task);
-		}
+		runningRetreiveTasks.remove(identity, task);
+		publishStoppedRetrieve(task);
 	}
 
-	private void publishStoppedRetrieve(final EpisodeDTO episode) {
-		retreivePublisher.addNews(new RetreiveEvent(episode, EpisodeStateEnum.STOPPED));
+	private void publishStoppedRetrieve(final RetrieveTask task) {
+		task.publishStopped();
 	}
 }

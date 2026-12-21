@@ -37,6 +37,8 @@ public class RetrieveTask extends AbstractEpisodeTask {
 
 	private final boolean manual;
 
+	private volatile boolean stoppedPublished;
+
 	public RetrieveTask(final EpisodeDTO episode,
 			final Publisher<RetreiveEvent> publisher,
 			final TaskAdder taskAdder, final ExporterPluginHolder exporter,
@@ -163,6 +165,16 @@ public class RetrieveTask extends AbstractEpisodeTask {
 
 	@Override
 	protected void canceled() {
+		publishStopped();
+	}
+
+	public void publishStopped() {
+		synchronized (this) {
+			if (stoppedPublished) {
+				return;
+			}
+			stoppedPublished = true;
+		}
 		retreivePublisher.addNews(new RetreiveEvent(getEpisode(),
 				EpisodeStateEnum.STOPPED));
 	}

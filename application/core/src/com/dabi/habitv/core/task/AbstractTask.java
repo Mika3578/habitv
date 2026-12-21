@@ -25,10 +25,19 @@ abstract class AbstractTask<R> implements Callable<R> {
 	@Override
 	public final R call() { // NO_UCD (test only)
 		synchronized (this) {
-			if (canceled) {
-				return null;
+			if (!canceled) {
+				running = true;
 			}
-			running = true;
+		}
+		if (!running) {
+			try {
+				if (listener != null) {
+					listener.onTaskFinished();
+				}
+			} finally {
+				canceled();
+			}
+			return null;
 		}
 		try {
 			started();
@@ -47,13 +56,13 @@ abstract class AbstractTask<R> implements Callable<R> {
 			throw new TaskFailedException(e);
 		} finally {
 			try {
-				if (canceled) {
-					canceled();
-				}
-			} finally {
 				running = false;
 				if (listener != null) {
 					listener.onTaskFinished();
+				}
+			} finally {
+				if (canceled) {
+					canceled();
 				}
 			}
 		}

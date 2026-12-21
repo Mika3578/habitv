@@ -145,6 +145,30 @@ public class EpisodeManagerRetrieveTest {
 	}
 
 	@Test
+	public void stoppedSubscriberCanResubmitTheSameIdentity() throws Exception {
+		final EpisodeDTO episode = episode("provider", "id", "title");
+		final HeldRetrieve first = new HeldRetrieve(episode, false);
+		final HeldRetrieve retry = new HeldRetrieve(episode, false);
+		final AtomicBoolean retryOnStop = new AtomicBoolean(true);
+		manager.getRetreivePublisher().attach(event -> {
+			if (event.getState() == EpisodeStateEnum.STOPPED && retryOnStop.getAndSet(false)) {
+				assertAdded(retry);
+			}
+		});
+		try {
+			assertAdded(first);
+			await(first.started);
+			manager.cancelTask(episode);
+			first.finish.release();
+			await(retry.started);
+		} finally {
+			first.finish.release();
+			retry.finish.release();
+		}
+		awaitAllDone();
+	}
+
+	@Test
 	public void cancellationFromQueueNotificationPreventsTheTaskFromRunning() throws Exception {
 		final EpisodeDTO episode = episode("provider", "id", "title");
 		final AtomicBoolean cancelNext = new AtomicBoolean(true);
