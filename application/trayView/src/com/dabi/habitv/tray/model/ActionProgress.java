@@ -1,6 +1,7 @@
 package com.dabi.habitv.tray.model;
 
 import java.util.Collection;
+import java.util.Comparator;
 
 import com.dabi.habitv.core.task.EpisodeIdentity;
 import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
@@ -8,6 +9,11 @@ import com.dabi.habitv.api.plugin.holder.ProcessHolder;
 import com.dabi.habitv.core.event.EpisodeStateEnum;
 
 public class ActionProgress implements Comparable<ActionProgress> {
+	// Failed validation can leave a row without an episode title.
+	private static final Comparator<EpisodeDTO> EPISODE_ORDER = Comparator
+			.comparing(EpisodeDTO::getCategory, Comparator.nullsLast(Comparator.reverseOrder()))
+			.thenComparing(EpisodeDTO::getName, Comparator.nullsLast(Comparator.reverseOrder()));
+
 	private volatile EpisodeStateEnum state;
 	private final EpisodeIdentity identity;
 	private volatile boolean exportOnly;
@@ -62,7 +68,7 @@ public class ActionProgress implements Comparable<ActionProgress> {
 	public int compareTo(final ActionProgress o) {
 		int ret = state.compareTo(o.state);
 		if (ret == 0) {
-			ret = o.episode.compareTo(episode);
+			ret = EPISODE_ORDER.compare(episode, o.episode);
 		}
 		return ret;
 	}

@@ -10,6 +10,21 @@ import com.dabi.habitv.core.event.EpisodeStateEnum;
 
 public class ProgressionModelIdentityTest {
 	@Test
+	public void failedEpisodesWithMissingTitlesRemainVisibleAndRemovable() {
+		final var model = new ProgressionModel();
+		final var category = new CategoryDTO("provider", "show", "category", "mp4");
+		final var unnamed = new EpisodeDTO(category, null, "first");
+		final var named = new EpisodeDTO(category, "title", "second");
+		model.updateActionProgress(unnamed, EpisodeStateEnum.DOWNLOAD_FAILED, "", null);
+		model.updateActionProgress(named, EpisodeStateEnum.DOWNLOAD_FAILED, "", null);
+		final var rows = model.getEpisodeName2ActionProgress();
+		assertEquals(2, rows.size());
+		assertSame(named, rows.iterator().next().getEpisode());
+		assertTrue(model.removeInactive(model.getAction(unnamed)));
+		assertNotNull(model.getAction(named));
+	}
+
+	@Test
 	public void sameIdAcrossProvidersAndRenamedExportRemainIndependent() {
 		final ProgressionModel model = new ProgressionModel();
 		final var category = new CategoryDTO("first", "show", "category", "mp4");
