@@ -60,10 +60,6 @@ public final class DownloadWork {
 		return exportPath;
 	}
 
-	public boolean hasArtifacts() {
-		return !owned.isEmpty() || !superseded.isEmpty();
-	}
-
 	String prepare(String target, Map<String, String> parameters) throws IOException {
 		if (target.equals(destination) && parameters.equals(settings) && resumable && unchanged()) {
 			return output;
@@ -239,6 +235,9 @@ public final class DownloadWork {
 	}
 
 	public String pauseInfo() {
+		if (exportPath != null) {
+			return "";
+		}
 		if (fragments > 0) {
 			return "fragments:" + fragments;
 		}

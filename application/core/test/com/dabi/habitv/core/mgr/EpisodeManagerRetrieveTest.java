@@ -446,6 +446,17 @@ public class EpisodeManagerRetrieveTest {
 		return manager.addRetreiveTask(task).getState();
 	}
 
+	@Test
+	public void discardFailureBeforeFirstByteClearsRetryCount() throws Exception {
+		EpisodeDTO item = episode("provider", "id", "title");
+		finishAttempt(item, true);
+		assertFalse(retryCounts().isEmpty());
+		assertTrue(manager.discardPaused(item));
+		assertTrue(retryCounts().isEmpty());
+		assertFalse(manager.discardPaused(item));
+		finishAttempt(item, false);
+	}
+
 	private void finishAttempt(final EpisodeDTO episode, final boolean failed) throws Exception {
 		final HeldRetrieve task = new HeldRetrieve(episode, failed);
 		task.finish.release();

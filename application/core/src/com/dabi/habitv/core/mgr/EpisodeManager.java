@@ -382,10 +382,8 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 			return false;
 		}
 		if (failed) {
-			DownloadWork work = retreiveTask.getWork();
-			if (work.hasArtifacts() || work.exportPath() != null) {
-				failedWork.put(identity, work);
-			}
+			// A failure before the first byte must still be discardable.
+			failedWork.put(identity, retreiveTask.getWork());
 			final int attempts = downloadAttempts.getOrDefault(identity, 0) + 1;
 			if (!tooManyAttempts(attempts)) {
 				downloadAttempts.put(identity, attempts);

@@ -5,6 +5,7 @@ import static org.junit.Assert.*;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.Rule;
@@ -43,6 +44,14 @@ public class DownloadWorkTest {
 				"{\"downloader\":{\"current_fragment\":{\"index\":" + index + "}}}");
 		work.capture(new Transfer(part));
 		return output;
+	}
+
+	@Test
+	public void pauseDuringExportHidesTransferCheckpoint() throws Exception {
+		pause(true, "4");
+		assertEquals("fragments:4", work.pauseInfo());
+		work.exportAt(List.of(0));
+		assertEquals("", work.pauseInfo());
 	}
 
 	@Test
