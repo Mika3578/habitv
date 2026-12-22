@@ -447,6 +447,20 @@ public class EpisodeManagerRetrieveTest {
 	}
 
 	@Test
+	public void invalidEpisodeLeavesQueueAndCanBeDiscarded() throws Exception {
+		final var item = episode("provider", "", "title");
+		final List<EpisodeStateEnum> observed = new ArrayList<>();
+		manager.getRetreivePublisher().attach(event -> observed.add(event.getState()));
+		final var task = new RetrieveTask(item, manager.getRetreivePublisher(), manager,
+				null, null, null, null, true);
+		assertEquals(TaskState.ADDED, manager.addRetreiveTask(task).getState());
+		awaitAllDone();
+		assertEquals(List.of(EpisodeStateEnum.TO_DOWNLOAD, EpisodeStateEnum.DOWNLOAD_FAILED), observed);
+		assertTrue(manager.discardPaused(item));
+		assertTrue(retryCounts().isEmpty());
+	}
+
+	@Test
 	public void discardFailureBeforeFirstByteClearsRetryCount() throws Exception {
 		EpisodeDTO item = episode("provider", "id", "title");
 		finishAttempt(item, true);

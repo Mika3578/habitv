@@ -9,7 +9,6 @@ import com.dabi.habitv.api.plugin.api.PluginProviderInterface;
 import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
 import com.dabi.habitv.api.plugin.dto.ExportDTO;
 import com.dabi.habitv.api.plugin.exception.InvalidEpisodeException;
-import com.dabi.habitv.api.plugin.exception.TechnicalException;
 import com.dabi.habitv.api.plugin.holder.DownloaderPluginHolder;
 import com.dabi.habitv.api.plugin.holder.ExporterPluginHolder;
 import com.dabi.habitv.api.plugin.pub.Publisher;
@@ -100,12 +99,12 @@ public class RetrieveTask extends AbstractEpisodeTask {
 	}
 
 	@Override
-	protected Object doCall() throws InterruptedException, ExecutionException {
+	protected Object doCall() throws InterruptedException, ExecutionException, InvalidEpisodeException {
 		if (isCanceled()) {
 			return null;
 		}
 		if (!exportOnly()) {
-			check();
+			getEpisode().check();
 			download();
 		}
 		if (!isCanceled()) {
@@ -175,14 +174,6 @@ public class RetrieveTask extends AbstractEpisodeTask {
 		taskAdder.addDownloadTask(downloadTask, getEpisode().getCategory()
 				.getPlugin());
 		downloadTask.waitEndOfTreatment();
-	}
-
-	private void check() {
-		try {
-			getEpisode().check();
-		} catch (final InvalidEpisodeException e) {
-			throw new TechnicalException(e);
-		}
 	}
 
 	@Override

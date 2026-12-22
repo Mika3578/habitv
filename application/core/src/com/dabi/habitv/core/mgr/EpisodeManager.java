@@ -13,6 +13,7 @@ import org.apache.log4j.Logger;
 import com.dabi.habitv.api.plugin.api.PluginProviderInterface;
 import com.dabi.habitv.api.plugin.dto.CategoryDTO;
 import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
+import com.dabi.habitv.api.plugin.exception.InvalidEpisodeException;
 import com.dabi.habitv.api.plugin.exception.TechnicalException;
 import com.dabi.habitv.api.plugin.holder.DownloaderPluginHolder;
 import com.dabi.habitv.api.plugin.holder.ExporterPluginHolder;
@@ -43,6 +44,7 @@ import com.dabi.habitv.core.task.TaskMgr;
 import com.dabi.habitv.core.task.TaskMgrListener;
 import com.dabi.habitv.core.task.TaskState;
 import com.dabi.habitv.core.task.TaskTypeEnum;
+import com.dabi.habitv.framework.plugin.utils.DownloadFailureDiagnostics;
 
 public final class EpisodeManager extends AbstractManager implements TaskAdder {
 
@@ -343,10 +345,14 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 				}
 
 				@Override
-				public void onTaskFailed() {
+				public void onTaskFailed(Throwable failure) {
 					if (recordRetrieveResult(identity, retreiveTask, true)) {
 						new DlErrorDAO().addDownloadErrorFiles(episode.getFullNameNoNum());
 						retreivePublisher.addNews(new RetreiveEvent(episode, EpisodeStateEnum.TO_MANY_FAILED));
+					} else if (failure instanceof InvalidEpisodeException) {
+						// Validation failed before a download task could report its outcome.
+						retreivePublisher.addNews(new RetreiveEvent(episode, EpisodeStateEnum.DOWNLOAD_FAILED,
+								DownloadFailureDiagnostics.toUserFacingFailure(failure, episode), "download"));
 					}
 				}
 
@@ -419,7 +425,7 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 			}
 
 			@Override
-			public void onTaskFailed() {
+			public void onTaskFailed(Throwable failure) {
 
 			}
 		});

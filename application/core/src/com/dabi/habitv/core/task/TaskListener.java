@@ -4,7 +4,7 @@ public interface TaskListener {
 
 	void onTaskEnded();
 
-	void onTaskFailed();
+	void onTaskFailed(Throwable failure);
 
 	default void onTaskFinished() {
 	}

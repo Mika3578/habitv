@@ -51,7 +51,7 @@ abstract class AbstractTask<R> implements Callable<R> {
 				return null;
 			}
 			if (listener != null) {
-				listener.onTaskFailed();
+				listener.onTaskFailed(e);
 			}
 			failed(e);
 			throw new TaskFailedException(e);
