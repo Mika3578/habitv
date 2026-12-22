@@ -12,11 +12,11 @@ public enum EpisodeStateEnum {
 					TO_DOWNLOAD, TO_EXPORT));
 
 	public static final Set<EpisodeStateEnum> HAS_FAILED = new HashSet<>(
-			Arrays.asList(DOWNLOAD_FAILED, EXPORT_FAILED, FAILED, STOPPED,
+			Arrays.asList(DOWNLOAD_FAILED, EXPORT_FAILED, FAILED,
 					TO_MANY_FAILED));
 
 	public static final Set<EpisodeStateEnum> IS_EXPORT = new HashSet<>(
-			Arrays.asList(EXPORT_STARTING, EXPORT_FAILED, FAILED, TO_DOWNLOAD,
+			Arrays.asList(EXPORT_STARTING, EXPORT_FAILED, FAILED,
 					TO_EXPORT));
 
 	public boolean isInProgress() {

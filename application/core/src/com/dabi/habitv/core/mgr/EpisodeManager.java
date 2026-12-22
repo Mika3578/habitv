@@ -28,6 +28,7 @@ import com.dabi.habitv.core.event.SearchEvent;
 import com.dabi.habitv.core.event.SearchStateEnum;
 import com.dabi.habitv.core.task.BatchEnqueueResult;
 import com.dabi.habitv.core.task.DownloadTask;
+import com.dabi.habitv.core.task.DownloadWork;
 import com.dabi.habitv.core.task.EnqueueSkipReason;
 import com.dabi.habitv.core.task.EpisodeDuplicateDetector;
 import com.dabi.habitv.core.task.EpisodeEnqueueResult;
@@ -67,6 +68,10 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 
 	// Guard retrieve reservations and retry counts with the EpisodeManager monitor.
 	private final Map<EpisodeIdentity, RetrieveTask> runningRetreiveTasks = new HashMap<>();
+
+	private final Map<EpisodeIdentity, DownloadWork> paused = new HashMap<>();
+
+	private final Map<EpisodeIdentity, DownloadWork> failedWork = new HashMap<>();
 
 	private final Map<EpisodeIdentity, Integer> downloadAttempts = new HashMap<>();
 
@@ -201,16 +206,16 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 
 			@Override
 			public void onAllTreatmentDone() {
-				// Re-check after TaskMgr released its monitor: a new retrieve
-				// may have been admitted in the gap.
-				synchronized (EpisodeManager.this) {
-					if (!runningRetreiveTasks.isEmpty() || retreiveMgr.getQueuedOrActiveTaskCount() > 0) {
-						return;
-					}
-					searchPublisher.addNews(new SearchEvent(SearchStateEnum.ALL_RETREIVE_DONE));
-				}
+				publishRetrieveDoneIfIdle();
 			}
 		};
+	}
+
+	private synchronized void publishRetrieveDoneIfIdle() {
+		// Recheck after TaskMgr releases its monitor in case another task was admitted.
+		if (runningRetreiveTasks.isEmpty() && retreiveMgr.getQueuedOrActiveTaskCount() == 0) {
+			searchPublisher.addNews(new SearchEvent(SearchStateEnum.ALL_RETREIVE_DONE));
+		}
 	}
 
 	private TaskMgrListener buildSearchTaskMgrListener() {
@@ -227,7 +232,7 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 					// Re-check under EpisodeManager then TaskMgr (safe lock
 					// order) so ALL_SEARCH_DONE is not published if addTask
 					// won the gap after TaskMgr released its monitor.
-					if (searchMgr.getQueuedOrActiveTaskCount() > 0) {
+					if (!searchCycleActive || searchMgr.getQueuedOrActiveTaskCount() > 0) {
 						return;
 					}
 					searchCycleActive = false;
@@ -247,7 +252,11 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 	}
 
 	@Override
-	public TaskAdResult addDownloadTask(final DownloadTask downloadTask, final String channel) {
+	public synchronized TaskAdResult addDownloadTask(final DownloadTask downloadTask, final String channel) {
+		if (!canSubmitChild(downloadTask.getEpisode())) {
+			downloadTask.cancel();
+			return new TaskAdResult(TaskState.ALREADY_ADD);
+		}
 		if (!downloadMgr.addTask(downloadTask.getEpisode(), downloadTask, DOWNLOAD_POOL_CATEGORY)) {
 			return new TaskAdResult(TaskState.ALREADY_ADD);
 		}
@@ -314,10 +323,16 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 	public synchronized TaskAdResult addRetreiveTask(final RetrieveTask retreiveTask) {
 		final EpisodeDTO episode = retreiveTask.getEpisode();
 		final EpisodeIdentity identity = EpisodeIdentity.fromEpisode(episode);
-		if (runningRetreiveTasks.putIfAbsent(identity, retreiveTask) != null) {
+		if ((!retreiveTask.isManual() && paused.containsKey(identity))
+				|| runningRetreiveTasks.putIfAbsent(identity, retreiveTask) != null) {
 			return new TaskAdResult(TaskState.ALREADY_ADD);
 		}
 
+		final boolean wasPaused = paused.containsKey(identity);
+		final DownloadWork previous = wasPaused ? paused.remove(identity) : failedWork.remove(identity);
+		if (previous != null) {
+			retreiveTask.resume(previous);
+		}
 		boolean submitted = false;
 		try {
 			retreiveTask.setListener(new TaskListener() {
@@ -339,20 +354,23 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 				public void onTaskFinished() {
 					synchronized (EpisodeManager.this) {
 						runningRetreiveTasks.remove(identity, retreiveTask);
+						if (retreiveTask.isCanceled()) {
+							publishStoppedRetrieve(retreiveTask);
+						}
 					}
 				}
 			});
 			submitted = retreiveMgr.addTask(identity, retreiveTask);
-			if (submitted && retreiveTask.isCanceled()) {
-				// TO_DOWNLOAD subscribers can cancel synchronously during submission.
-				retreiveTask.cancel();
-			}
 			return new TaskAdResult(submitted ? TaskState.ADDED : TaskState.ALREADY_ADD);
 		} finally {
 			if (!submitted || (retreiveTask.isCanceled() && !retreiveTask.isRunning())) {
 				runningRetreiveTasks.remove(identity, retreiveTask);
+				if (!submitted && previous != null) {
+					(wasPaused ? paused : failedWork).put(identity, previous);
+				}
 				if (submitted) {
 					publishStoppedRetrieve(retreiveTask);
+					publishRetrieveDoneIfIdle();
 				}
 			}
 		}
@@ -364,6 +382,10 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 			return false;
 		}
 		if (failed) {
+			DownloadWork work = retreiveTask.getWork();
+			if (work.hasArtifacts() || work.exportPath() != null) {
+				failedWork.put(identity, work);
+			}
 			final int attempts = downloadAttempts.getOrDefault(identity, 0) + 1;
 			if (!tooManyAttempts(attempts)) {
 				downloadAttempts.put(identity, attempts);
@@ -378,12 +400,18 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		return maxAttempts != null && attempts >= maxAttempts;
 	}
 
+	private boolean canSubmitChild(EpisodeDTO episode) {
+		final RetrieveTask owner = runningRetreiveTasks.get(EpisodeIdentity.fromEpisode(episode));
+		return owner != null && !owner.isCanceled();
+	}
+
 	@Override
-	public TaskAdResult addExportTask(final ExportTask exportTask, final String category) {
-		if (!exportMgr.addTask(exportTask.getEpisode(), exportTask, category)) {
+	public synchronized TaskAdResult addExportTask(final ExportTask exportTask, final String category) {
+		if (!canSubmitChild(exportTask.getEpisode())) {
+			exportTask.cancel();
 			return new TaskAdResult(TaskState.ALREADY_ADD);
 		}
-		final EpisodeExportState episodeExportState = new EpisodeExportState(exportTask.getEpisode(), exportTask.getRank());
+		final EpisodeExportState episodeExportState = new EpisodeExportState(exportTask.getEpisode(), exportTask.getPath());
 		exportDAO.addExportStep(episodeExportState);
 		exportTask.setListener(new TaskListener() {
 
@@ -397,6 +425,9 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 
 			}
 		});
+		if (!exportMgr.addTask(exportTask.getEpisode(), exportTask, category)) {
+			return new TaskAdResult(TaskState.ALREADY_ADD);
+		}
 		return new TaskAdResult(TaskState.ADDED);
 	}
 
@@ -411,8 +442,11 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 	synchronized void forceEnd() {
 		pendingRefreshCategories = null;
 		searchCycleActive = false;
+		for (RetrieveTask task : List.copyOf(runningRetreiveTasks.values())) {
+			cancelTask(task.getEpisode());
+		}
 		exportMgr.shutdownNow();
-		runningRetreiveTasks.clear();
+		downloadMgr.shutdownNow();
 		downloadAttempts.clear();
 		retreiveMgr.shutdownNow();
 		searchMgr.shutdownNow();
@@ -492,8 +526,6 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 	}
 
 	public synchronized void cancelTask(EpisodeDTO episode) {
-		downloadMgr.cancelTask(episode);
-		exportMgr.cancelTask(episode);
 		final EpisodeIdentity identity = EpisodeIdentity.fromEpisode(episode);
 		final RetrieveTask task = runningRetreiveTasks.get(identity);
 		if (task == null || task.isCanceled()) {
@@ -503,8 +535,13 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		synchronized (task) {
 			final boolean running = task.isRunning();
 			task.cancel();
-			// Running tasks finish on their worker. Submission handles cancellation
-			// from a queue notification once the task has a Future.
+			if (!task.isCanceled()) {
+				return;
+			}
+			downloadMgr.cancelTask(identity);
+			exportMgr.cancelTask(identity);
+			// A synchronous TO_DOWNLOAD cancellation is finalized by submission.
+			// A running retrieve drains its child before releasing the identity.
 			if (running || !task.isFinished()) {
 				return;
 			}
@@ -513,7 +550,26 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		publishStoppedRetrieve(task);
 	}
 
+	public synchronized boolean discardPaused(EpisodeDTO episode) {
+		final EpisodeIdentity identity = EpisodeIdentity.fromEpisode(episode);
+		final DownloadWork work = paused.getOrDefault(identity, failedWork.get(identity));
+		if (work == null || runningRetreiveTasks.containsKey(identity)) {
+			return false;
+		}
+		try {
+			work.discard();
+		} catch (java.io.IOException e) {
+			throw new TechnicalException(e);
+		}
+		exportDAO.removeEpisode(identity);
+		paused.remove(identity);
+		failedWork.remove(identity);
+		downloadAttempts.remove(identity);
+		return true;
+	}
+
 	private void publishStoppedRetrieve(final RetrieveTask task) {
+		paused.put(EpisodeIdentity.fromEpisode(task.getEpisode()), task.getWork());
 		task.publishStopped();
 	}
 }

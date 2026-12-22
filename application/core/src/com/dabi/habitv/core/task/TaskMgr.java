@@ -61,13 +61,22 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 	public synchronized boolean addTask(final Object object, final T task, final String category) {
 		final Object key = resolveTaskKey(object);
 		final T existing = object2Task.get(key);
-		if (existing != null && existing.isQueuedOrActive()) {
+		if (existing != null && (existing.getFuture() == null || existing.isQueuedOrActive())) {
 			LOG.info("Skipping duplicate task for " + object + " because an equivalent task is already queued or active");
 			final String shareCategory = existing.getCategory() != null ? existing.getCategory() : category;
 			task.addedTo(shareCategory, existing.getFuture());
 			return false;
 		}
-		task.adding();
+		// Make cancellation from a synchronous queue notification visible.
+		object2Task.put(key, task);
+		try {
+			task.adding();
+		} finally {
+			object2Task.remove(key, task);
+		}
+		if (task.isCanceled()) {
+			return true;
+		}
 		ExecutorService executorService = category2ExecutorService.get(category);
 		if (executorService == null) {
 			executorService = initExecutor(category);
@@ -79,7 +88,9 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 					+ pool.getMaximumPoolSize() + " was reached on pool "
 					+ category);
 		}
-		task.addedTo(category, executorService.submit(task));
+		final var future = new java.util.concurrent.FutureTask<R>(task);
+		task.addedTo(category, future);
+		executorService.execute(future);
 		object2Task.put(key, task);
 		return true;
 	}

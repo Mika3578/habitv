@@ -9,14 +9,16 @@ import static org.junit.Assert.fail;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.Set;
 
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
-import org.junit.Ignore;
 import org.junit.Test;
+import org.junit.Rule;
+import org.junit.rules.TemporaryFolder;
 
 import com.dabi.habitv.api.plugin.api.PluginProviderDownloaderInterface;
 import com.dabi.habitv.api.plugin.dto.CategoryDTO;
@@ -32,8 +34,12 @@ import com.dabi.habitv.api.plugin.pub.Subscriber;
 import com.dabi.habitv.core.dao.DownloadedDAO;
 import com.dabi.habitv.core.event.EpisodeStateEnum;
 import com.dabi.habitv.core.event.RetreiveEvent;
+import com.dabi.habitv.framework.plugin.utils.DownloadOutputResolver;
 
 public class DownloadTaskTest {
+
+	@Rule
+	public final TemporaryFolder directory = new TemporaryFolder();
 
 	private DownloadTask task;
 
@@ -123,9 +129,8 @@ public class DownloadTaskTest {
 					final DownloaderPluginHolder downloadersr)
 					throws DownloadFailedException {
 				this.downloadParam = downloadParam;
-				assertEquals(
-						"episode1234567890123_channel_category_extension.tmp",
-						downloadParam.getDownloadOutput());
+				assertTrue(new File(downloadParam.getDownloadOutput()).getName()
+						.matches("episode1234567890123_channel_category_extension[.][a-f0-9-]+[.]tmp"));
 
 				return processHolder;
 			}
@@ -137,7 +142,7 @@ public class DownloadTaskTest {
 		};
 		final DownloaderPluginHolder downloader = new DownloaderPluginHolder(
 				null, null, null,
-				"#EPISODE_NAME§20#_#CHANNEL_NAME#_#TVSHOW_NAME#_#EXTENSION#",
+				directory.getRoot().getAbsolutePath() + "/#EPISODE_NAME§20#_#CHANNEL_NAME#_#TVSHOW_NAME#_#EXTENSION#",
 				"indexDir", "bin", "plugins");
 		final Publisher<RetreiveEvent> publisher = new Publisher<>();
 		final Subscriber<RetreiveEvent> subscriber = new Subscriber<RetreiveEvent>() {
@@ -206,26 +211,17 @@ public class DownloadTaskTest {
 		assertFalse(downloaded);
 	}
 
-	// @Test
-	// public final void testDownloadRemovePreviousFile() throws IOException {
-	// final String filename =
-	// "episode1234567890123_channel_category_extension";
-	// final FileWriter fileWriter = new FileWriter(filename);
-	// fileWriter.write("test");
-	// fileWriter.close();
-	// init(false);
-	// task.addedTo("download", null);
-	// task.call();
-	// assertTrue(downloaded);
-	// assertTrue(!(new File(filename)).exists());
-	// }
-
 	@Test
-	@Ignore
-	public final void testMatchingFiles() {
-		File file = DownloadTask
-				.findFileWithoutExtension("D:\\media\\video\\regular\\avi\\20150731 - JAMAIS_ENTRE_AMIS_Bande_Annonce_Sexe_-Comdie_-_201.flv");
-		assertNotNull(file);
-
+	public void retryPreservesPartialAndIgnoresUnrelatedFiles() throws IOException {
+		final var destination = directory.getRoot().toPath().resolve("show.mp4");
+		final var partial = Files.writeString(destination.resolveSibling("show.mp4.tmp"), "partial");
+		Files.writeString(destination.resolveSibling("show.mp4.tmp.part"), "other");
+		final String retry = DownloadOutputResolver.workPath(destination.toString());
+		assertFalse(retry.equals(partial.toString()));
+		org.junit.Assert.assertNull(DownloadOutputResolver.resolveActualDownloadOutput(retry));
+		final File mux = new File(retry + ".mp4");
+		Files.writeString(mux.toPath(), "finished");
+		assertEquals(mux, DownloadOutputResolver.resolveActualDownloadOutput(retry));
+		assertEquals("partial", Files.readString(partial));
 	}
 }

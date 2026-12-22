@@ -171,83 +171,51 @@ public class TaskMgrTest {
 		assertEquals(-1, test1);
 	}
 
-	private void buildSimultaneousTaskWithError(final int taskNb, final String cat, final String cat2) {
-		taskMgr = new TaskMgr<AbstractTask<Object>, Object>(taskNb, new TaskMgrListener() {
-
-			@Override
-			public void onAllTreatmentDone() {
-				allTreatmentDone = true;
-			}
-
-			@Override
-			public void onFailed(final Throwable throwable) {
-				allTreatmentDone = false;
-			}
-
-		}, null) {
-		};
-		AbstractTask<Object> task = new AbstractTaskForTest() {
-
-			@Override
-			protected Object doCall() {
-				throw new TechnicalException("error");
-			}
-
-			@Override
-			protected void failed(final Throwable e) {
-				taskMgr.shutdownNow();
-				throw new TechnicalException(e);
-			}
-
-			@Override
-			public String toString() {
-				return "task1";
-			}
-
-		};
-		if (cat == null) {
-			taskMgr.addTask(task, task);
-		} else {
-			taskMgr.addTask(task, task, cat);
-		}
-		task = new AbstractTaskForTest() {
-
-			@Override
-			protected Object doCall() {
-				try {
-					Thread.sleep(100);
-				} catch (final InterruptedException e) {
-					fail();
-				}
-				test2++;
-				return null;
-			}
-
-			@Override
-			protected void failed(final Throwable e) {
-				taskMgr.shutdownNow();
-				throw new TechnicalException(e);
-			}
-
-			@Override
-			public String toString() {
-				return "task2";
-			}
-
-		};
-		if (cat2 == null) {
-			taskMgr.addTask(task, task);
-		} else {
-			taskMgr.addTask(task, task, cat2);
-		}
-		taskMgr.shutdown(1000);
-	}
-
 	@Test
-	public final void stopOnTechnicalError() {
-		buildSimultaneousTaskWithError(2, null, null);
-		assertEquals(0, test2);
-		assertEquals(0, test1);
+	public final void stopOnTechnicalError() throws Exception {
+		final CountDownLatch siblingRunning = new CountDownLatch(1);
+		final CountDownLatch interrupted = new CountDownLatch(1);
+		taskMgr = new TaskMgr<>(2, countingListener(), null);
+		try {
+			taskMgr.addTask("failure", new AbstractTaskForTest() {
+				@Override
+				protected Object doCall() throws InterruptedException {
+					assertTrue(siblingRunning.await(5, TimeUnit.SECONDS));
+					throw new TechnicalException("error");
+				}
+
+				@Override
+				protected void failed(Throwable error) {
+					taskMgr.shutdownNow();
+				}
+
+				@Override
+				public String toString() { return "failure"; }
+			});
+			taskMgr.addTask("sibling", new AbstractTaskForTest() {
+				@Override
+				protected Object doCall() {
+					siblingRunning.countDown();
+					try {
+						new CountDownLatch(1).await(10, TimeUnit.SECONDS);
+					} catch (InterruptedException stopped) {
+						interrupted.countDown();
+					}
+					return null;
+				}
+
+				@Override
+				protected void failed(Throwable error) {
+					throw new AssertionError(error);
+				}
+
+				@Override
+				public String toString() { return "sibling"; }
+			});
+			assertTrue(interrupted.await(5, TimeUnit.SECONDS));
+		} finally {
+			taskMgr.shutdownNow();
+		}
 	}
 
 	@Test

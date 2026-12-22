@@ -1,0 +1,323 @@
+package com.dabi.habitv.core.task;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+import com.dabi.habitv.api.plugin.holder.ProcessHolder;
+import com.dabi.habitv.api.plugin.holder.ResumableProcess;
+import com.dabi.habitv.framework.plugin.utils.DownloadOutputResolver;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+/** Owned by one episode reservation. Access only before launch or after process exit. */
+public final class DownloadWork {
+	private static final ObjectMapper JSON = new ObjectMapper();
+	private static final String STREAM = "[.]f[\\p{L}\\p{N}_=-]+";
+	private static final String EXTENSION = "[.](?:mp4|m4a|mkv|mov|webm|mp3|opus)";
+	private static final Pattern SUBTITLE = Pattern.compile(
+			"[.]tmp(?:[.][\\p{L}\\p{N}_-]+)?[.](?:srt|vtt|ass|ttml|lrc|srv[123]|json3)");
+	private static final Pattern MUX = Pattern.compile("[.]tmp[.]temp" + EXTENSION);
+	private static final Pattern PRODUCT = Pattern.compile(
+			"(?:" + STREAM + ")?[.]tmp(?:" + STREAM + ")?(?:" + EXTENSION + ")?"
+			+ "(?:[.]part|[.]ytdl|(?:[.]part)?-Frag\\d+(?:[.]part)?)?");
+
+	private record Stamp(long size, FileTime modified, Object key) {
+		static Stamp read(Path file) throws IOException {
+			var attrs = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+			if (!attrs.isRegularFile()) {
+				throw new IOException("Unexpected temporary file type");
+			}
+			return new Stamp(attrs.size(), attrs.lastModifiedTime(), attrs.fileKey());
+		}
+	}
+
+	private final Map<Path, Stamp> owned = new HashMap<>();
+	private final Map<Path, Stamp> superseded = new HashMap<>();
+	private String destination;
+	private String output;
+	private Map<String, String> settings;
+	private boolean partFiles;
+	private boolean keepFragments;
+	private Path splitTrack;
+	private boolean resumable;
+	private int fragments;
+	private long bytes;
+	private List<Integer> exportPath;
+
+	void exportAt(List<Integer> path) {
+		exportPath = List.copyOf(path);
+	}
+
+	public List<Integer> exportPath() {
+		return exportPath;
+	}
+
+	public boolean hasArtifacts() {
+		return !owned.isEmpty() || !superseded.isEmpty();
+	}
+
+	String prepare(String target, Map<String, String> parameters) throws IOException {
+		if (target.equals(destination) && parameters.equals(settings) && resumable && unchanged()) {
+			return output;
+		}
+		superseded.putAll(owned);
+		owned.clear();
+		destination = target;
+		settings = new HashMap<>(parameters);
+		resumable = false;
+		splitTrack = null;
+		fragments = 0;
+		bytes = 0;
+		// Isolate all generated artifacts, including split streams and fragment files.
+		output = DownloadOutputResolver.workPath(target);
+		return output;
+	}
+
+	void configure(ProcessHolder holder) throws IOException {
+		if (resumable) {
+			if (!(holder instanceof ResumableProcess process) || !process.allowsResume()
+					|| (splitTrack == null && process.usesPartFiles() != partFiles)) {
+				throw new IOException("The download mode changed. Remove the paused transfer before restarting.");
+			}
+			// With --no-part yt-dlp re-fetches even a completed sibling. Mark only
+			// the incomplete track as partial before resuming the split download.
+			if (splitTrack != null) {
+				if (!process.usesPartFiles() && !process.enablePartFilesForResume()) {
+					throw new IOException("Cannot safely resume a split download");
+				}
+				if (!partFiles) {
+					Path partial = Path.of(splitTrack + ".part");
+					Files.move(splitTrack, partial);
+					owned.put(partial, owned.remove(splitTrack));
+					partFiles = true;
+					// The next fragment can already be partially received. Move
+					// it to the new downloader's partial filename, never mark it complete.
+					String suffix = "-Frag" + (fragments + 1);
+					Path next = Path.of(splitTrack + suffix);
+					Path nextPartial = Path.of(partial + suffix + ".part");
+					if (owned.containsKey(next) && !keepFragments && !Files.exists(nextPartial)) {
+						Files.move(next, nextPartial);
+						owned.put(nextPartial, owned.remove(next));
+					}
+				}
+			}
+			process.resumeFrom(fragments, bytes);
+		}
+	}
+
+	void capture(ProcessHolder holder) throws IOException {
+		resumable = false;
+		splitTrack = null;
+		fragments = 0;
+		bytes = 0;
+		final Path work = Path.of(output).toAbsolutePath();
+		String prefix = workPrefix(work);
+		Map<Path, Stamp> snapshot = inventory(work);
+		owned.clear();
+		owned.putAll(snapshot);
+		if (!(holder instanceof ResumableProcess process) || !process.allowsResume()) {
+			return;
+		}
+		partFiles = process.usesPartFiles();
+		keepFragments = process.keepsFragments();
+		// A split HLS download checkpoints the current video or audio track.
+		// Reuse the output template so yt-dlp can also find a finished sibling.
+		final List<Path> checkpoints = new ArrayList<>();
+		for (Path file : owned.keySet()) {
+			if (!file.toString().endsWith(".ytdl")) {
+				continue;
+			}
+			// After a transport error yt-dlp may still initialize the next
+			// stream. Ignore only a verified empty track with a zero journal.
+			Path track = journalTrack(file);
+			Stamp data = owned.get(partFiles ? Path.of(track + ".part") : track);
+			if (data != null && data.size() == 0 && fragmentIndex(file) == 0) {
+				continue;
+			}
+			checkpoints.add(file);
+		}
+		if (checkpoints.size() > 1) {
+			return;
+		}
+		final Path state;
+		if (checkpoints.isEmpty()) {
+			// Progressive HTTP has no fragment journal. Accept exactly one data
+			// partial, never a subtitle or an individual fragment.
+			var dataFiles = owned.keySet().stream().filter(path -> {
+				String base = path.getFileName().toString();
+				return base.endsWith(".part") && !base.substring(prefix.length()).contains("-Frag")
+						&& PRODUCT.matcher(base.substring(prefix.length())).matches();
+			}).toList();
+			if (!partFiles || dataFiles.size() != 1) {
+				return;
+			}
+			String file = dataFiles.getFirst().toString();
+			state = Path.of(file.substring(0, file.length() - ".part".length()) + ".ytdl");
+		} else {
+			state = checkpoints.getFirst();
+		}
+		final Path track = journalTrack(state);
+		if (!track.equals(work) && (owned.containsKey(work) || owned.containsKey(Path.of(work + ".mp4")))) {
+			return;
+		}
+		final Path data = partFiles ? Path.of(track + ".part") : track;
+		final Stamp partial = owned.get(data);
+		if (partial == null || partial.size() == 0 || (partFiles && owned.containsKey(track))) {
+			return;
+		}
+		if (owned.containsKey(state)) {
+			int saved = fragmentIndex(state);
+			if (saved <= 0) {
+				return;
+			}
+			fragments = saved;
+		} else if (!partFiles) {
+			// A bare work file may be an abandoned mux. Never publish it as a download.
+			return;
+		}
+		if (!track.equals(work) && owned.keySet().stream().anyMatch(path ->
+				!path.equals(track) && path.toString().startsWith(work + ".f")
+						&& path.toString().matches(".*" + EXTENSION) && owned.get(path).size() > 0)) {
+			splitTrack = track;
+		}
+		bytes = partial.size();
+		resumable = true;
+	}
+
+	private static Path journalTrack(Path state) {
+		String name = state.toString();
+		return Path.of(name.substring(0, name.length() - ".ytdl".length()));
+	}
+
+	private int fragmentIndex(Path state) throws IOException {
+		if (owned.get(state).size() > 65536) {
+			return -1;
+		}
+		var root = JSON.readTree(state.toFile());
+		if (root == null) {
+			return -1;
+		}
+		var index = root.path("downloader").path("current_fragment").path("index");
+		return index.isIntegralNumber() && index.canConvertToInt() ? index.intValue() : -1;
+	}
+
+	private static String workPrefix(Path work) {
+		String name = work.getFileName().toString();
+		return name.substring(0, name.length() - DownloadOutputResolver.TMP_SUFFIX.length());
+	}
+
+	private static Map<Path, Stamp> inventory(Path work) throws IOException {
+		String prefix = workPrefix(work);
+		Map<Path, Stamp> snapshot = new HashMap<>();
+		try (var files = Files.newDirectoryStream(work.getParent(),
+				path -> path.getFileName().toString().startsWith(prefix))) {
+			for (Path file : files) {
+				String base = file.getFileName().toString();
+				String suffix = base.substring(prefix.length());
+				if (PRODUCT.matcher(suffix).matches() || MUX.matcher(suffix).matches()
+						|| SUBTITLE.matcher(suffix).matches()
+						|| (suffix.endsWith(".part") && SUBTITLE.matcher(suffix.substring(0, suffix.length() - 5)).matches())) {
+					snapshot.put(file, Stamp.read(file));
+				}
+			}
+		}
+		return snapshot;
+	}
+
+	private boolean unchanged() throws IOException {
+		// An unexpected new output could cause yt-dlp to skip the transfer.
+		// Compare without adopting any files added after the pause.
+		return owned.equals(inventory(Path.of(output).toAbsolutePath()));
+	}
+
+	public String pauseInfo() {
+		if (fragments > 0) {
+			return "fragments:" + fragments;
+		}
+		return resumable ? "bytes:" + bytes : owned.isEmpty() ? "" : "restart";
+	}
+
+	void publishSubtitles() throws IOException {
+		if (output == null) {
+			return;
+		}
+		Path work = Path.of(output).toAbsolutePath();
+		Path media = Path.of(destination).toAbsolutePath();
+		String name = work.getFileName().toString();
+		String prefix = workPrefix(work);
+		String stem = media.getFileName().toString();
+		int dot = stem.lastIndexOf('.');
+		if (dot > 0) {
+			stem = stem.substring(0, dot);
+		}
+		IOException failure = null;
+		try (var children = Files.newDirectoryStream(work.getParent())) {
+			for (Path file : children) {
+				String source = file.getFileName().toString();
+				if (source.startsWith(name) && SUBTITLE.matcher(source.substring(prefix.length())).matches()
+						&& Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+					// Never overwrite an existing personal subtitle.
+					try {
+						Files.move(file, media.resolveSibling(stem + source.substring(name.length())));
+					} catch (IOException e) {
+						if (failure == null) {
+							failure = e;
+						} else {
+							failure.addSuppressed(e);
+						}
+					}
+				}
+			}
+		}
+		if (failure != null) {
+			throw failure;
+		}
+	}
+
+	void cleanupAfterSuccess() throws IOException {
+		// A stop can occur between checkpointing a fragment and deleting it.
+		// yt-dlp skips that fragment on resume, leaving the old file behind.
+		if (!keepFragments) {
+			owned.forEach((path, stamp) -> {
+				if (path.getFileName().toString().matches(".*-Frag[0-9]+(?:[.]part)?")) {
+					superseded.put(path, stamp);
+				}
+			});
+		}
+		deleteUnchanged(superseded);
+		superseded.clear();
+	}
+
+	public void discard() throws IOException {
+		var all = new HashMap<>(superseded);
+		all.putAll(owned);
+		deleteUnchanged(all);
+		superseded.clear();
+		owned.clear();
+		resumable = false;
+	}
+
+	private static void deleteUnchanged(Map<Path, Stamp> files) throws IOException {
+		final List<Path> present = new ArrayList<>();
+		for (var entry : files.entrySet()) {
+			final Path file = entry.getKey();
+			if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+				if (!entry.getValue().equals(Stamp.read(file))) {
+					throw new IOException("Temporary file changed since pause");
+				}
+				present.add(file);
+			}
+		}
+		for (Path file : present) {
+			Files.delete(file);
+		}
+	}
+}

@@ -207,4 +207,29 @@ public class EpisodeManagerRefreshSerializationTest {
 		categoriesToGrab.put(PROVIDER, root);
 		return categoriesToGrab;
 	}
+
+	@Test
+	public void lateSecondCompletionDoesNotPublishTwice() throws Exception {
+		var providers = new HashMap<String, PluginProviderInterface>();
+		episodeManager = new EpisodeManager(
+				new DownloaderPluginHolder("cmd", Collections.emptyMap(), Collections.emptyMap(),
+						"out", "index", "bin", "plugins"),
+				new ExporterPluginHolder(Collections.emptyMap(), Collections.emptyList()),
+				new ProviderPluginHolder(providers), Collections.emptyMap(), null, 2, "target/test-refresh-app");
+		var events = new java.util.concurrent.atomic.AtomicInteger();
+		episodeManager.getSearchPublisher().attach(event -> {
+			if (event.getState() == SearchStateEnum.ALL_SEARCH_DONE) {
+				events.incrementAndGet();
+			}
+		});
+		var active = EpisodeManager.class.getDeclaredField("searchCycleActive");
+		active.setAccessible(true);
+		active.setBoolean(episodeManager, true);
+		var listener = EpisodeManager.class.getDeclaredMethod("buildSearchTaskMgrListener");
+		listener.setAccessible(true);
+		var callback = (com.dabi.habitv.core.task.TaskMgrListener) listener.invoke(episodeManager);
+		callback.onAllTreatmentDone();
+		callback.onAllTreatmentDone();
+		assertEquals(1, events.get());
+	}
 }

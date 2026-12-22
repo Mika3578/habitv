@@ -1,14 +1,21 @@
 package com.dabi.habitv.core.mgr;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 import java.lang.reflect.Field;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -23,6 +30,14 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import com.dabi.habitv.api.plugin.api.PluginExporterInterface;
+import com.dabi.habitv.api.plugin.api.PluginProviderDownloaderInterface;
+import com.dabi.habitv.api.plugin.dto.DownloadParamDTO;
+import com.dabi.habitv.api.plugin.dto.ExportDTO;
+import com.dabi.habitv.api.plugin.holder.ProcessHolder;
+import com.dabi.habitv.core.dao.DownloadedDAO;
+import com.dabi.habitv.core.dao.EpisodeExportState;
+import com.dabi.habitv.core.task.MockProcessHolder;
 import com.dabi.habitv.api.plugin.dto.CategoryDTO;
 import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
 import com.dabi.habitv.api.plugin.holder.DownloaderPluginHolder;
@@ -33,6 +48,10 @@ import com.dabi.habitv.core.event.SearchStateEnum;
 import com.dabi.habitv.core.task.EpisodeIdentity;
 import com.dabi.habitv.core.task.RetrieveTask;
 import com.dabi.habitv.core.task.TaskState;
+import com.dabi.habitv.core.task.TaskAdder;
+import com.dabi.habitv.core.task.TaskAdResult;
+import com.dabi.habitv.core.task.ExportTask;
+import com.dabi.habitv.core.task.DownloadTask;
 
 public class EpisodeManagerRetrieveTest {
 
@@ -206,6 +225,205 @@ public class EpisodeManagerRetrieveTest {
 		assertEquals(Map.of(secondKey, 1), retryCounts());
 	}
 
+	@Test
+	public void onlyManualResumeOrDiscardReleasesPauseForRefresh() throws Exception {
+		final EpisodeDTO item = episode("provider", "id", "title");
+		final HeldRetrieve owner = new HeldRetrieve(item, false);
+		try {
+			assertAdded(owner);
+			await(owner.started);
+			assertFalse(manager.discardPaused(item));
+			manager.cancelTask(item);
+			assertFalse(manager.discardPaused(item));
+		} finally {
+			owner.finish.release();
+		}
+		awaitAllDone();
+		final RetrieveTask refresh = new RetrieveTask(item, manager.getRetreivePublisher(), manager,
+				null, null, null, null, false);
+		assertEquals(TaskState.ALREADY_ADD, manager.addRetreiveTask(refresh).getState());
+		assertFalse(manager.discardPaused(episode("other", "id", "title")));
+		assertTrue(manager.discardPaused(episode("provider", "id", "renamed")));
+		assertFalse(manager.discardPaused(item));
+		finishAttempt(item, false);
+	}
+
+	@Test
+	public void canceledOwnerRejectsBothChildAdmissionsBeforeReservationRelease() throws Exception {
+		final EpisodeDTO item = episode("provider", "id", "title");
+		final HeldRetrieve owner = new HeldRetrieve(item, false);
+		final var publisher = manager.getRetreivePublisher();
+		final DownloadTask download = new DownloadTask(item, null, null, publisher, null, true);
+		final ExportTask export = new ExportTask(item, null, null, publisher, 0);
+		try {
+			assertAdded(owner);
+			await(owner.started);
+			manager.cancelTask(item);
+			assertEquals(TaskState.ALREADY_ADD, manager.addDownloadTask(download, "provider").getState());
+			assertEquals(TaskState.ALREADY_ADD, manager.addExportTask(export, "test").getState());
+			assertTrue(download.isCanceled());
+			assertTrue(export.isCanceled());
+			assertFalse(manager.hasExportToResume());
+		} finally {
+			owner.finish.release();
+		}
+		awaitAllDone();
+		assertEquals(Map.of(), retryCounts());
+	}
+
+	@Test
+	public void cancelQueuedAndActiveDownloadsWithoutPublishingThenRestart() throws Exception {
+		final String path = directory.getRoot().getAbsolutePath();
+		final EpisodeDTO first = episode("provider", "first", "one");
+		final EpisodeDTO second = episode("provider", "second", "two");
+		final CountDownLatch active = new CountDownLatch(1);
+		final CountDownLatch queued = new CountDownLatch(1);
+		final CountDownLatch stopped = new CountDownLatch(1);
+		final Semaphore release = new Semaphore(0);
+		final AtomicBoolean initial = new AtomicBoolean(true);
+		final LinkedBlockingQueue<EpisodeStateEnum> events = new LinkedBlockingQueue<>();
+		final PluginProviderDownloaderInterface plugin = new PluginProviderDownloaderInterface() {
+			public String getName() { return "provider"; }
+			public Set<CategoryDTO> findCategory() { return Set.of(); }
+			public Set<EpisodeDTO> findEpisode(CategoryDTO category) { return Set.of(); }
+			public DownloadableState canDownload(String input) { return DownloadableState.IMPOSSIBLE; }
+			public ProcessHolder download(DownloadParamDTO param, DownloaderPluginHolder plugins) {
+				return new MockProcessHolder() {
+					public void start() {
+						try {
+							Files.write(Path.of(param.getDownloadOutput()), new byte[] {1});
+						} catch (IOException e) {
+							throw new UncheckedIOException(e);
+						}
+						if (initial.getAndSet(false)) {
+							active.countDown();
+							release.acquireUninterruptibly();
+						}
+					}
+					public void stop() { stopped.countDown(); }
+				};
+			}
+		};
+		manager = new EpisodeManager(new DownloaderPluginHolder("", Map.of(), Map.of(),
+				path + "/#EPISODE_NAME#.mp4", path, path, path), new ExporterPluginHolder(Map.of(), List.of()),
+				new ProviderPluginHolder(Map.of("provider", plugin)), Map.of("retreive", 2), null, 1, path);
+		manager.getRetreivePublisher().attach(event -> events.add(event.getState()));
+		manager.getSearchPublisher().attach(event -> {
+			if (event.getState() == SearchStateEnum.ALL_RETREIVE_DONE) {
+				completions.add(event.getState());
+			}
+		});
+		try {
+			manager.restart(first, false);
+			await(active);
+			final TaskAdder observeAdmission = new TaskAdder() {
+				public TaskAdResult addDownloadTask(DownloadTask child, String channel) {
+					final TaskAdResult result = manager.addDownloadTask(child, channel);
+					queued.countDown();
+					return result;
+				}
+
+				public TaskAdResult addExportTask(ExportTask child, String category) {
+					throw new AssertionError("Unexpected export");
+				}
+
+				public TaskAdResult addRetreiveTask(RetrieveTask task) {
+					throw new AssertionError("Unexpected retrieve");
+				}
+			};
+			manager.addRetreiveTask(new RetrieveTask(second, manager.getRetreivePublisher(), observeAdmission,
+					new ExporterPluginHolder(Map.of(), List.of()), plugin,
+					new DownloaderPluginHolder("", Map.of(), Map.of(), path + "/two.mp4", path, path, path),
+					new DownloadedDAO(second.getCategory(), path), true));
+			await(queued);
+			manager.cancelTask(second);
+			manager.cancelTask(first);
+			await(stopped);
+			manager.restart(first, false);
+			assertEquals(2, Collections.frequency(events, EpisodeStateEnum.TO_DOWNLOAD));
+		} finally {
+			release.release();
+		}
+		awaitAllDone();
+		assertEquals(2, Collections.frequency(events, EpisodeStateEnum.STOPPED));
+		assertEquals(1, Collections.frequency(events, EpisodeStateEnum.DOWNLOAD_STARTING));
+		assertEquals(5, events.size());
+		assertTrue(manager.findDownloadedEpisodes(first.getCategory()).isEmpty());
+		assertFalse(Files.exists(Path.of(path, "one.mp4")));
+		assertEquals(Map.of(), retryCounts());
+		manager.restart(first, false);
+		awaitAllDone();
+		assertTrue(events.contains(EpisodeStateEnum.READY));
+		assertTrue(Files.isRegularFile(Path.of(path, "one.mp4")));
+	}
+
+	@Test
+	public void cancelWhilePreparingNeverStartsLateHolder() throws Exception {
+		cancelExport(true);
+	}
+
+	@Test
+	public void activeStopWaitsForChildCleanupAndAllowsRestart() throws Exception {
+		cancelExport(false);
+	}
+
+	private void cancelExport(boolean preparing) throws Exception {
+		final EpisodeDTO item = episode("provider", "id", "title");
+		final CountDownLatch entered = new CountDownLatch(1);
+		final Semaphore release = new Semaphore(0);
+		final AtomicBoolean started = new AtomicBoolean();
+		final CountDownLatch stopped = new CountDownLatch(1);
+		final List<EpisodeStateEnum> events = new CopyOnWriteArrayList<>();
+		manager.getRetreivePublisher().attach(event -> events.add(event.getState()));
+		final PluginExporterInterface plugin = new PluginExporterInterface() {
+			public String getName() { return "test"; }
+			public ProcessHolder export(String processor, String cmd) {
+				if (preparing) {
+					entered.countDown();
+					release.acquireUninterruptibly();
+				}
+				return new MockProcessHolder() {
+					public void start() {
+						started.set(true);
+						entered.countDown();
+						if (!preparing) {
+							release.acquireUninterruptibly();
+						}
+					}
+					public void stop() { stopped.countDown(); }
+				};
+			}
+		};
+		final ExportDTO step = new ExportDTO(null, null, "test", "output", "", "test", List.of());
+		final var exporter = new ExporterPluginHolder(Map.of("test", plugin), List.of(step, step));
+		final RetrieveTask task = new RetrieveTask(item, manager.getRetreivePublisher(), manager,
+				exporter, null, null, null, true);
+		task.setEpisodeExportState(new EpisodeExportState(item, 0));
+		try {
+			assertEquals(TaskState.ADDED, manager.addRetreiveTask(task).getState());
+			await(entered);
+			manager.cancelTask(item);
+			manager.cancelTask(item);
+			if (!preparing) {
+				await(stopped);
+			}
+			assertTrue(task.isRunning());
+			assertEquals(TaskState.ALREADY_ADD, manager.addRetreiveTask(new HeldRetrieve(item, false)).getState());
+			assertFalse(events.contains(EpisodeStateEnum.STOPPED));
+		} finally {
+			release.release();
+		}
+		awaitAllDone();
+		assertEquals(!preparing, started.get());
+		await(stopped);
+		assertEquals(preparing ? List.of(EpisodeStateEnum.TO_EXPORT, EpisodeStateEnum.TO_EXPORT, EpisodeStateEnum.STOPPED)
+				: List.of(EpisodeStateEnum.TO_EXPORT, EpisodeStateEnum.TO_EXPORT, EpisodeStateEnum.EXPORT_STARTING,
+						EpisodeStateEnum.STOPPED), events);
+		assertEquals(Map.of(), retryCounts());
+		assertTrue(manager.hasExportToResume());
+		finishAttempt(item, false);
+	}
+
 	private void assertBothAdmitted(final EpisodeDTO first, final EpisodeDTO second) throws Exception {
 		final HeldRetrieve firstTask = new HeldRetrieve(first, false);
 		final HeldRetrieve secondTask = new HeldRetrieve(second, false);
@@ -285,5 +503,133 @@ public class EpisodeManagerRetrieveTest {
 			}
 			return null;
 		}
+	}
+
+	@Test
+	public void pausedNestedExportResumesOnlyTheInterruptedCommand() throws Exception {
+		var item = episode("provider", "id", "title");
+		var entered = new CountDownLatch(1);
+		var blocking = new AtomicBoolean(true);
+		var calls = new CopyOnWriteArrayList<String>();
+		var releaseStop = new Semaphore(0);
+		var stopping = new CountDownLatch(1);
+		var plugin = new PluginExporterInterface() {
+			public String getName() { return "test"; }
+			public ProcessHolder export(String processor, String cmd) {
+				return new MockProcessHolder() {
+					public void start() {
+						calls.add(cmd);
+						if (cmd.equals("child") && blocking.getAndSet(false)) {
+							entered.countDown();
+							try {
+								stopping.await();
+							} catch (InterruptedException expected) {
+								Thread.currentThread().interrupt();
+							}
+						}
+					}
+					public void stop() {
+						stopping.countDown();
+						releaseStop.acquireUninterruptibly();
+					}
+				};
+			}
+		};
+		ExportDTO child = new ExportDTO(null, null, "test", "output", "", "child", List.of());
+		ExportDTO parent = new ExportDTO(null, null, "test", "output", "", "parent", List.of(child));
+		var exporter = new ExporterPluginHolder(Map.of("test", plugin), List.of(parent));
+		var owner = new RetrieveTask(item, manager.getRetreivePublisher(), manager, exporter, null, null, null, true);
+		owner.setEpisodeExportState(new EpisodeExportState(item, 0));
+		assertEquals(TaskState.ADDED, manager.addRetreiveTask(owner).getState());
+		try {
+			await(entered);
+			var cancel = java.util.concurrent.CompletableFuture.runAsync(() -> manager.cancelTask(item));
+			await(stopping);
+			cancel.get(2, TimeUnit.SECONDS);
+			assertEquals(TaskState.ALREADY_ADD, manager.addRetreiveTask(new HeldRetrieve(item, false)).getState());
+		} finally {
+			releaseStop.release();
+		}
+		awaitAllDone();
+		assertEquals(List.of(0, 0), owner.getWork().exportPath());
+		var next = new RetrieveTask(item, manager.getRetreivePublisher(), manager, exporter, null, null, null, true);
+		assertEquals(TaskState.ADDED, manager.addRetreiveTask(next).getState());
+		awaitAllDone();
+		assertEquals(List.of("parent", "child", "child"), calls);
+		assertFalse(manager.hasExportToResume());
+	}
+
+	@Test
+	public void sameIdExportsFromIndependentProvidersSurviveReload() {
+		String root = directory.getRoot().getAbsolutePath();
+		var dao = new com.dabi.habitv.core.dao.ExportDAO(root);
+		var first = new EpisodeExportState(episode("first", "id", "title"), 1);
+		var second = new EpisodeExportState(episode("second", "id", "title"), 1);
+		dao.addExportStep(first);
+		dao.addExportStep(second);
+		dao.removeExportStep(first);
+		assertEquals(List.of(second), List.copyOf(new com.dabi.habitv.core.dao.ExportDAO(root).loadExportStep()));
+	}
+
+	@Test
+	public void failedTransferSurvivesPreflightFailureAndRetryOrDiscard() throws Exception {
+		String path = directory.getRoot().getAbsolutePath();
+		var item = episode("provider", "first", "one");
+		var outputs = new CopyOnWriteArrayList<String>();
+		var plugin = new PluginProviderDownloaderInterface() {
+			public String getName() { return "provider"; }
+			public Set<CategoryDTO> findCategory() { return Set.of(); }
+			public Set<EpisodeDTO> findEpisode(CategoryDTO c) { return Set.of(); }
+			public DownloadableState canDownload(String input) { return DownloadableState.IMPOSSIBLE; }
+			public ProcessHolder download(DownloadParamDTO param, DownloaderPluginHolder plugins) {
+				String output = param.getDownloadOutput();
+				outputs.add(output);
+				if (outputs.size() == 2) {
+					throw new IllegalStateException("preflight offline");
+				}
+				class HttpTransfer extends MockProcessHolder implements com.dabi.habitv.api.plugin.holder.ResumableProcess {
+					long offset;
+					public boolean usesPartFiles() { return true; }
+					public boolean allowsResume() { return true; }
+					public void resumeFrom(int fragments, long bytes) { offset = bytes; }
+					public void start() {
+						try {
+							Path partial = Path.of(output + ".part");
+							if (outputs.size() == 3 && offset == 5) {
+								Files.move(partial, Path.of(output));
+								return;
+							}
+							Files.writeString(partial, "saved");
+							throw new IllegalStateException("network disconnected");
+						} catch (IOException e) {
+							throw new UncheckedIOException(e);
+						}
+					}
+				}
+				return new HttpTransfer();
+			}
+		};
+		manager = new EpisodeManager(new DownloaderPluginHolder("", Map.of(), Map.of(),
+				path + "/#EPISODE_NAME#.mp4", path, path, path), new ExporterPluginHolder(Map.of(), List.of()),
+				new ProviderPluginHolder(Map.of("provider", plugin)), Map.of(), null, 1, path);
+		manager.getSearchPublisher().attach(event -> {
+			if (event.getState() == SearchStateEnum.ALL_RETREIVE_DONE) {
+				completions.add(event.getState());
+			}
+		});
+		for (int i = 0; i < 3; i++) {
+			manager.restart(item, false);
+			awaitAllDone();
+		}
+		assertEquals(3, outputs.size());
+		assertEquals(1, outputs.stream().distinct().count());
+		assertEquals("saved", Files.readString(Path.of(path, "one.mp4")));
+		var other = episode("provider", "second", "two");
+		manager.restart(other, false);
+		awaitAllDone();
+		Path partial = Path.of(outputs.getLast() + ".part");
+		assertTrue(Files.exists(partial));
+		assertTrue(manager.discardPaused(other));
+		assertFalse(Files.exists(partial));
 	}
 }
