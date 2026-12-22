@@ -34,8 +34,7 @@ public class LabelUtils {
 			stateLabel.append("Prêt pour l'export");
 			break;
 		case STOPPED:
-			stateLabel.append("Arrêté");
-			break;		
+			return DownloadProgressFormatter.pauseLabel(actionProgress.getInfo());
 		case TO_MANY_FAILED:
 			stateLabel.append("En erreur");
 			break;				

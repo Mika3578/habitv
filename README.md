@@ -16,6 +16,16 @@ The Maven reactor and console path are the working baseline. Many
 provider sites have changed. Runtime updates use HTTPS
 [habitv-repo](https://mika3578.github.io/habitv-repo/repository/).
 
+## Pausing downloads
+
+In the desktop download list, pause an episode and wait for its worker to
+stop before resuming it. During the same session, yt-dlp can reuse completed
+fragments when it has a valid checkpoint, including with `--no-part`.
+Without a usable checkpoint, a transfer may restart from the beginning.
+Retry a failed download after reconnecting, or discard the episode from the
+queue to remove its temporary files. Discarding keeps exported media and
+download history.
+
 ## Build
 
 JDK 21, Maven 3.6+, Git. Commands: [`docs/development.md`](docs/development.md).

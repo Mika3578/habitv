@@ -231,6 +231,10 @@ public class HabitTvViewManager extends Observable {
 		return coreManager.findDownloadedEpisodes(category);
 	}
 
+	public boolean discardPaused(EpisodeDTO episode) {
+		return coreManager.getEpisodeManager().discardPaused(episode);
+	}
+
 	public void cancel(EpisodeDTO episode) {
 		coreManager.cancel(episode);
 	}

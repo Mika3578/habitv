@@ -15,6 +15,7 @@ import java.util.Map.Entry;
 import java.util.Set;
 import java.util.TreeMap;
 
+import com.dabi.habitv.core.task.EpisodeIdentity;
 import com.dabi.habitv.core.task.BatchEnqueueResult;
 import com.dabi.habitv.core.task.EnqueueSkipReason;
 import com.dabi.habitv.core.task.EpisodeEnqueueResult;
@@ -100,7 +101,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 
 	private TextField episodeFilter;
 
-	private final Map<EpisodeDTO, EpisodeStateEnum> episodeLiveStates = new HashMap<>();
+	private final Map<EpisodeIdentity, EpisodeStateEnum> episodeLiveStates = new HashMap<>();
 
 	private Collection<EpisodeDTO> currentEpisodes;
 
@@ -347,7 +348,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		column.setCellValueFactory(features -> {
 			final EpisodeDTO episode = features.getValue();
 			final String status = EpisodeDownloadStatusResolver.resolve(episode,
-					downloadedEpisodes, episodeLiveStates.get(episode));
+					downloadedEpisodes, episodeLiveStates.get(EpisodeIdentity.fromEpisode(episode)));
 			return new javafx.beans.property.SimpleStringProperty(status);
 		});
 		column.setSortable(false);
@@ -1146,7 +1147,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		Platform.runLater(new Runnable() {
 			@Override
 			public void run() {
-				episodeLiveStates.put(event.getEpisode(), event.getState());
+				episodeLiveStates.put(EpisodeIdentity.fromEpisode(event.getEpisode()), event.getState());
 				if (event.getState() == EpisodeStateEnum.DOWNLOADED
 						|| event.getState() == EpisodeStateEnum.READY) {
 					if (downloadedEpisodes != null) {
@@ -1156,7 +1157,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 							downloadedEpisodes.add(episodeKey);
 						}
 					}
-					episodeLiveStates.remove(event.getEpisode());
+					episodeLiveStates.remove(EpisodeIdentity.fromEpisode(event.getEpisode()));
 				}
 				if (episodeTableView != null) {
 					episodeTableView.refresh();

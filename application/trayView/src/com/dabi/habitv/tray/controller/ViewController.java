@@ -134,11 +134,12 @@ public class ViewController implements CoreSubscriber {
 					event.getEpisode(), EpisodeStateEnum.TO_DOWNLOAD, "", null);
 			break;
 		case TO_EXPORT:
-
+			getManager().getProgressionModel().updateActionProgress(
+					event.getEpisode(), event.getState(), "", null);
 			break;
 		case STOPPED:
 			getManager().getProgressionModel().updateActionProgress(
-					event.getEpisode(), EpisodeStateEnum.STOPPED, "", null);
+					event.getEpisode(), EpisodeStateEnum.STOPPED, event.getOperation(), null);
 			break;
 		case TO_MANY_FAILED:
 			getManager().getProgressionModel().updateActionProgress(

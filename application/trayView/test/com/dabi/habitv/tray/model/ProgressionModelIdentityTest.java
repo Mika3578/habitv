@@ -1,0 +1,35 @@
+package com.dabi.habitv.tray.model;
+
+import static org.junit.Assert.*;
+
+import org.junit.Test;
+
+import com.dabi.habitv.api.plugin.dto.CategoryDTO;
+import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
+import com.dabi.habitv.core.event.EpisodeStateEnum;
+
+public class ProgressionModelIdentityTest {
+	@Test
+	public void sameIdAcrossProvidersAndRenamedExportRemainIndependent() {
+		final ProgressionModel model = new ProgressionModel();
+		final var category = new CategoryDTO("first", "show", "category", "mp4");
+		final var first = new EpisodeDTO(category, "title", "id");
+		final var renamed = new EpisodeDTO(category, "new", "id");
+		final var second = new EpisodeDTO(new CategoryDTO("second", "show", "category", "mp4"), "title", "id");
+		model.updateActionProgress(first, EpisodeStateEnum.TO_DOWNLOAD, "", null);
+		model.updateActionProgress(second, EpisodeStateEnum.TO_DOWNLOAD, "", null);
+		model.updateActionProgress(renamed, EpisodeStateEnum.TO_EXPORT, "", null);
+		model.updateActionProgress(renamed, EpisodeStateEnum.STOPPED, "", null);
+		assertEquals(2, model.getEpisodeName2ActionProgress().size());
+		assertSame(model.getAction(first), model.getAction(renamed));
+		assertSame(renamed, model.getAction(first).getEpisode());
+		assertTrue(model.getAction(first).restartExportOnly());
+		assertEquals(EpisodeStateEnum.TO_DOWNLOAD, model.getAction(second).getState());
+		model.clear();
+		assertNotNull(model.getAction(first));
+		assertFalse(model.removeInactive(model.getAction(second)));
+		assertTrue(model.removeInactive(model.getAction(first)));
+		assertNull(model.getAction(first));
+		assertNotNull(model.getAction(second));
+	}
+}

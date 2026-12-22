@@ -75,4 +75,11 @@ public class DownloadProgressFormatterTest {
 		assertTrue(tooltip.contains("Mo/s"));
 		assertTrue(tooltip.contains("Temps restant : 00:18"));
 	}
+
+	@Test
+	public void distinguishesPauseFromRestart() {
+		assertEquals("En pause", DownloadProgressFormatter.pauseLabel(""));
+		assertEquals("En pause · 4 frag.", DownloadProgressFormatter.pauseLabel("fragments:4"));
+		assertEquals("En pause · reprise à zéro", DownloadProgressFormatter.pauseLabel("restart"));
+	}
 }
