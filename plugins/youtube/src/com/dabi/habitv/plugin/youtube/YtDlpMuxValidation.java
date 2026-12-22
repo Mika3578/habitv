@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 
 import com.dabi.habitv.api.plugin.exception.DownloadFailedException;
+import com.dabi.habitv.framework.plugin.utils.DownloadOutputResolver;
 
 /**
  * Detects unfinished DASH/HLS downloads that left video and audio as separate
@@ -21,9 +22,6 @@ public final class YtDlpMuxValidation {
 
 	private static final List<String> AUDIO_EXTENSIONS = Collections.unmodifiableList(Arrays.asList(
 			".m4a", ".aac", ".opus", ".ogg", ".mp3", ".wma"));
-
-	private static final List<String> MERGE_CONTAINER_EXTENSIONS = Collections.unmodifiableList(Arrays.asList(
-			".mp4", ".mkv", ".webm", ".mov"));
 
 	private YtDlpMuxValidation() {
 	}
@@ -52,17 +50,8 @@ public final class YtDlpMuxValidation {
 	 * becomes {@code episode.mp4.tmp.mp4}).
 	 */
 	static File resolveMuxedOutputFile(final String downloadOutput) {
-		final File expected = new File(downloadOutput);
-		if (isNonEmptyFile(expected)) {
-			return expected;
-		}
-		for (final String extension : MERGE_CONTAINER_EXTENSIONS) {
-			final File candidate = new File(downloadOutput + extension);
-			if (isNonEmptyFile(candidate)) {
-				return candidate;
-			}
-		}
-		return expected;
+		final File resolved = DownloadOutputResolver.resolveActualDownloadOutput(downloadOutput);
+		return resolved == null ? new File(downloadOutput) : resolved;
 	}
 
 	private static boolean isNonEmptyFile(final File file) {

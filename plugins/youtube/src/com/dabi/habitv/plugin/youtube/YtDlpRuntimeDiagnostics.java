@@ -1,6 +1,12 @@
 package com.dabi.habitv.plugin.youtube;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
@@ -100,6 +106,56 @@ public final class YtDlpRuntimeDiagnostics {
 		env.put("TEMP", tempPath);
 		env.put("TMP", tempPath);
 		return Collections.unmodifiableMap(env);
+	}
+
+	/** Only remove PyInstaller extractions inside this invocation's private directory. */
+	static void cleanupRuntimeTemp(Path directory) {
+		if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+			return;
+		}
+		try {
+			try (var children = Files.newDirectoryStream(directory, "_MEI*")) {
+				for (Path extraction : children) {
+					if (!Files.isDirectory(extraction, LinkOption.NOFOLLOW_LINKS)) {
+						continue;
+					}
+					try (var paths = Files.walk(extraction)) {
+						for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+							deleteExtractedFile(path);
+						}
+					}
+				}
+			}
+			Files.deleteIfExists(directory);
+		} catch (IOException | SecurityException e) {
+			LOG.warn("Could not clean yt-dlp runtime directory", e);
+		}
+	}
+
+	// Windows may briefly retain a loaded .pyd after the process has exited.
+	private static void deleteExtractedFile(Path path) throws IOException {
+		boolean interrupted = Thread.interrupted();
+		try {
+			for (int attempt = 0; ; attempt++) {
+				try {
+					Files.deleteIfExists(path);
+					return;
+				} catch (AccessDeniedException locked) {
+					if (attempt == 5) {
+						throw locked;
+					}
+					try {
+						Thread.sleep(40L << attempt);
+					} catch (InterruptedException e) {
+						interrupted = true;
+					}
+				}
+			}
+		} finally {
+			if (interrupted) {
+				Thread.currentThread().interrupt();
+			}
+		}
 	}
 
 	public static void logExecutableDiagnostics(final String executablePath, final String binDir) {
