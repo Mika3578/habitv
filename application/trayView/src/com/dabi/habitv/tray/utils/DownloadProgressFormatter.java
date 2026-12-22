@@ -225,7 +225,7 @@ public final class DownloadProgressFormatter {
 			}
 			return DownloadProgressSnapshot.indeterminate(DownloadStage.PREPARING, null);
 		}
-		if (state == EpisodeStateEnum.TO_DOWNLOAD) {
+		if (state == EpisodeStateEnum.TO_DOWNLOAD || state == EpisodeStateEnum.TO_EXPORT) {
 			return DownloadProgressSnapshot.indeterminate(DownloadStage.QUEUED, null);
 		}
 		if (state == EpisodeStateEnum.DOWNLOADED) {

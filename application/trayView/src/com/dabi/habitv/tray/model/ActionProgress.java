@@ -55,7 +55,7 @@ public class ActionProgress implements Comparable<ActionProgress> {
 	}
 
 	public String getProgress() {
-		return processHolder.getProgression();
+		return processHolder == null ? null : processHolder.getProgression();
 	}
 
 	@Override
