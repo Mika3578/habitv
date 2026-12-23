@@ -39,6 +39,7 @@ and the project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 | Date | Commit | Change |
 |------|--------|--------|
+| 2026-12-23 | TBD | Let the GUI JAR start with `java -jar` by resolving JavaFX from the JDK or a local `javafx/` directory |
 | TBD | PR [#303](https://github.com/Mika3578/habitv/pull/303) | Keep TF1+ helper executors loadable: `ConfiguredScriptCmdExecutor` stays on the application classpath for plugin JARs (#300) |
 | 2026-09-17 | TBD | Move tray Search and category-clean work off the JavaFX Application Thread (FxBackgroundRunner; was .run() instead of .start()) |
 | 2026-09-18 | TBD | Marshal tray AWT notifications onto the Event Dispatch Thread (AwtUiRunner); stop duplicate RetreiveEvent progression updates from DownloadController |

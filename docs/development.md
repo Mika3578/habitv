@@ -25,7 +25,8 @@ Required `develop` checks are `validate-java21`,
 schedule or `workflow_dispatch`) are **diagnostic** (`continue-on-error`).
 JDKs below 21 cannot compile the reactor (`--release 21`).
 
-Prerequisites: JDK 21, Maven 3.6+, Git.
+Prerequisites: JDK 21, Maven 3.6+, Git. GUI runtime also needs JavaFX
+(bundled JDK modules, or a `javafx/` directory next to the GUI JAR).
 Default reactor includes Linux and Windows packaging modules.
 `build/static-repo-publisher` is profile-only.
 
@@ -52,19 +53,21 @@ Native installers (opt-in profiles):
 
 ## Run (GUI)
 
-The GUI fat JAR (`application/habiTv/target/habiTv-*-SNAPSHOT.jar`) does not
-shade OpenJFX. Copy runtime dependencies and the platform OpenJFX JARs
-(`javafx-*-linux.jar` or `javafx-*-win.jar`) into a `javafx/` directory, put
-the remaining JARs beside the GUI JAR, then launch:
+The GUI JAR (`application/habiTv/target/habiTv-*-SNAPSHOT.jar`) shades the
+application and leaves OpenJFX out of the archive. Launch with Java 21:
 
 ```bash
-java -p javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics,javafx.base \
-  -cp 'habiTv-4.3.3-SNAPSHOT.jar:…' com.dabi.habitv.HabitvLauncher
+java -jar habiTv-4.3.3-SNAPSHOT.jar
 ```
+
+`HabitvLauncher` starts the GUI when JavaFX is already available. Otherwise
+it relaunches with JavaFX modules from the current JDK, or from a `javafx/`
+directory next to the JAR (`javafx-*.jar`). If neither source is present, it
+stops with `JavaFX runtime is missing.`
 
 `mvn -B -ntp -pl application/trayView javafx:run` is an alternative during
 development. Native installers from `-P linux-jpackage` / `-P windows-jpackage`
-use the same module-path layout (`$APPDIR/javafx`) via `jpackage`.
+keep the `$APPDIR/javafx` layout via `jpackage`.
 
 ## Run (console)
 
