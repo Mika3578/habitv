@@ -105,7 +105,7 @@ repository is historical only ([`history.md`](history.md)).
 | Artifact | How to get it | Notes |
 |----------|---------------|--------|
 | Console fat JAR | `mvn -B -ntp -DskipTests -pl application/consoleView -am package` | `application/consoleView/target/consoleView-4.1.0-SNAPSHOT-all.jar` |
-| GUI uber JAR | Full package on **JDK 21** | OpenJFX comes from Maven dependencies |
+| GUI uber JAR | Full package on **JDK 21** | OpenJFX is resolved at launch from the JDK or a local `javafx/` directory |
 | Windows / Linux installers | Opt-in profiles `windows-jpackage` / `linux-jpackage` | Needs the platform packaging tools |
 
 Exact commands: [`development.md`](development.md).

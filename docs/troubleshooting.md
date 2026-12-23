@@ -17,6 +17,8 @@ Providers: [`providers.md`](providers.md). Configuration:
 
 | Symptom | Likely cause | What to do |
 |---------|--------------|------------|
+| GUI JAR fails with a JNI / class-version error | JAR opened with a JDK below 21 | Use JDK 21; see [`development.md`](development.md) |
+| GUI reports `JavaFX runtime is missing.` | JDK has no JavaFX and no local `javafx/` directory | Use a JDK 21 with JavaFX modules, or put OpenJFX JARs in `javafx/` next to the GUI JAR |
 | No providers listed (`-lp`) | Plugin JARs missing | Copy module JARs into `plugins/` |
 | Command not parsed (spaces) | Missing `<cmdProcessor>` | Windows: `cmd.exe /c #CMD#`. Unix: `/bin/sh -c #CMD#` |
 | Plugin updates at startup | Default on | `-Dhabitv.update.enabled=false` disables plugin-JAR checks; tool plugins may still update binaries |
