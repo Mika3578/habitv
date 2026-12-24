@@ -419,6 +419,9 @@ public class EpisodeManagerRetrieveTest {
 		}
 		awaitAllDone();
 		assertEquals(2, Collections.frequency(events, discard ? EpisodeStateEnum.DISCARDED : EpisodeStateEnum.STOPPED));
+		if (discard) {
+			assertEquals(0, Collections.frequency(events, EpisodeStateEnum.STOPPED));
+		}
 		assertEquals(!discard, Files.exists(outputs.getFirst()));
 		assertEquals("keep", Files.readString(personal));
 		if (discard) {

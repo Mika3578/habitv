@@ -607,6 +607,9 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 	}
 
 	private void publishStoppedRetrieve(final RetrieveTask task) {
+		if (!task.claimStopPublication()) {
+			return;
+		}
 		final EpisodeDTO episode = task.getEpisode();
 		final EpisodeIdentity identity = EpisodeIdentity.fromEpisode(episode);
 		final DownloadWork work = task.getWork();

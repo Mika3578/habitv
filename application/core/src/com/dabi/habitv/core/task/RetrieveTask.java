@@ -39,8 +39,18 @@ public class RetrieveTask extends AbstractEpisodeTask {
 
 	private DownloadWork work = new DownloadWork();
 
+	private volatile boolean stopPublished;
+
 	public DownloadWork getWork() {
 		return work;
+	}
+
+	public synchronized boolean claimStopPublication() {
+		if (stopPublished) {
+			return false;
+		}
+		stopPublished = true;
+		return true;
 	}
 
 	public void resume(DownloadWork previous) {
