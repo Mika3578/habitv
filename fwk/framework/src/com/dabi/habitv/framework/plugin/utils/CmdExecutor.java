@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import org.apache.log4j.Logger;
 
@@ -191,21 +192,22 @@ public class CmdExecutor implements ProcessHolder {
 			}
 			final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
 			for (ProcessHandle child : children.reversed()) {
-				awaitExit(child, deadline);
+				// An orphaned zombie can retain its PID until the container init reaps it.
+				awaitExit(child, deadline, () -> child.isAlive() && !isZombie(child));
 			}
-			awaitExit(handle, deadline);
+			// The JVM reaps our direct child. Wait for Process to record its exit
+			// even when the OS has already released the PID.
+			awaitExit(handle, deadline, process::isAlive);
 		} catch (final UnsupportedOperationException e) {
 			process.destroy();
 		}
 	}
 
-	private static void awaitExit(ProcessHandle handle, long deadline) {
+	private static void awaitExit(ProcessHandle handle, long deadline, BooleanSupplier alive) {
 		boolean interrupted = Thread.interrupted();
 		boolean retried = false;
 		try {
-			// ProcessHandle.onExit() may never complete for an orphaned zombie
-			// when the container init process does not reap children.
-			while (handle.isAlive() && !isZombie(handle)) {
+			while (alive.getAsBoolean()) {
 				if (!retried && System.nanoTime() >= deadline) {
 					LOG.warn("Termination deadline exceeded for process " + handle.pid()
 							+ ". Keeping the episode reserved until exit.");
