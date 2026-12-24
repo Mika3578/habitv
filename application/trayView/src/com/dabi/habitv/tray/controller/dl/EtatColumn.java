@@ -35,6 +35,10 @@ public class EtatColumn extends TableColumn<ActionProgress, Node> {
 		});
 	}
 
+	void removeDownloadBox(EpisodeIdentity identity) {
+		downloadBoxs.remove(identity);
+	}
+
 	public DownloadBox buildOrUpdateDownloadBox(ActionProgress actionProgress) {
 		DownloadBox downloadBox = downloadBoxs.get(actionProgress.getIdentity());
 		if (downloadBox == null) {

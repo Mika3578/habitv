@@ -5,14 +5,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.ProcessHandle;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 
 import org.apache.log4j.Logger;
 
@@ -175,6 +175,7 @@ public class CmdExecutor implements ProcessHolder {
 			final ProcessHandle handle = process.toHandle();
 			// Snapshot before the launcher exits and its children are reparented.
 			final List<ProcessHandle> children = handle.descendants().toList();
+			// Stop the launcher first so it cannot retry a terminated child.
 			if (!handle.destroyForcibly() && handle.isAlive()) {
 				LOG.warn("Could not terminate launcher " + handle.pid());
 			}
@@ -199,31 +200,43 @@ public class CmdExecutor implements ProcessHolder {
 	}
 
 	private static void awaitExit(ProcessHandle handle, long deadline) {
-		if (!handle.isAlive()) {
-			return;
-		}
 		boolean interrupted = Thread.interrupted();
+		boolean retried = false;
 		try {
-			var exit = handle.onExit();
-			try {
-				exit.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
-				return;
-			} catch (InterruptedException e) {
-				interrupted = true;
-			} catch (TimeoutException e) {
-				LOG.warn("Termination deadline exceeded for process " + handle.pid()
-						+ ". Keeping the episode reserved until exit.");
-				handle.destroyForcibly();
-			} catch (ExecutionException e) {
-				throw new IllegalStateException("Cannot observe process termination", e);
+			// ProcessHandle.onExit() may never complete for an orphaned zombie
+			// when the container init process does not reap children.
+			while (handle.isAlive() && !isZombie(handle)) {
+				if (!retried && System.nanoTime() >= deadline) {
+					LOG.warn("Termination deadline exceeded for process " + handle.pid()
+							+ ". Keeping the episode reserved until exit.");
+					handle.destroyForcibly();
+					retried = true;
+				}
+				try {
+					Thread.sleep(50);
+				} catch (InterruptedException e) {
+					interrupted = true;
+				}
 			}
-			// Only the background worker drains outstanding writes. The stop
-			// caller has already returned and no queue monitor is held.
-			exit.join();
 		} finally {
 			if (interrupted) {
 				Thread.currentThread().interrupt();
 			}
+		}
+	}
+
+	private static boolean isZombie(ProcessHandle handle) {
+		if (!"Linux".equals(System.getProperty("os.name"))) {
+			return false;
+		}
+		try {
+			String stat = Files.readString(Path.of("/proc", Long.toString(handle.pid()), "stat"));
+			// The command in parentheses can contain spaces and closing brackets.
+			int end = stat.lastIndexOf(')');
+			return end > 0 && stat.startsWith(" Z ", end + 1);
+		} catch (IOException | SecurityException ignored) {
+			// Without positive evidence of exit, keep the episode reserved.
+			return false;
 		}
 	}
 

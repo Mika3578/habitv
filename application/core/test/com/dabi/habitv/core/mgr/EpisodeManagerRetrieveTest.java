@@ -45,6 +45,7 @@ import com.dabi.habitv.api.plugin.holder.ExporterPluginHolder;
 import com.dabi.habitv.api.plugin.holder.ProviderPluginHolder;
 import com.dabi.habitv.core.event.EpisodeStateEnum;
 import com.dabi.habitv.core.event.SearchStateEnum;
+import com.dabi.habitv.core.task.EnqueueSkipReason;
 import com.dabi.habitv.core.task.EpisodeIdentity;
 import com.dabi.habitv.core.task.RetrieveTask;
 import com.dabi.habitv.core.task.TaskState;
@@ -116,6 +117,57 @@ public class EpisodeManagerRetrieveTest {
 			callers.shutdownNow();
 		}
 		awaitAllDone();
+	}
+
+	@Test
+	public void batchKeepsPausedWorkAndReportsEachDuplicateOnce() throws Exception {
+		var blocker = new HeldRetrieve(episode("provider", "blocker", "blocker"), false);
+		var item = episode("provider", "id", "title");
+		var renamed = episode("provider", "id", "renamed");
+		var downloaded = episode("provider", "done", "other");
+		manager.setDownloaded(downloaded);
+		try {
+			assertAdded(blocker);
+			await(blocker.started);
+			var result = manager.enqueueEpisodesForDownload(List.of(item, renamed, downloaded));
+			assertEquals(1, result.getAddedCount());
+			assertEquals(EnqueueSkipReason.DUPLICATE_IN_BATCH, result.getResults().get(1).getSkipReason());
+			assertEquals(EnqueueSkipReason.ALREADY_DOWNLOADED, result.getResults().get(2).getSkipReason());
+			assertEquals(EnqueueSkipReason.ALREADY_QUEUED,
+					manager.enqueueEpisodesForDownload(List.of(renamed)).getResults().getFirst().getSkipReason());
+			manager.cancelTask(item);
+			assertEquals(EnqueueSkipReason.ALREADY_PAUSED,
+					manager.enqueueEpisodesForDownload(List.of(renamed)).getResults().getFirst().getSkipReason());
+			assertEquals(EnqueueSkipReason.ALREADY_PAUSED,
+					manager.enqueueIndexedEpisode(renamed).getResults().getFirst().getSkipReason());
+			assertTrue(manager.discardPaused(renamed));
+			assertEquals(1, manager.enqueueIndexedEpisode(downloaded).getAddedCount());
+			assertEquals(EnqueueSkipReason.ALREADY_QUEUED,
+					manager.enqueueIndexedEpisode(downloaded).getResults().getFirst().getSkipReason());
+			assertTrue(manager.cancelAndDiscard(downloaded));
+			assertTrue(DownloadedDAO.containsEpisode(manager.findDownloadedEpisodes(downloaded.getCategory()), downloaded));
+		} finally {
+			blocker.finish.release();
+		}
+		awaitAllDone();
+	}
+
+	@Test
+	public void discardFromQueueNotificationDoesNotStartOrPauseTheTask() throws Exception {
+		var item = episode("provider", "id", "title");
+		var events = new CopyOnWriteArrayList<EpisodeStateEnum>();
+		manager.getRetreivePublisher().attach(event -> {
+			events.add(event.getState());
+			if (event.getState() == EpisodeStateEnum.TO_DOWNLOAD) {
+				assertTrue(manager.cancelAndDiscard(item));
+			}
+		});
+		var task = new HeldRetrieve(item, false);
+		assertAdded(task);
+		awaitAllDone();
+		assertEquals(List.of(EpisodeStateEnum.TO_DOWNLOAD, EpisodeStateEnum.DISCARDED), events);
+		assertEquals(1L, task.started.getCount());
+		assertFalse(manager.discardPaused(item));
 	}
 
 	@Test
@@ -273,9 +325,20 @@ public class EpisodeManagerRetrieveTest {
 
 	@Test
 	public void cancelQueuedAndActiveDownloadsWithoutPublishingThenRestart() throws Exception {
+		stopDownloads(false);
+	}
+
+	@Test
+	public void discardQueuedAndActiveDownloadsWaitsForExitAndPreservesOtherFiles() throws Exception {
+		stopDownloads(true);
+	}
+
+	private void stopDownloads(boolean discard) throws Exception {
 		final String path = directory.getRoot().getAbsolutePath();
 		final EpisodeDTO first = episode("provider", "first", "one");
 		final EpisodeDTO second = episode("provider", "second", "two");
+		final Path personal = Files.writeString(Path.of(path, "personal.mp4"), "keep");
+		final var outputs = new CopyOnWriteArrayList<Path>();
 		final CountDownLatch active = new CountDownLatch(1);
 		final CountDownLatch queued = new CountDownLatch(1);
 		final CountDownLatch stopped = new CountDownLatch(1);
@@ -291,7 +354,7 @@ public class EpisodeManagerRetrieveTest {
 				return new MockProcessHolder() {
 					public void start() {
 						try {
-							Files.write(Path.of(param.getDownloadOutput()), new byte[] {1});
+							outputs.add(Files.write(Path.of(param.getDownloadOutput()), new byte[] {1}));
 						} catch (IOException e) {
 							throw new UncheckedIOException(e);
 						}
@@ -336,16 +399,32 @@ public class EpisodeManagerRetrieveTest {
 					new DownloaderPluginHolder("", Map.of(), Map.of(), path + "/two.mp4", path, path, path),
 					new DownloadedDAO(second.getCategory(), path), true));
 			await(queued);
-			manager.cancelTask(second);
-			manager.cancelTask(first);
+			var duplicates = manager.enqueueEpisodesForDownload(List.of(first, second));
+			assertEquals(EnqueueSkipReason.ALREADY_DOWNLOADING, duplicates.getResults().getFirst().getSkipReason());
+			assertEquals(EnqueueSkipReason.ALREADY_QUEUED, duplicates.getResults().getLast().getSkipReason());
+			if (discard) {
+				assertTrue(manager.cancelAndDiscard(second));
+				assertTrue(manager.cancelAndDiscard(first));
+				assertFalse(manager.cancelAndDiscard(first));
+			} else {
+				manager.cancelTask(second);
+				manager.cancelTask(first);
+			}
 			await(stopped);
+			assertTrue(Files.exists(outputs.getFirst()));
 			manager.restart(first, false);
 			assertEquals(2, Collections.frequency(events, EpisodeStateEnum.TO_DOWNLOAD));
 		} finally {
 			release.release();
 		}
 		awaitAllDone();
-		assertEquals(2, Collections.frequency(events, EpisodeStateEnum.STOPPED));
+		assertEquals(2, Collections.frequency(events, discard ? EpisodeStateEnum.DISCARDED : EpisodeStateEnum.STOPPED));
+		assertEquals(!discard, Files.exists(outputs.getFirst()));
+		assertEquals("keep", Files.readString(personal));
+		if (discard) {
+			assertFalse(manager.discardPaused(first));
+			assertFalse(manager.discardPaused(second));
+		}
 		assertEquals(1, Collections.frequency(events, EpisodeStateEnum.DOWNLOAD_STARTING));
 		assertEquals(5, events.size());
 		assertTrue(manager.findDownloadedEpisodes(first.getCategory()).isEmpty());

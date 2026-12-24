@@ -18,13 +18,22 @@ provider sites have changed. Runtime updates use HTTPS
 
 ## Pausing downloads
 
-In the desktop download list, pause an episode and wait for its worker to
-stop before resuming it. During the same session, yt-dlp can reuse completed
-fragments when it has a valid checkpoint, including with `--no-part`.
+Single and batch downloads share the same duplicate checks. The first
+category scan can index episodes without downloading them. You can confirm
+a single download of an indexed episode. Adding an episode again or
+refreshing the list leaves paused transfers on hold.
+
+In the desktop download list, right-click an episode to pause it. Wait for
+the worker to stop, then choose Resume (Reprendre). During the same session,
+yt-dlp can reuse completed fragments when it has a valid checkpoint,
+including with `--no-part`.
 Without a usable checkpoint, a transfer may restart from the beginning.
-Retry a failed download after reconnecting, or discard the episode from the
-queue to remove its temporary files. Discarding keeps exported media and
-download history.
+Retry a failed download after reconnecting. Clearing the list removes
+completed entries and keeps paused and failed transfers available.
+To abandon a queued or active transfer, choose Cancel (Annuler) and confirm.
+For paused or failed transfers, choose Delete (Supprimer). Both actions
+remove the selected episode’s temporary files after its worker stops and
+preserve completed media and download history.
 
 ## Build
 

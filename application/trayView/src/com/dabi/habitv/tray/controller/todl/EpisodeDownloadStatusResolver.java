@@ -17,6 +17,12 @@ final class EpisodeDownloadStatusResolver {
 		if (episode == null) {
 			return "Inconnu";
 		}
+		if (liveState == EpisodeStateEnum.STOPPED) {
+			return "En pause";
+		}
+		if (liveState != null && liveState.hasFailed()) {
+			return "En erreur";
+		}
 		if (downloadedEpisodeNames != null
 				&& DownloadedDAO.containsEpisodeOrLegacyName(downloadedEpisodeNames,
 						episode)) {

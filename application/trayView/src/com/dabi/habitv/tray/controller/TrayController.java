@@ -105,6 +105,7 @@ public class TrayController implements CoreSubscriber {
 			getModel().getProgressionModel().updateActionProgress(
 					event.getEpisode(), EpisodeStateEnum.TO_DOWNLOAD, "", null);
 			break;
+		case DISCARDED:
 		case STOPPED:
 		case TO_EXPORT:
 			getModel().getProgressionModel().updateActionProgress(

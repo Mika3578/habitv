@@ -18,6 +18,10 @@ public class ProgressionModel {
 	public synchronized void updateActionProgress(final EpisodeDTO episode,
 			final EpisodeStateEnum state, final String info,
 			final ProcessHolder processHolder) {
+		if (state == EpisodeStateEnum.DISCARDED) {
+			actions.remove(EpisodeIdentity.fromEpisode(episode));
+			return;
+		}
 		ActionProgress actionInProgress = getAction(episode);
 		if (actionInProgress == null) {
 			actionInProgress = new ActionProgress(episode, state, info,
@@ -69,6 +73,6 @@ public class ProgressionModel {
 	}
 
 	public synchronized void clear() {
-		actions.values().removeIf(this::isActionDone);
+		actions.values().removeIf(row -> row.getState() == EpisodeStateEnum.READY);
 	}
 }

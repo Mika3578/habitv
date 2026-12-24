@@ -5,6 +5,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -31,13 +32,15 @@ public class CmdExecutorStopTest {
 	@Test(timeout = 30000)
 	public void stopKillsLauncherAndChildBeforeWorkerReturns() throws Exception {
 		final CountDownLatch ready = new CountDownLatch(1);
+		final Path directory = Files.createTempDirectory("launcher");
+		final Path retry = directory.resolve("retry");
 		final AtomicReference<Process> launcher = new AtomicReference<>();
 		final AtomicReference<ProcessHandle> child = new AtomicReference<>();
 		final CmdExecutor executor = new CmdExecutor("", "fixture", -1) {
 			@Override
 			protected Process buildProcess() {
 				try {
-					launcher.set(Helper.launch("parent"));
+					launcher.set(Helper.launch("parent", retry.toString()));
 					return launcher.get();
 				} catch (IOException e) {
 					throw new AssertionError(e);
@@ -70,12 +73,23 @@ public class CmdExecutorStopTest {
 			assertFalse(worker.isAlive());
 			assertTrue(String.valueOf(error.get()), error.get() instanceof ExecutorStoppedException);
 			assertFalse(launcher.get().isAlive());
-			assertFalse(child.get().isAlive());
+			assertFalse("Launcher retried after cancellation", Files.exists(retry));
+			if (child.get().isAlive()) {
+				// Linux can retain a pid for an exited process until PID 1 reaps it.
+				Path status = Path.of("/proc", Long.toString(child.get().pid()), "status");
+				try {
+					assertTrue(Files.readAllLines(status).stream().anyMatch(line -> line.startsWith("State:\tZ")));
+				} catch (java.nio.file.NoSuchFileException e) {
+					assertFalse(child.get().isAlive());
+				}
+			}
 		} finally {
 			executor.stop();
 			if (child.get() != null && child.get().isAlive()) {
 				child.get().destroyForcibly();
 			}
+			Files.deleteIfExists(retry);
+			Files.deleteIfExists(directory);
 		}
 	}
 
@@ -120,16 +134,18 @@ public class CmdExecutorStopTest {
 	}
 
 	public static class Helper {
-		static Process launch(String role) throws IOException {
+		static Process launch(String role, String retry) throws IOException {
 			return new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-					"-cp", System.getProperty("java.class.path"), Helper.class.getName(), role).start();
+					"-cp", System.getProperty("java.class.path"), Helper.class.getName(), role, retry).start();
 		}
 
 		public static void main(String[] args) throws Exception {
 			if ("parent".equals(args[0])) {
-				final Process child = launch("child");
+				final Process child = launch("child", args[1]);
 				System.out.println("child=" + child.pid());
 				child.waitFor();
+				// Record a retry without leaving a second worker behind on test failure.
+				Files.createFile(Path.of(args[1]));
 			} else {
 				new CountDownLatch(1).await(45, TimeUnit.SECONDS);
 			}

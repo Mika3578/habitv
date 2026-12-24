@@ -137,9 +137,10 @@ public class ViewController implements CoreSubscriber {
 			getManager().getProgressionModel().updateActionProgress(
 					event.getEpisode(), event.getState(), "", null);
 			break;
+		case DISCARDED:
 		case STOPPED:
 			getManager().getProgressionModel().updateActionProgress(
-					event.getEpisode(), EpisodeStateEnum.STOPPED, event.getOperation(), null);
+					event.getEpisode(), event.getState(), event.getOperation(), null);
 			break;
 		case TO_MANY_FAILED:
 			getManager().getProgressionModel().updateActionProgress(
@@ -324,15 +325,6 @@ public class ViewController implements CoreSubscriber {
 			LOG.error("", e);
 			Popin.error(e.getMessage());
 			return Collections.emptyList();
-		}
-	}
-
-	public void downloadEpisode(EpisodeDTO episode) {
-		try {
-			getManager().restart(episode, false);
-		} catch (Exception e) {
-			LOG.error("", e);
-			Popin.error(e.getMessage());
 		}
 	}
 

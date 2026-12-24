@@ -218,6 +218,10 @@ public class HabitTvViewManager extends Observable {
 		coreManager.restart(episode, exportOnly);
 	}
 
+	public BatchEnqueueResult enqueueIndexedEpisode(EpisodeDTO episode) {
+		return coreManager.getEpisodeManager().enqueueIndexedEpisode(episode);
+	}
+
 	public BatchEnqueueResult enqueueEpisodesForDownload(
 			final Collection<EpisodeDTO> episodes) {
 		return coreManager.enqueueEpisodesForDownload(episodes);
@@ -229,6 +233,10 @@ public class HabitTvViewManager extends Observable {
 
 	public Set<String> findDownloadedEpisodes(CategoryDTO category) {
 		return coreManager.findDownloadedEpisodes(category);
+	}
+
+	public boolean cancelAndDiscard(EpisodeDTO episode) {
+		return coreManager.getEpisodeManager().cancelAndDiscard(episode);
 	}
 
 	public boolean discardPaused(EpisodeDTO episode) {

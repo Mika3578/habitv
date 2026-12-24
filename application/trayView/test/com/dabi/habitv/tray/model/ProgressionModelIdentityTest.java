@@ -10,6 +10,25 @@ import com.dabi.habitv.core.event.EpisodeStateEnum;
 
 public class ProgressionModelIdentityTest {
 	@Test
+	public void clearKeepsRecoverableWorkAndDiscardRemovesOnlyTheMatchingRow() {
+		var model = new ProgressionModel();
+		var category = new CategoryDTO("provider", "show", "category", "mp4");
+		var active = new EpisodeDTO(category, "title", "first");
+		var failed = new EpisodeDTO(category, "title", "second");
+		var done = new EpisodeDTO(category, "title", "third");
+		model.updateActionProgress(active, EpisodeStateEnum.DOWNLOAD_STARTING, "", null);
+		model.updateActionProgress(failed, EpisodeStateEnum.DOWNLOAD_FAILED, "", null);
+		model.updateActionProgress(done, EpisodeStateEnum.READY, "", null);
+		model.clear();
+		assertNull(model.getAction(done));
+		assertNotNull(model.getAction(active));
+		model.updateActionProgress(new EpisodeDTO(category, "new", "first"), EpisodeStateEnum.DISCARDED, "", null);
+		assertNull(model.getAction(active));
+		assertNotNull(model.getAction(failed));
+	}
+
+
+	@Test
 	public void failedEpisodesWithMissingTitlesRemainVisibleAndRemovable() {
 		final var model = new ProgressionModel();
 		final var category = new CategoryDTO("provider", "show", "category", "mp4");

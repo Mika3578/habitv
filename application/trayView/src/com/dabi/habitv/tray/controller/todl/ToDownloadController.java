@@ -15,7 +15,6 @@ import java.util.Map.Entry;
 import java.util.Set;
 import java.util.TreeMap;
 
-import com.dabi.habitv.core.task.EpisodeIdentity;
 import com.dabi.habitv.core.task.BatchEnqueueResult;
 import com.dabi.habitv.core.task.EnqueueSkipReason;
 import com.dabi.habitv.core.task.EpisodeEnqueueResult;
@@ -51,7 +50,9 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.CheckBoxTreeItem;
 import javafx.scene.control.ChoiceBox;
@@ -100,8 +101,6 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 	private Button clearSelectionButton;
 
 	private TextField episodeFilter;
-
-	private final Map<EpisodeIdentity, EpisodeStateEnum> episodeLiveStates = new HashMap<>();
 
 	private Collection<EpisodeDTO> currentEpisodes;
 
@@ -347,8 +346,9 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		column.setPrefWidth(100);
 		column.setCellValueFactory(features -> {
 			final EpisodeDTO episode = features.getValue();
+			final var row = getModel().getProgressionModel().getAction(episode);
 			final String status = EpisodeDownloadStatusResolver.resolve(episode,
-					downloadedEpisodes, episodeLiveStates.get(EpisodeIdentity.fromEpisode(episode)));
+					downloadedEpisodes, row == null ? null : row.getState());
 			return new javafx.beans.property.SimpleStringProperty(status);
 		});
 		column.setSortable(false);
@@ -375,7 +375,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 					public void handle(ActionEvent event) {
 						final EpisodeDTO episode = episodeAtRow();
 						if (EpisodeRows.isActionable(episode)) {
-							getController().downloadEpisode(episode);
+							downloadEpisodeAsync(episode, false);
 						}
 					}
 				});
@@ -730,6 +730,36 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		episodeTableView.refresh();
 	}
 
+	private void downloadEpisodeAsync(EpisodeDTO episode, boolean includeIndexed) {
+		FxBackgroundRunner.start(() -> {
+			try {
+				var result = includeIndexed ? getModel().enqueueIndexedEpisode(episode)
+						: getModel().enqueueEpisodesForDownload(List.of(episode));
+				if (result.getSkippedCount() > 0) {
+					Platform.runLater(() -> showSkippedEpisode(episode, result));
+				}
+			} catch (RuntimeException e) {
+				Platform.runLater(() -> Popin.error(e.getMessage()));
+			}
+		});
+	}
+
+	private void showSkippedEpisode(EpisodeDTO episode, BatchEnqueueResult result) {
+		if (result.getResults().getFirst().getSkipReason() != EnqueueSkipReason.ALREADY_DOWNLOADED) {
+			new Popin().show("File de téléchargement", buildBatchQueueSummary(result));
+			return;
+		}
+		Alert dialog = new Alert(Alert.AlertType.CONFIRMATION,
+				"Cet épisode figure déjà dans l’index. Le télécharger quand même ?",
+				ButtonType.CANCEL, ButtonType.OK);
+		dialog.initOwner(getStage());
+		dialog.setTitle("Épisode déjà indexé");
+		dialog.setHeaderText(episode.getName());
+		if (dialog.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) {
+			downloadEpisodeAsync(episode, true);
+		}
+	}
+
 	private void downloadSelectedEpisodesAsync() {
 		if (enqueueInProgress) {
 			return;
@@ -787,6 +817,8 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 			summary.append("\n\nDétails des éléments ignorés :");
 			appendReason(summary, "déjà téléchargés",
 					skipCounts.get(EnqueueSkipReason.ALREADY_DOWNLOADED));
+			appendReason(summary, "en pause (utilisez « Reprendre » dans les téléchargements)",
+					skipCounts.get(EnqueueSkipReason.ALREADY_PAUSED));
 			appendReason(summary, "déjà en file",
 					skipCounts.get(EnqueueSkipReason.ALREADY_QUEUED));
 			appendReason(summary, "téléchargement en cours",
@@ -815,7 +847,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 			public void handle(ActionEvent event) {
 				final EpisodeDTO episode = episodeTableView.getSelectionModel().getSelectedItem();
 				if (EpisodeRows.isActionable(episode)) {
-					getController().downloadEpisode(episode);
+					downloadEpisodeAsync(episode, false);
 				}
 			}
 		});
@@ -1147,7 +1179,6 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		Platform.runLater(new Runnable() {
 			@Override
 			public void run() {
-				episodeLiveStates.put(EpisodeIdentity.fromEpisode(event.getEpisode()), event.getState());
 				if (event.getState() == EpisodeStateEnum.DOWNLOADED
 						|| event.getState() == EpisodeStateEnum.READY) {
 					if (downloadedEpisodes != null) {
@@ -1157,7 +1188,6 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 							downloadedEpisodes.add(episodeKey);
 						}
 					}
-					episodeLiveStates.remove(EpisodeIdentity.fromEpisode(event.getEpisode()));
 				}
 				if (episodeTableView != null) {
 					episodeTableView.refresh();

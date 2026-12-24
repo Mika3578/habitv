@@ -100,6 +100,11 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 		return task != null && task.isQueuedOrActive();
 	}
 
+	public synchronized boolean hasRunningTask(final Object object) {
+		final T task = object2Task.get(resolveTaskKey(object));
+		return task != null && task.isRunning();
+	}
+
 	public synchronized int getActiveTaskCount() {
 		int active = 0;
 		for (final T task : object2Task.values()) {

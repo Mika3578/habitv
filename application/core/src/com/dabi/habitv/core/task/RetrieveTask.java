@@ -37,7 +37,6 @@ public class RetrieveTask extends AbstractEpisodeTask {
 
 	private final boolean manual;
 
-	private volatile boolean stoppedPublished;
 	private DownloadWork work = new DownloadWork();
 
 	public DownloadWork getWork() {
@@ -189,17 +188,6 @@ public class RetrieveTask extends AbstractEpisodeTask {
 
 	@Override
 	protected void canceled() {
-		publishStopped();
-	}
-
-	public void publishStopped() {
-		synchronized (this) {
-			if (stoppedPublished) {
-				return;
-			}
-			stoppedPublished = true;
-		}
-		retreivePublisher.addNews(new RetreiveEvent(getEpisode(),
-				EpisodeStateEnum.STOPPED, work.pauseInfo()));
+		// EpisodeManager publishes the final state after releasing the reservation.
 	}
 }

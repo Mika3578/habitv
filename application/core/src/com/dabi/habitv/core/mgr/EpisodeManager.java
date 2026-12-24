@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -70,6 +71,8 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 
 	// Guard retrieve reservations and retry counts with the EpisodeManager monitor.
 	private final Map<EpisodeIdentity, RetrieveTask> runningRetreiveTasks = new HashMap<>();
+
+	private final Set<EpisodeIdentity> discardOnStop = new HashSet<>();
 
 	private final Map<EpisodeIdentity, DownloadWork> paused = new HashMap<>();
 
@@ -265,8 +268,17 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		return new TaskAdResult(TaskState.ADDED);
 	}
 
-	public synchronized BatchEnqueueResult enqueueEpisodesForDownload(
-			final Collection<EpisodeDTO> episodes) {
+	public BatchEnqueueResult enqueueEpisodesForDownload(final Collection<EpisodeDTO> episodes) {
+		return enqueueEpisodesForDownload(episodes, false);
+	}
+
+	/** The first category scan also indexes episodes that were never transferred. */
+	public BatchEnqueueResult enqueueIndexedEpisode(EpisodeDTO episode) {
+		return enqueueEpisodesForDownload(List.of(episode), true);
+	}
+
+	private synchronized BatchEnqueueResult enqueueEpisodesForDownload(
+			final Collection<EpisodeDTO> episodes, boolean includeIndexed) {
 		final List<EpisodeEnqueueResult> results = new ArrayList<>();
 		if (episodes == null || episodes.isEmpty()) {
 			return new BatchEnqueueResult(results);
@@ -277,9 +289,13 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 			if (episode == null || episode.getCategory() == null) {
 				continue;
 			}
-			final EnqueueSkipReason skipReason = duplicateDetector.detectSkipReason(
-					episode, isAlreadyDownloaded(episode, downloadedEpisodesByCategory),
+			final boolean onHold = paused.containsKey(EpisodeIdentity.fromEpisode(episode));
+			EnqueueSkipReason skipReason = duplicateDetector.detectSkipReason(
+					episode, !includeIndexed && !onHold && isAlreadyDownloaded(episode, downloadedEpisodesByCategory),
 					isRetrieveQueued(episode), isDownloadActive(episode));
+			if (skipReason == null && onHold) {
+				skipReason = EnqueueSkipReason.ALREADY_PAUSED;
+			}
 			if (skipReason != null) {
 				LOG.info("Duplicate skipped for " + episode + ": " + skipReason);
 				results.add(new EpisodeEnqueueResult(episode, TaskState.ALREADY_ADD,
@@ -318,7 +334,7 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 	}
 
 	private boolean isDownloadActive(final EpisodeDTO episode) {
-		return downloadMgr.hasQueuedOrActiveTask(episode);
+		return downloadMgr.hasRunningTask(episode);
 	}
 
 	@Override
@@ -529,29 +545,42 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		return dlDAO.findDownloadedFiles();
 	}
 
-	public synchronized void cancelTask(EpisodeDTO episode) {
+	public void cancelTask(EpisodeDTO episode) {
+		stopTask(episode, false);
+	}
+
+	/** Discard the current attempt only after its children have exited. */
+	public boolean cancelAndDiscard(EpisodeDTO episode) {
+		return stopTask(episode, true);
+	}
+
+	private synchronized boolean stopTask(EpisodeDTO episode, boolean discard) {
 		final EpisodeIdentity identity = EpisodeIdentity.fromEpisode(episode);
 		final RetrieveTask task = runningRetreiveTasks.get(identity);
 		if (task == null || task.isCanceled()) {
-			return;
+			return false;
 		}
 
 		synchronized (task) {
 			final boolean running = task.isRunning();
 			task.cancel();
 			if (!task.isCanceled()) {
-				return;
+				return false;
+			}
+			if (discard) {
+				discardOnStop.add(identity);
 			}
 			downloadMgr.cancelTask(identity);
 			exportMgr.cancelTask(identity);
 			// A synchronous TO_DOWNLOAD cancellation is finalized by submission.
 			// A running retrieve drains its child before releasing the identity.
 			if (running || !task.isFinished()) {
-				return;
+				return true;
 			}
 		}
 		runningRetreiveTasks.remove(identity, task);
 		publishStoppedRetrieve(task);
+		return true;
 	}
 
 	public synchronized boolean discardPaused(EpisodeDTO episode) {
@@ -560,6 +589,12 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		if (work == null || runningRetreiveTasks.containsKey(identity)) {
 			return false;
 		}
+		discardWork(identity, work);
+		retreivePublisher.addNews(new RetreiveEvent(episode, EpisodeStateEnum.DISCARDED));
+		return true;
+	}
+
+	private void discardWork(EpisodeIdentity identity, DownloadWork work) {
 		try {
 			work.discard();
 		} catch (java.io.IOException e) {
@@ -569,11 +604,24 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		paused.remove(identity);
 		failedWork.remove(identity);
 		downloadAttempts.remove(identity);
-		return true;
 	}
 
 	private void publishStoppedRetrieve(final RetrieveTask task) {
-		paused.put(EpisodeIdentity.fromEpisode(task.getEpisode()), task.getWork());
-		task.publishStopped();
+		final EpisodeDTO episode = task.getEpisode();
+		final EpisodeIdentity identity = EpisodeIdentity.fromEpisode(episode);
+		final DownloadWork work = task.getWork();
+		paused.put(identity, work);
+		if (discardOnStop.remove(identity)) {
+			try {
+				discardWork(identity, work);
+			} catch (RuntimeException failure) {
+				LOG.warn("Could not discard interrupted transfer", failure);
+				retreivePublisher.addNews(new RetreiveEvent(episode, EpisodeStateEnum.STOPPED, failure, work.pauseInfo()));
+				return;
+			}
+			retreivePublisher.addNews(new RetreiveEvent(episode, EpisodeStateEnum.DISCARDED));
+			return;
+		}
+		retreivePublisher.addNews(new RetreiveEvent(episode, EpisodeStateEnum.STOPPED, work.pauseInfo()));
 	}
 }
