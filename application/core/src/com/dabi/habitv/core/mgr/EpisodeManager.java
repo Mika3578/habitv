@@ -90,6 +90,9 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 	 */
 	private boolean searchCycleActive;
 
+	// Multiple workers can observe the same transition to an empty queue.
+	private boolean retrieveCycleActive;
+
 	/**
 	 * At most one coalesced refresh retained while a search cycle is active.
 	 * Latest overlapping request wins; drained after ALL_SEARCH_DONE.
@@ -216,9 +219,10 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		};
 	}
 
-	private synchronized void publishRetrieveDoneIfIdle() {
+	synchronized void publishRetrieveDoneIfIdle() {
 		// Recheck after TaskMgr releases its monitor in case another task was admitted.
-		if (runningRetreiveTasks.isEmpty() && retreiveMgr.getQueuedOrActiveTaskCount() == 0) {
+		if (retrieveCycleActive && runningRetreiveTasks.isEmpty() && retreiveMgr.getQueuedOrActiveTaskCount() == 0) {
+			retrieveCycleActive = false;
 			searchPublisher.addNews(new SearchEvent(SearchStateEnum.ALL_RETREIVE_DONE));
 		}
 	}
@@ -383,6 +387,9 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 				}
 			});
 			submitted = retreiveMgr.addTask(identity, retreiveTask);
+			if (submitted) {
+				retrieveCycleActive = true;
+			}
 			return new TaskAdResult(submitted ? TaskState.ADDED : TaskState.ALREADY_ADD);
 		} finally {
 			if (!submitted || (retreiveTask.isCanceled() && !retreiveTask.isRunning())) {

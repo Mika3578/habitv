@@ -120,6 +120,25 @@ public class EpisodeManagerRetrieveTest {
 	}
 
 	@Test
+	public void lateIdleCallbackCannotCompleteTheNextDownload() throws Exception {
+		var item = episode("provider", "id", "title");
+		finishAttempt(item, false);
+		// A second worker observed the same empty queue before the first callback ran.
+		manager.publishRetrieveDoneIfIdle();
+		assertTrue(completions.isEmpty());
+		var next = new HeldRetrieve(item, false);
+		try {
+			assertAdded(next);
+			await(next.started);
+			manager.publishRetrieveDoneIfIdle();
+			assertTrue(completions.isEmpty());
+		} finally {
+			next.finish.release();
+		}
+		awaitAllDone();
+	}
+
+	@Test
 	public void batchKeepsPausedWorkAndReportsEachDuplicateOnce() throws Exception {
 		var blocker = new HeldRetrieve(episode("provider", "blocker", "blocker"), false);
 		var item = episode("provider", "id", "title");
