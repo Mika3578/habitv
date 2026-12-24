@@ -9,6 +9,8 @@ import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
 import javafx.event.Event;
 import javafx.event.EventHandler;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
@@ -16,6 +18,8 @@ import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.TableView;
 import javafx.scene.control.Tooltip;
 
+import com.dabi.habitv.core.task.EpisodeIdentity;
+import com.dabi.habitv.api.plugin.exception.ExecutorStoppedException;
 import com.dabi.habitv.api.plugin.exception.TechnicalException;
 import com.dabi.habitv.api.plugin.pub.UpdatablePluginEvent;
 import com.dabi.habitv.core.event.EpisodeStateEnum;
@@ -91,15 +95,16 @@ public class DownloadController extends BaseController implements
 		ContextMenu contextMenu = this.downloadTable.getContextMenu();
 		contextMenu.getItems().clear();
 		if (ActionProgress.isInProgress(actionProgressList)) {
-			MenuItem menuItemStop = new MenuItem("Arrêter");
+			MenuItem menuItemStop = new MenuItem("Mettre en pause");
 			menuItemStop.setOnAction(new EventHandler<ActionEvent>() {
 
 				@Override
 				public void handle(ActionEvent event) {
 					for (ActionProgress actionProgress : actionProgressList) {
-						if (actionProgress.getProcessHolder() != null) {
-							actionProgress.getProcessHolder().stop();
+						if (!actionProgress.getState().isInProgress()) {
+							continue;
 						}
+						getController().cancel(actionProgress.getEpisode());
 					}
 				}
 			});
@@ -111,12 +116,10 @@ public class DownloadController extends BaseController implements
 				@Override
 				public void handle(ActionEvent event) {
 					for (ActionProgress actionProgress : actionProgressList) {
-						if (actionProgress.getProcessHolder() != null) {
-							actionProgress.getProcessHolder().stop();
-						} else {
-							getController().cancel(
-									actionProgress.getEpisode());
+						if (!actionProgress.getState().isInProgress()) {
+							continue;
 						}
+						getController().cancel(actionProgress.getEpisode());
 						getController().setDownloaded(
 								actionProgress.getEpisode());
 					}
@@ -137,6 +140,39 @@ public class DownloadController extends BaseController implements
 		});
 		contextMenu.getItems().add(menuItemOpenIndex);
 
+		final var paused = actionProgressList.stream()
+				.filter(row -> row.getState() == EpisodeStateEnum.STOPPED).toList();
+		if (!paused.isEmpty()) {
+			MenuItem resume = new MenuItem("Reprendre");
+			resume.setOnAction(event -> {
+				for (ActionProgress row : paused) {
+					if (row.getState() == EpisodeStateEnum.STOPPED) {
+						getController().restart(row.getEpisode(), row.restartExportOnly());
+					}
+				}
+			});
+			contextMenu.getItems().add(resume);
+		}
+		if (actionProgressList.size() == 1) {
+			final ActionProgress row = actionProgressList.get(0);
+			final boolean active = row.getState().isInProgress();
+			if (active || row.getState() == EpisodeStateEnum.STOPPED || row.getState().hasFailed()) {
+				MenuItem discard = new MenuItem(active ? "Annuler ce téléchargement…" : "Supprimer ce téléchargement…");
+				discard.setOnAction(event -> confirmDiscard(row, active));
+				contextMenu.getItems().add(discard);
+			}
+			if (row.getState() == EpisodeStateEnum.READY) {
+				MenuItem remove = new MenuItem("Retirer de la liste");
+				remove.setOnAction(event -> {
+					if (row.getState() == EpisodeStateEnum.READY) {
+						getModel().getProgressionModel().removeInactive(row);
+						updateDownloadPanel();
+					}
+				});
+				contextMenu.getItems().add(remove);
+			}
+		}
+
 		if (ActionProgress.hasFailed(actionProgressList)) {
 			MenuItem menuItemReStart = new MenuItem("Relancer");
 			menuItemReStart.setOnAction(new EventHandler<ActionEvent>() {
@@ -144,14 +180,37 @@ public class DownloadController extends BaseController implements
 				@Override
 				public void handle(ActionEvent event) {
 					for (ActionProgress actionProgress : actionProgressList) {
-						getController().restart(actionProgress.getEpisode(),
-								actionProgress.getState().isExport());
+						if (actionProgress.getState().hasFailed()) {
+							getController().restart(actionProgress.getEpisode(), actionProgress.restartExportOnly());
+						}
 					}
 				}
 			});
 			contextMenu.getItems().add(menuItemReStart);
 		}
 		downloadTable.setContextMenu(contextMenu);
+	}
+
+	private void confirmDiscard(ActionProgress row, boolean active) {
+		final Alert dialog = new Alert(Alert.AlertType.CONFIRMATION,
+				"Les fichiers temporaires de cet épisode et sa reprise seront supprimés. "
+				+ "La vidéo terminée et l’historique seront conservés.", ButtonType.CANCEL, ButtonType.OK);
+		dialog.initOwner(getStage());
+		dialog.setTitle(active ? "Annuler le téléchargement" : "Supprimer le téléchargement");
+		dialog.setHeaderText(row.getEpisode().getName());
+		if (dialog.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK
+				|| getModel().getProgressionModel().getAction(row.getEpisode()) != row) {
+			return;
+		}
+		try {
+			if (active && row.getState().isInProgress()) {
+				getModel().cancelAndDiscard(row.getEpisode());
+			} else if (!active && (row.getState() == EpisodeStateEnum.STOPPED || row.getState().hasFailed())) {
+				getModel().discardPaused(row.getEpisode());
+			}
+		} catch (RuntimeException e) {
+			com.dabi.habitv.tray.Popin.error("Suppression incomplète. Vérifiez les fichiers temporaires.");
+		}
 	}
 
 	public void init() {
@@ -296,21 +355,27 @@ public class DownloadController extends BaseController implements
 	}
 
 	private void updateDownloadPanel() {
-		Set<String> existingEpId = new HashSet<>();
+		Set<EpisodeIdentity> existingEpId = new HashSet<>();
 		for (ActionProgress actionProgress : getModel().getProgressionModel()
 				.getEpisodeName2ActionProgress()) {
-			if (!downloadTable.getItems().contains(actionProgress)) {
+			final int index = downloadTable.getItems().indexOf(actionProgress);
+			if (index < 0) {
 				downloadTable.getItems().add(actionProgress);
 			} else {
+				// Clear and requeue can occur between two JavaFX pulses.
+				if (downloadTable.getItems().get(index) != actionProgress) {
+					downloadTable.getItems().set(index, actionProgress);
+				}
 				etatColumn.buildOrUpdateDownloadBox(actionProgress);
 			}
-			existingEpId.add(actionProgress.getEpisode().getId());
+			existingEpId.add(actionProgress.getIdentity());
 		}
 
 		Iterator<ActionProgress> it = downloadTable.getItems().iterator();
 		while (it.hasNext()) {
 			ActionProgress actionProgress = it.next();
-			if (!existingEpId.contains(actionProgress.getEpisode().getId())) {
+			if (!existingEpId.contains(actionProgress.getIdentity())) {
+				etatColumn.removeDownloadBox(actionProgress.getIdentity());
 				it.remove();
 			}
 		}
@@ -322,6 +387,10 @@ public class DownloadController extends BaseController implements
 
 			@Override
 			public void run() {
+				if (event.getState() == EpisodeStateEnum.STOPPED && event.getException() != null
+						&& !(event.getException() instanceof ExecutorStoppedException)) {
+					com.dabi.habitv.tray.Popin.error("Suppression incomplète. Vérifiez les fichiers temporaires.");
+				}
 				if (event.getState() == EpisodeStateEnum.EXPORT_FAILED) {
 					retryExportButton.setVisible(true);
 				}

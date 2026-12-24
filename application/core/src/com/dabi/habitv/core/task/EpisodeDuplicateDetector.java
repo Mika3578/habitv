@@ -12,8 +12,9 @@ public final class EpisodeDuplicateDetector {
 	public EnqueueSkipReason detectSkipReason(final EpisodeDTO episode,
 			final boolean alreadyDownloaded, final boolean alreadyQueued,
 			final boolean alreadyDownloading) {
-		if (alreadyDownloaded) {
-			return EnqueueSkipReason.ALREADY_DOWNLOADED;
+		final EpisodeIdentity identity = EpisodeIdentity.fromEpisode(episode);
+		if (identity != null && !seenInBatch.add(identity)) {
+			return EnqueueSkipReason.DUPLICATE_IN_BATCH;
 		}
 		if (alreadyDownloading) {
 			return EnqueueSkipReason.ALREADY_DOWNLOADING;
@@ -21,11 +22,7 @@ public final class EpisodeDuplicateDetector {
 		if (alreadyQueued) {
 			return EnqueueSkipReason.ALREADY_QUEUED;
 		}
-		final EpisodeIdentity identity = EpisodeIdentity.fromEpisode(episode);
-		if (identity != null && !seenInBatch.add(identity)) {
-			return EnqueueSkipReason.DUPLICATE_IN_BATCH;
-		}
-		return null;
+		return alreadyDownloaded ? EnqueueSkipReason.ALREADY_DOWNLOADED : null;
 	}
 
 	public void resetBatch() {

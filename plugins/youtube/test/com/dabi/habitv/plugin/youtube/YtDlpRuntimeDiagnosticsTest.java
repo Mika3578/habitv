@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 import java.io.File;
+import java.nio.file.Files;
 import java.util.UUID;
 
 import org.junit.Test;
@@ -181,4 +182,18 @@ public class YtDlpRuntimeDiagnosticsTest {
 		}
 	}
 
+
+	@Test
+	public void runtimeCleanupIsScopedToOneInvocation() throws Exception {
+		var base = Files.createTempDirectory("runtime-test");
+		var other = Files.createDirectory(base.resolve("_MEIother"));
+		var run = Files.createDirectory(base.resolve("run-test"));
+		var nested = Files.createDirectories(run.resolve("_MEI123/lib"));
+		Files.writeString(nested.resolve("sample.dll"), "sample");
+		YtDlpRuntimeDiagnostics.cleanupRuntimeTemp(run);
+		assertFalse(Files.exists(run));
+		assertTrue(Files.isDirectory(other));
+		Files.delete(other);
+		Files.delete(base);
+	}
 }

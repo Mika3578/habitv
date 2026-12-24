@@ -94,16 +94,23 @@ public class ExportDAO {
 		return appDir + "/export.index";
 	}
 
-	public Collection<EpisodeExportState> loadExportStep() {
+	public synchronized Collection<EpisodeExportState> loadExportStep() {
 		return loadEpisodeExportIndexRoot().getEpisodeExportStates();
 	}
 
-	public void init() {
+	public synchronized void init() {
 		final File index = new File(getExportIndexFileName());
 		if (index.exists()) {
 			if (!index.delete()) {
 				throw new TechnicalException("can't delete");
 			}
+		}
+	}
+
+	public synchronized void removeEpisode(com.dabi.habitv.core.task.EpisodeIdentity identity) {
+		final EpisodeExportIndexRoot root = loadEpisodeExportIndexRoot();
+		if (root.getEpisodeExportStates().removeIf(step -> identity.matchesEpisode(step.getEpisode()))) {
+			saveExportIndex(root);
 		}
 	}
 

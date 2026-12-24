@@ -1,8 +1,11 @@
 package com.dabi.habitv.core.dao;
 
 import java.io.Serializable;
+import java.util.List;
+import java.util.Objects;
 
 import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
+import com.dabi.habitv.core.task.EpisodeIdentity;
 
 public class EpisodeExportState implements Serializable {
 
@@ -11,11 +14,21 @@ public class EpisodeExportState implements Serializable {
 	private final EpisodeDTO episode;
 
 	private final Integer state;
+	private final List<Integer> path;
 
 	public EpisodeExportState(EpisodeDTO episode, Integer state) {
-		super();
+		this(episode, List.of(state));
+	}
+
+	public EpisodeExportState(EpisodeDTO episode, List<Integer> path) {
 		this.episode = episode;
-		this.state = state;
+		this.path = List.copyOf(path);
+		this.state = path.getFirst();
+	}
+
+	public List<Integer> getPath() {
+		// Older export.index entries only persisted the top-level rank.
+		return path == null ? List.of(state) : path;
 	}
 
 	public EpisodeDTO getEpisode() {
@@ -28,13 +41,14 @@ public class EpisodeExportState implements Serializable {
 
 	@Override
 	public boolean equals(Object arg0) {
-		EpisodeExportState other = (EpisodeExportState) arg0;
-		return getEpisode().equals(other.getEpisode()) && getState().equals(other.getState());
+		return arg0 instanceof EpisodeExportState other
+				&& EpisodeIdentity.fromEpisode(episode).matchesEpisode(other.episode)
+				&& getPath().equals(other.getPath());
 	}
 
 	@Override
 	public int hashCode() {
-		return getEpisode().hashCode() + getState().hashCode();
+		return Objects.hash(EpisodeIdentity.fromEpisode(episode), getPath());
 	}
 
 }

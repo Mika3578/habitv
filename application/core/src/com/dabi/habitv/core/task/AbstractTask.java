@@ -16,42 +16,66 @@ abstract class AbstractTask<R> implements Callable<R> {
 
 	private TaskListener listener;
 
-	private Future<R> future;
+	private volatile Future<R> future;
 
-	private boolean running = false;
+	private Thread worker;
+	private boolean committed;
 
-	private boolean canceled = false;
+	private volatile boolean running = false;
+
+	private volatile boolean canceled = false;
 
 	@Override
 	public final R call() { // NO_UCD (test only)
-		if (!canceled) {
-			R result;
+		synchronized (this) {
+			if (canceled) {
+				return null;
+			}
+			worker = Thread.currentThread();
 			running = true;
+		}
+		try {
+			started();
+			Thread.currentThread().setName(toString());
+			final R result = doCall();
+			if (!commitOutcome()) {
+				return null;
+			}
+			if (listener != null) {
+				listener.onTaskEnded();
+			}
+			ended();
+			return result;
+		} catch (final Throwable e) {
+			if (!commitOutcome()) {
+				return null;
+			}
+			if (listener != null) {
+				listener.onTaskFailed(e);
+			}
+			failed(e);
+			throw new TaskFailedException(e);
+		} finally {
 			try {
-				started();
-				Thread.currentThread().setName(toString());
-				result = doCall();
-				if (listener != null) {
-					listener.onTaskEnded();
+				synchronized (this) {
+					worker = null;
+					running = false;
 				}
-				ended();
-			} catch (final Throwable e) {
 				if (listener != null) {
-					listener.onTaskFailed();
+					listener.onTaskFinished();
 				}
-				failed(e);
-				throw new TaskFailedException(e);
 			} finally {
-				running = false;
-				if (canceled){
+				if (canceled) {
 					canceled();
 				}
 			}
-			return result;
-		} else {
-			canceled();
-			return null;
 		}
+	}
+
+	// Once publication starts, a late stop cannot rewrite the outcome.
+	private synchronized boolean commitOutcome() {
+		committed = !canceled;
+		return committed;
 	}
 
 	protected abstract void adding();// appelé avant le démarrage du thread
@@ -66,13 +90,34 @@ abstract class AbstractTask<R> implements Callable<R> {
 
 	protected abstract R doCall() throws Exception;
 
-	final void addedTo(final String category, final Future<R> future) {
+	final synchronized void addedTo(final String category, final Future<R> future) {
 		this.category = category;
 		this.future = future;
 	}
 
+	final Future<R> getFuture() {
+		return future;
+	}
+
 	void waitEndOfTreatment() {
-		getResult();
+		// Interrupting the retrieve must not detach a still-running child.
+		boolean interrupted = false;
+		try {
+			while (future != null) {
+				try {
+					future.get();
+					return;
+				} catch (InterruptedException e) {
+					interrupted = true;
+				}
+			}
+		} catch (ExecutionException e) {
+			throw new TechnicalException(e);
+		} finally {
+			if (interrupted) {
+				Thread.currentThread().interrupt();
+			}
+		}
 	}
 
 	public R getResult() {
@@ -99,17 +144,27 @@ abstract class AbstractTask<R> implements Callable<R> {
 	}
 
 	public boolean isFinished() {
-		return future != null && future.isDone();
+		return future != null && (future.isDone() || (canceled && !running));
 	}
 
 	public boolean isQueuedOrActive() {
-		return future != null && !future.isDone();
+		return future != null && !isFinished();
 	}
 
-	public void cancel() {
+	public final boolean isCanceled() {
+		return canceled;
+	}
+
+	public synchronized void cancel() {
+		if (committed || canceled) {
+			return;
+		}
 		canceled = true;
-		if (future != null) {
-			future.cancel(true);
+		if (worker != null) {
+			// Future.cancel(true) completes the Future before call() exits.
+			worker.interrupt();
+		} else if (future != null) {
+			future.cancel(false);
 		}
 	}
 

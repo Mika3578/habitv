@@ -4,19 +4,22 @@ import com.dabi.habitv.api.plugin.dto.CategoryDTO;
 import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
 
 /**
- * Stable episode identity for duplicate detection across queue and index.
+ * Provider-scoped episode identity for in-memory queue and batch dedup.
+ * Uses category id (not display name). Episode id, when present on both sides,
+ * ignores title changes; missing id falls back to episode name within the
+ * category. Cross-provider ids never merge.
  */
 public final class EpisodeIdentity {
 
 	private final String plugin;
-	private final String categoryName;
+	private final String categoryId;
 	private final String episodeId;
 	private final String episodeName;
 
-	public EpisodeIdentity(final String plugin, final String categoryName,
+	public EpisodeIdentity(final String plugin, final String categoryId,
 			final String episodeId, final String episodeName) {
 		this.plugin = plugin;
-		this.categoryName = categoryName;
+		this.categoryId = categoryId;
 		this.episodeId = episodeId;
 		this.episodeName = episodeName;
 	}
@@ -27,8 +30,8 @@ public final class EpisodeIdentity {
 		}
 		final CategoryDTO category = episode.getCategory();
 		final String plugin = category == null ? null : category.getPlugin();
-		final String categoryName = category == null ? null : category.getName();
-		return new EpisodeIdentity(plugin, categoryName, episode.getId(),
+		final String categoryId = category == null ? null : category.getId();
+		return new EpisodeIdentity(plugin, categoryId, episode.getId(),
 				episode.getName());
 	}
 
@@ -36,8 +39,8 @@ public final class EpisodeIdentity {
 		return plugin;
 	}
 
-	public String getCategoryName() {
-		return categoryName;
+	public String getCategoryId() {
+		return categoryId;
 	}
 
 	public String getEpisodeId() {
@@ -52,17 +55,7 @@ public final class EpisodeIdentity {
 		if (episode == null) {
 			return false;
 		}
-		final EpisodeIdentity other = fromEpisode(episode);
-		if (episodeId != null && episodeId.equals(other.episodeId)) {
-			return true;
-		}
-		return episode.equals(buildEpisodeStub(other));
-	}
-
-	private static EpisodeDTO buildEpisodeStub(final EpisodeIdentity identity) {
-		final CategoryDTO category = new CategoryDTO(identity.plugin,
-				identity.categoryName, identity.categoryName, null);
-		return new EpisodeDTO(category, identity.episodeName, identity.episodeId);
+		return equals(fromEpisode(episode));
 	}
 
 	@Override
@@ -71,24 +64,34 @@ public final class EpisodeIdentity {
 			return false;
 		}
 		final EpisodeIdentity other = (EpisodeIdentity) obj;
-		if (episodeId != null && episodeId.equals(other.episodeId)) {
-			return true;
+		if (!safeEquals(plugin, other.plugin)
+				|| !safeEquals(categoryId, other.categoryId)) {
+			return false;
 		}
-		return safeEquals(plugin, other.plugin)
-				&& safeEquals(categoryName, other.categoryName)
-				&& safeEquals(episodeName, other.episodeName);
+		if (hasText(episodeId) && hasText(other.episodeId)) {
+			return episodeId.equals(other.episodeId);
+		}
+		if (hasText(episodeId) || hasText(other.episodeId)) {
+			return false;
+		}
+		return safeEquals(episodeName, other.episodeName);
 	}
 
 	@Override
 	public int hashCode() {
-		if (episodeId != null) {
-			return episodeId.hashCode();
-		}
 		int hash = 17;
 		hash = 31 * hash + safeHash(plugin);
-		hash = 31 * hash + safeHash(categoryName);
-		hash = 31 * hash + safeHash(episodeName);
+		hash = 31 * hash + safeHash(categoryId);
+		if (hasText(episodeId)) {
+			hash = 31 * hash + episodeId.hashCode();
+		} else {
+			hash = 31 * hash + safeHash(episodeName);
+		}
 		return hash;
+	}
+
+	private static boolean hasText(final String value) {
+		return value != null && !value.isEmpty();
 	}
 
 	private static boolean safeEquals(final String left, final String right) {

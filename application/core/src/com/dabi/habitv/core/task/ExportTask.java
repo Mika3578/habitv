@@ -1,5 +1,7 @@
 package com.dabi.habitv.core.task;
 
+import java.util.List;
+
 import com.dabi.habitv.api.plugin.api.PluginExporterInterface;
 import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
 import com.dabi.habitv.api.plugin.dto.ExportDTO;
@@ -18,16 +20,21 @@ public class ExportTask extends AbstractEpisodeTask {
 
 	private final Publisher<RetreiveEvent> publisher;
 
-	private final int rank;
+	private final List<Integer> path;
 
 	public ExportTask(final EpisodeDTO episode, final ExportDTO export,
 			final PluginExporterInterface pluginExporter,
 			final Publisher<RetreiveEvent> publisher, final int rank) {
+		this(episode, export, pluginExporter, publisher, List.of(rank));
+	}
+
+	ExportTask(EpisodeDTO episode, ExportDTO export, PluginExporterInterface pluginExporter,
+			Publisher<RetreiveEvent> publisher, List<Integer> path) {
 		super(episode);
 		this.export = export;
 		this.pluginExporter = pluginExporter;
 		this.publisher = publisher;
-		this.rank = rank;
+		this.path = List.copyOf(path);
 	}
 
 	@Override
@@ -64,10 +71,9 @@ public class ExportTask extends AbstractEpisodeTask {
 				getEpisode());
 		ProcessHolder processHolder = pluginExporter.export(
 				export.getCmdProcessor(), cmd);
-		publisher.addNews(new RetreiveEvent(getEpisode(),
+		runProcess(processHolder, () -> publisher.addNews(new RetreiveEvent(getEpisode(),
 				EpisodeStateEnum.EXPORT_STARTING, export.getOutput(),
-				processHolder));
-		processHolder.start();
+				processHolder)));
 		return null;
 	}
 
@@ -99,7 +105,11 @@ public class ExportTask extends AbstractEpisodeTask {
 	}
 
 	public int getRank() {
-		return rank;
+		return path.getLast();
+	}
+
+	public List<Integer> getPath() {
+		return path;
 	}
 
 	@Override

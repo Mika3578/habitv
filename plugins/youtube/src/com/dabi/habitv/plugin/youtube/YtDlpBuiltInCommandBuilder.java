@@ -32,6 +32,8 @@ public final class YtDlpBuiltInCommandBuilder {
 			cmd.append(" -f \"").append(resolveFormatSelector(options)).append('"');
 			cmd.append(MERGE_MP4);
 		}
+		// Preserve the checkpoint instead of silently publishing a gap.
+		cmd.append(" --abort-on-unavailable-fragments");
 		cmd.append(BASE_SUFFIX);
 		appendCookies(cmd, options.cookiesFromBrowser);
 		appendSubtitles(cmd, options);
