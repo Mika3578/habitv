@@ -573,4 +573,69 @@ public class TaskMgrTest {
 		}
 	}
 
+
+	@Test
+	public void rejectedSubmissionIsNotKept() throws Exception {
+		final TaskMgr<AbstractTask<Object>, Object> mgr = managerForTest();
+		final HeldTask first = new HeldTask();
+		first.release.countDown();
+		mgr.addTask("first", first);
+		first.getResult();
+		mgr.shutdownNow();
+		try {
+			mgr.addTask("second", new HeldTask());
+			fail("expected a rejected submission");
+		} catch (final java.util.concurrent.RejectedExecutionException expected) {
+			assertFalse(mgr.hasQueuedOrActiveTask("second"));
+		}
+	}
+
+	@Test
+	public void duplicateFinishesWithTheTaskItShares() throws Exception {
+		final TaskMgr<AbstractTask<Object>, Object> mgr = managerForTest();
+		final HeldTask original = new HeldTask();
+		final HeldTask duplicate = new HeldTask();
+		try {
+			assertTrue(mgr.addTask("key", original));
+			assertFalse(mgr.addTask("key", duplicate));
+			assertFalse(duplicate.isFinished());
+			original.release.countDown();
+			duplicate.getResult();
+			assertTrue(duplicate.isFinished());
+		} finally {
+			original.release.countDown();
+			mgr.shutdownNow();
+		}
+	}
+
+	private static TaskMgr<AbstractTask<Object>, Object> managerForTest() {
+		return new TaskMgr<AbstractTask<Object>, Object>(1, new TaskMgrListener() {
+			@Override
+			public void onAllTreatmentDone() {
+			}
+
+			@Override
+			public void onFailed(final Throwable throwable) {
+			}
+		}, null);
+	}
+
+	private static final class HeldTask extends AbstractTaskForTest {
+		private final CountDownLatch release = new CountDownLatch(1);
+
+		@Override
+		protected Object doCall() throws Exception {
+			release.await();
+			return null;
+		}
+
+		@Override
+		protected void failed(final Throwable e) {
+		}
+
+		@Override
+		public String toString() {
+			return "held";
+		}
+	}
 }

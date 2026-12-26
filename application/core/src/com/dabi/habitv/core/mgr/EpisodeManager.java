@@ -479,14 +479,9 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 			}
 		});
 		if (!exportMgr.addTask(exportTask.getEpisode(), exportTask, category)) {
-			if (exportTask.isCanceled()) {
-				exportDAO.removeExportStep(episodeExportState);
-			}
 			return new TaskAdResult(TaskState.ALREADY_ADD);
 		}
-		if (exportTask.isCanceled() && !exportTask.isRunning()) {
-			exportDAO.removeExportStep(episodeExportState);
-		}
+		// A paused export keeps its checkpoint. Only a discard removes it.
 		return new TaskAdResult(TaskState.ADDED);
 	}
 

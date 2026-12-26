@@ -13,7 +13,7 @@ import com.dabi.habitv.api.plugin.exception.TechnicalException;
 public final class DownloadOutputResolver {
 	public static final String TMP_SUFFIX = ".tmp";
 	private static final List<String> VIDEO_SUFFIXES = List.of("", ".mp4", ".mkv", ".webm", ".mov");
-	private static final List<String> AUDIO_SUFFIXES = List.of(".mp3", ".m4a", ".aac", ".opus", ".ogg", ".flac", ".wav",
+	public static final List<String> AUDIO_SUFFIXES = List.of(".mp3", ".m4a", ".aac", ".opus", ".ogg", ".flac", ".wav",
 			".wma");
 
 	private DownloadOutputResolver() {

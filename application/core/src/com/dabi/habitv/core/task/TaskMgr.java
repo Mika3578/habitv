@@ -65,6 +65,8 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 			LOG.info("Skipping duplicate task for " + object + " because an equivalent task is already queued or active");
 			final String shareCategory = existing.getCategory() != null ? existing.getCategory() : category;
 			task.addedTo(shareCategory, existing.getFuture());
+			// A duplicate finishes with the future it shares.
+			task.markExecuted();
 			return false;
 		}
 		ExecutorService executorService = category2ExecutorService.get(category);
@@ -84,19 +86,20 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 		object2Task.put(key, task);
 		try {
 			task.adding();
+			if (task.isCanceled()) {
+				future.cancel(false);
+				object2Task.remove(key, task);
+				return true;
+			}
+			task.markExecuted();
+			executorService.execute(future);
+			return true;
 		} catch (RuntimeException e) {
+			// Also covers a pool that was shut down before the submission.
 			object2Task.remove(key, task);
 			future.cancel(false);
 			throw e;
 		}
-		if (task.isCanceled()) {
-			future.cancel(false);
-			object2Task.remove(key, task);
-			return true;
-		}
-		task.markExecuted();
-		executorService.execute(future);
-		return true;
 	}
 
 	public synchronized boolean hasQueuedOrActiveTask(final Object object) {

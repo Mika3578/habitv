@@ -845,6 +845,35 @@ public class EpisodeManagerRetrieveTest {
 	}
 
 	@Test
+	public void pausingAQueuedExportKeepsItsCheckpoint() throws Exception {
+		var item = episode("provider", "id", "title");
+		var calls = new java.util.concurrent.atomic.AtomicInteger();
+		var plugin = new PluginExporterInterface() {
+			public String getName() { return "test"; }
+			public ProcessHolder export(String processor, String cmd) {
+				calls.incrementAndGet();
+				return new MockProcessHolder();
+			}
+		};
+		var export = new ExportDTO(null, null, "test", "output", "", "command", List.of());
+		var exporter = new ExporterPluginHolder(Map.of("test", plugin), List.of(export));
+		var task = new RetrieveTask(item, manager.getRetreivePublisher(), manager, exporter, null, null, null, true);
+		task.setEpisodeExportState(new EpisodeExportState(item, 0));
+		manager.getRetreivePublisher().attach(event -> {
+			// The retrieve is running: this is the export's own queue notification.
+			if (event.getState() == EpisodeStateEnum.TO_EXPORT && task.isRunning()) {
+				manager.cancelTask(item);
+			}
+		});
+		assertEquals(TaskState.ADDED, manager.addRetreiveTask(task).getState());
+		awaitAllDone();
+		assertEquals(0, calls.get());
+		assertTrue(manager.hasExportToResume());
+		assertTrue(manager.cancelAndDiscard(item));
+		assertFalse(manager.hasExportToResume());
+	}
+
+	@Test
 	public void discardDuringExportRetryPreventsTheExport() throws Exception {
 		String path = directory.getRoot().getAbsolutePath();
 		var item = episode("provider", "id", "title");

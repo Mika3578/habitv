@@ -4,7 +4,6 @@ import java.io.File;
 import java.io.FilenameFilter;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -19,9 +18,6 @@ public final class YtDlpMuxValidation {
 
 	static final String MUX_FAILED_MESSAGE = "Download finished without a muxed media file."
 			+ " Video and audio remain separate; configure ffmpeg and retry.";
-
-	private static final List<String> AUDIO_EXTENSIONS = Collections.unmodifiableList(Arrays.asList(
-			".m4a", ".aac", ".opus", ".ogg", ".mp3", ".wma"));
 
 	private YtDlpMuxValidation() {
 	}
@@ -91,7 +87,7 @@ public final class YtDlpMuxValidation {
 	}
 
 	private static boolean hasAudioExtension(final String lowerName) {
-		for (final String ext : AUDIO_EXTENSIONS) {
+		for (final String ext : DownloadOutputResolver.AUDIO_SUFFIXES) {
 			if (lowerName.endsWith(ext)) {
 				return true;
 			}
