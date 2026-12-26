@@ -479,7 +479,13 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 			}
 		});
 		if (!exportMgr.addTask(exportTask.getEpisode(), exportTask, category)) {
+			if (exportTask.isCanceled()) {
+				exportDAO.removeExportStep(episodeExportState);
+			}
 			return new TaskAdResult(TaskState.ALREADY_ADD);
+		}
+		if (exportTask.isCanceled() && !exportTask.isRunning()) {
+			exportDAO.removeExportStep(episodeExportState);
 		}
 		return new TaskAdResult(TaskState.ADDED);
 	}
@@ -516,6 +522,9 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 			getSearchPublisher().addNews(new SearchEvent(SearchStateEnum.RESUME_EXPORT));
 		}
 		for (final EpisodeExportState episodeExportState : exportSteps) {
+			if (!exportDAO.contains(episodeExportState)) {
+				continue;
+			}
 			final String channel = episodeExportState.getEpisode().getCategory().getPlugin();
 
 			if (pluginList == null || pluginList.isEmpty() || pluginList.contains(channel)) {

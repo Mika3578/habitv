@@ -107,6 +107,10 @@ public class ExportDAO {
 		}
 	}
 
+	public synchronized boolean contains(final EpisodeExportState episodeExportState) {
+		return loadEpisodeExportIndexRoot().getEpisodeExportStates().contains(episodeExportState);
+	}
+
 	public synchronized void removeEpisode(com.dabi.habitv.core.task.EpisodeIdentity identity) {
 		final EpisodeExportIndexRoot root = loadEpisodeExportIndexRoot();
 		if (root.getEpisodeExportStates().removeIf(step -> identity.matchesEpisode(step.getEpisode()))) {

@@ -67,16 +67,6 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 			task.addedTo(shareCategory, existing.getFuture());
 			return false;
 		}
-		// Make cancellation from a synchronous queue notification visible.
-		object2Task.put(key, task);
-		try {
-			task.adding();
-		} finally {
-			object2Task.remove(key, task);
-		}
-		if (task.isCanceled()) {
-			return true;
-		}
 		ExecutorService executorService = category2ExecutorService.get(category);
 		if (executorService == null) {
 			executorService = initExecutor(category);
@@ -90,8 +80,22 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 		}
 		final var future = new java.util.concurrent.FutureTask<R>(task);
 		task.addedTo(category, future);
-		executorService.execute(future);
+		// Publish the future before adding() so a reentrant duplicate can wait.
 		object2Task.put(key, task);
+		try {
+			task.adding();
+		} catch (RuntimeException e) {
+			object2Task.remove(key, task);
+			future.cancel(false);
+			throw e;
+		}
+		if (task.isCanceled()) {
+			future.cancel(false);
+			object2Task.remove(key, task);
+			return true;
+		}
+		task.markExecuted();
+		executorService.execute(future);
 		return true;
 	}
 

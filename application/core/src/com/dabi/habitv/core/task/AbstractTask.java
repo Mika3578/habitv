@@ -25,6 +25,10 @@ abstract class AbstractTask<R> implements Callable<R> {
 
 	private volatile boolean canceled = false;
 
+	private volatile boolean startedCall = false;
+
+	private volatile boolean executed = false;
+
 	@Override
 	public final R call() { // NO_UCD (test only)
 		synchronized (this) {
@@ -33,6 +37,7 @@ abstract class AbstractTask<R> implements Callable<R> {
 			}
 			worker = Thread.currentThread();
 			running = true;
+			startedCall = true;
 		}
 		try {
 			started();
@@ -95,6 +100,10 @@ abstract class AbstractTask<R> implements Callable<R> {
 		this.future = future;
 	}
 
+	final void markExecuted() {
+		executed = true;
+	}
+
 	final Future<R> getFuture() {
 		return future;
 	}
@@ -144,7 +153,13 @@ abstract class AbstractTask<R> implements Callable<R> {
 	}
 
 	public boolean isFinished() {
-		return future != null && (future.isDone() || (canceled && !running));
+		if (future == null) {
+			return false;
+		}
+		if (!executed && !startedCall) {
+			return false;
+		}
+		return future.isDone() || (canceled && !running);
 	}
 
 	public boolean isQueuedOrActive() {

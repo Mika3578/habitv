@@ -387,7 +387,8 @@ public class DownloadController extends BaseController implements
 			@Override
 			public void run() {
 				if (event.getState() == EpisodeStateEnum.STOPPED && event.getException() != null
-						&& !(event.getException() instanceof ExecutorStoppedException)) {
+						&& !(event.getException() instanceof ExecutorStoppedException)
+						&& !"download".equals(event.getOperation())) {
 					com.dabi.habitv.tray.Popin.error("Suppression incomplète. Vérifiez les fichiers temporaires.");
 				}
 				if (event.getState() == EpisodeStateEnum.EXPORT_FAILED) {

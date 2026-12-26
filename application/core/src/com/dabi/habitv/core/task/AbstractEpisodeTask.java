@@ -29,8 +29,17 @@ abstract class AbstractEpisodeTask extends AbstractTask<Object> {
 		}
 		try {
 			starting.run();
-			if (!isCanceled()) {
+			final boolean start;
+			synchronized (this) {
+				start = !isCanceled();
+			}
+			if (start) {
 				holder.start();
+			}
+			synchronized (this) {
+				if (isCanceled() && stopping == null) {
+					holder.stop();
+				}
 			}
 		} finally {
 			final Thread termination;
