@@ -224,4 +224,14 @@ public class DownloadTaskTest {
 		assertEquals(mux, DownloadOutputResolver.resolveActualDownloadOutput(retry));
 		assertEquals("partial", Files.readString(partial));
 	}
+
+	@Test
+	public void extractedAudioIsAFinishedDownload() throws IOException {
+		for (String extension : java.util.List.of(".mp3", ".m4a", ".aac", ".opus", ".ogg", ".flac", ".wav", ".wma")) {
+			final String work = DownloadOutputResolver.workPath(directory.getRoot().toPath().resolve("show").toString());
+			final File audio = new File(work + extension);
+			Files.writeString(audio.toPath(), "audio");
+			assertEquals(audio, DownloadOutputResolver.resolveActualDownloadOutput(work));
+		}
+	}
 }

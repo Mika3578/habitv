@@ -50,7 +50,7 @@ public final class YtDlpMuxValidation {
 	 * becomes {@code episode.mp4.tmp.mp4}).
 	 */
 	static File resolveMuxedOutputFile(final String downloadOutput) {
-		final File resolved = DownloadOutputResolver.resolveActualDownloadOutput(downloadOutput);
+		final File resolved = DownloadOutputResolver.resolveMuxedOutput(downloadOutput);
 		return resolved == null ? new File(downloadOutput) : resolved;
 	}
 

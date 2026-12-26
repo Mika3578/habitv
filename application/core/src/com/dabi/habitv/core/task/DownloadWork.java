@@ -21,7 +21,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 public final class DownloadWork {
 	private static final ObjectMapper JSON = new ObjectMapper();
 	private static final String STREAM = "[.]f[\\p{L}\\p{N}_=-]+";
-	private static final String EXTENSION = "[.](?:mp4|m4a|mkv|mov|webm|mp3|opus)";
+	private static final String EXTENSION = "[.](?:mp4|m4a|mkv|mov|webm|mp3|opus|aac|ogg|flac|wav|wma)";
 	private static final Pattern SUBTITLE = Pattern.compile(
 			"[.]tmp(?:[.][\\p{L}\\p{N}_-]+)?[.](?:srt|vtt|ass|ttml|lrc|srv[123]|json3)");
 	private static final Pattern MUX = Pattern.compile("[.]tmp[.]temp" + EXTENSION);

@@ -186,14 +186,46 @@ public class YtDlpRuntimeDiagnosticsTest {
 	@Test
 	public void runtimeCleanupIsScopedToOneInvocation() throws Exception {
 		var base = Files.createTempDirectory("runtime-test");
-		var other = Files.createDirectory(base.resolve("_MEIother"));
-		var run = Files.createDirectory(base.resolve("run-test"));
-		var nested = Files.createDirectories(run.resolve("_MEI123/lib"));
-		Files.writeString(nested.resolve("sample.dll"), "sample");
-		YtDlpRuntimeDiagnostics.cleanupRuntimeTemp(run);
-		assertFalse(Files.exists(run));
-		assertTrue(Files.isDirectory(other));
-		Files.delete(other);
-		Files.delete(base);
+		try {
+			var other = Files.createDirectory(base.resolve("_MEIother"));
+			var run = Files.createDirectory(base.resolve("run-test"));
+			var nested = Files.createDirectories(run.resolve("_MEI123/lib"));
+			Files.writeString(nested.resolve("sample.dll"), "sample");
+			YtDlpRuntimeDiagnostics.cleanupRuntimeTemp(run);
+			assertFalse(Files.exists(run));
+			assertTrue(Files.isDirectory(other));
+		} finally {
+			deleteRecursively(base.toFile());
+		}
+	}
+
+	@Test
+	public void runtimeCleanupWaitsForAnOpenFile() throws Exception {
+		var base = Files.createTempDirectory("runtime-test");
+		try {
+			var run = Files.createDirectory(base.resolve("run-test"));
+			var library = Files.createDirectory(run.resolve("_MEI123")).resolve("sample.dll");
+			Files.writeString(library, "sample");
+			// FileInputStream opens without delete sharing, as a loaded library does.
+			var held = new java.io.FileInputStream(library.toFile());
+			var release = Thread.startVirtualThread(() -> {
+				try (held) {
+					Thread.sleep(150);
+				} catch (Exception e) {
+					throw new IllegalStateException(e);
+				}
+			});
+			YtDlpRuntimeDiagnostics.cleanupRuntimeTemp(run);
+			release.join();
+			assertFalse(Files.exists(run));
+		} finally {
+			deleteRecursively(base.toFile());
+		}
+	}
+
+	@Test
+	public void everyTempVariablePointsToTheIsolatedDirectory() {
+		assertEquals(java.util.Map.of("TMPDIR", "isolated", "TEMP", "isolated", "TMP", "isolated"),
+				YtDlpRuntimeDiagnostics.tempEnvironment("isolated"));
 	}
 }

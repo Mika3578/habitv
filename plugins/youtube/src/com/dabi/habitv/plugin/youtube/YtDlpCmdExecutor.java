@@ -111,7 +111,7 @@ public class YtDlpCmdExecutor extends CmdExecutor implements ResumableProcess {
 		try {
 			Path base = YtDlpRuntimeDiagnostics.resolveYtDlpTempDir(binDir).toPath();
 			runtimeTemp = Files.createTempDirectory(base, "run-").toAbsolutePath();
-			return Map.of("TEMP", runtimeTemp.toString(), "TMP", runtimeTemp.toString());
+			return YtDlpRuntimeDiagnostics.tempEnvironment(runtimeTemp.toString());
 		} catch (IOException e) {
 			LOG.warn("Could not isolate yt-dlp temporary directory", e);
 			return YtDlpRuntimeDiagnostics.buildYtDlpEnvironment(binDir);

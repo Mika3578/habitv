@@ -2,14 +2,12 @@ package com.dabi.habitv.plugin.youtube;
 
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Comparator;
-import java.util.Collections;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.Map;
 
 import org.apache.log4j.Logger;
@@ -101,11 +99,12 @@ public final class YtDlpRuntimeDiagnostics {
 
 	public static Map<String, String> buildYtDlpEnvironment(final String binDir) {
 		final File tempDir = resolveYtDlpTempDir(binDir);
-		final String tempPath = tempDir.getAbsolutePath();
-		final Map<String, String> env = new HashMap<String, String>();
-		env.put("TEMP", tempPath);
-		env.put("TMP", tempPath);
-		return Collections.unmodifiableMap(env);
+		return tempEnvironment(tempDir.getAbsolutePath());
+	}
+
+	/** Unix reads TMPDIR first; Windows reads TEMP and TMP. */
+	static Map<String, String> tempEnvironment(final String tempPath) {
+		return Map.of("TMPDIR", tempPath, "TEMP", tempPath, "TMP", tempPath);
 	}
 
 	/** Only remove PyInstaller extractions inside this invocation's private directory. */
@@ -132,7 +131,8 @@ public final class YtDlpRuntimeDiagnostics {
 		}
 	}
 
-	// Windows may briefly retain a loaded .pyd after the process has exited.
+	// Windows may briefly retain a loaded .pyd after the process has exited,
+	// reported as a denied access or as a plain sharing violation.
 	private static void deleteExtractedFile(Path path) throws IOException {
 		boolean interrupted = Thread.interrupted();
 		try {
@@ -140,7 +140,7 @@ public final class YtDlpRuntimeDiagnostics {
 				try {
 					Files.deleteIfExists(path);
 					return;
-				} catch (AccessDeniedException locked) {
+				} catch (FileSystemException locked) {
 					if (attempt == 5) {
 						throw locked;
 					}
