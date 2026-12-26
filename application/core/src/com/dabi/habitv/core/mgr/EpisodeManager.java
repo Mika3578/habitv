@@ -531,7 +531,13 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		exportDAO.init();
 	}
 
-	public void setDownloaded(EpisodeDTO episode) {
+	public synchronized void setDownloaded(EpisodeDTO episode) {
+		if (episode == null || episode.getCategory() == null) {
+			return;
+		}
+		// Marking complete must drop any in-flight or paused attempt so Resume
+		// cannot restart a transfer that is already indexed.
+		cancelAndDiscard(episode);
 		final DownloadedDAO dlDAO = new DownloadedDAO(episode.getCategory(), downloader.getIndexDir());
 		dlDAO.addDownloadedFiles(true, episode);
 	}

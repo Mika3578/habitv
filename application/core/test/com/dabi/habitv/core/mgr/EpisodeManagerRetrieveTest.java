@@ -221,6 +221,26 @@ public class EpisodeManagerRetrieveTest {
 	}
 
 	@Test
+	public void markingDownloadedDiscardsPausedAndActiveAttempts() throws Exception {
+		var item = episode("provider", "id", "title");
+		var events = new CopyOnWriteArrayList<EpisodeStateEnum>();
+		manager.getRetreivePublisher().attach(event -> events.add(event.getState()));
+		var task = new HeldRetrieve(item, false);
+		try {
+			assertAdded(task);
+			await(task.started);
+			manager.setDownloaded(item);
+		} finally {
+			task.finish.release();
+		}
+		awaitAllDone();
+		assertTrue(events.contains(EpisodeStateEnum.DISCARDED));
+		assertFalse(events.contains(EpisodeStateEnum.STOPPED));
+		assertFalse(manager.discardPaused(item));
+		assertEquals(EnqueueSkipReason.ALREADY_DOWNLOADED, skipReason(item, false));
+	}
+
+	@Test
 	public void discardFollowsTheStateReachedWhileConfirming() throws Exception {
 		var paused = episode("provider", "paused", "paused");
 		var task = new HeldRetrieve(paused, false);

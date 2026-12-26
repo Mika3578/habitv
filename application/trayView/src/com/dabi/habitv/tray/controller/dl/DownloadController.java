@@ -119,7 +119,6 @@ public class DownloadController extends BaseController implements
 						if (!actionProgress.getState().isInProgress()) {
 							continue;
 						}
-						getController().cancel(actionProgress.getEpisode());
 						getController().setDownloaded(
 								actionProgress.getEpisode());
 					}
