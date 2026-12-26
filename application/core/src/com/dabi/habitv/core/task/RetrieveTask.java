@@ -122,7 +122,7 @@ public class RetrieveTask extends AbstractEpisodeTask {
 		return null;
 	}
 
-	private boolean exportOnly() {
+	public boolean exportOnly() {
 		return episodeExportState != null;
 	}
 
@@ -133,10 +133,10 @@ public class RetrieveTask extends AbstractEpisodeTask {
 			var path = new ArrayList<>(parent);
 			path.add(i);
 			boolean descend = i == first && resume.size() > 1;
+			if (!validCondition(export, getEpisode())) {
+				continue;
+			}
 			if (!descend) {
-				if (!validCondition(export, getEpisode())) {
-					continue;
-				}
 				work.exportAt(path);
 				PluginExporterInterface plugin = exporter.getPlugin(export.getName(), HabitTvConf.DEFAULT_EXPORTER);
 				ExportTask task = new ExportTask(getEpisode(), export, plugin, retreivePublisher, path);

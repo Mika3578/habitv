@@ -23,7 +23,7 @@ public class EpisodeExportState implements Serializable {
 	public EpisodeExportState(EpisodeDTO episode, List<Integer> path) {
 		this.episode = episode;
 		this.path = List.copyOf(path);
-		this.state = path.getFirst();
+		this.state = this.path.getFirst();
 	}
 
 	public List<Integer> getPath() {

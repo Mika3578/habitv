@@ -384,6 +384,10 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 				@Override
 				public void onTaskEnded() {
 					recordRetrieveResult(identity, retreiveTask, false);
+					if (retreiveTask.exportOnly()) {
+						// A checkpoint skipped by its condition must not be retried forever.
+						exportDAO.removeEpisode(identity);
+					}
 				}
 
 				@Override
@@ -505,7 +509,8 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		reTryExport(null);
 	}
 
-	public void reTryExport(List<String> pluginList) {
+	// A discard must not slip between loading the checkpoints and queuing them.
+	public synchronized void reTryExport(List<String> pluginList) {
 		Collection<EpisodeExportState> exportSteps = exportDAO.loadExportStep();
 		if (!exportSteps.isEmpty()) {
 			getSearchPublisher().addNews(new SearchEvent(SearchStateEnum.RESUME_EXPORT));

@@ -820,6 +820,93 @@ public class EpisodeManagerRetrieveTest {
 	}
 
 	@Test
+	public void resumedNestedExportHonorsItsParentCondition() throws Exception {
+		var item = episode("provider", "id", "title");
+		var calls = new CopyOnWriteArrayList<String>();
+		var plugin = new PluginExporterInterface() {
+			public String getName() { return "test"; }
+			public ProcessHolder export(String processor, String cmd) {
+				calls.add(cmd);
+				return new MockProcessHolder();
+			}
+		};
+		var child = new ExportDTO(null, null, "test", "output", "", "child", List.of());
+		var parent = new ExportDTO("#EPISODE_NAME#", "other", "test", "output", "", "parent", List.of(child));
+		var next = new ExportDTO(null, null, "test", "output", "", "next", List.of());
+		var exporter = new ExporterPluginHolder(Map.of("test", plugin), List.of(parent, next));
+		var step = new EpisodeExportState(item, List.of(0, 0));
+		new com.dabi.habitv.core.dao.ExportDAO(directory.getRoot().getAbsolutePath()).addExportStep(step);
+		var task = new RetrieveTask(item, manager.getRetreivePublisher(), manager, exporter, null, null, null, true);
+		task.setEpisodeExportState(step);
+		assertEquals(TaskState.ADDED, manager.addRetreiveTask(task).getState());
+		awaitAllDone();
+		assertEquals(List.of("next"), calls);
+		assertFalse(manager.hasExportToResume());
+	}
+
+	@Test
+	public void discardDuringExportRetryPreventsTheExport() throws Exception {
+		String path = directory.getRoot().getAbsolutePath();
+		var item = episode("provider", "id", "title");
+		var calls = new java.util.concurrent.atomic.AtomicInteger();
+		var stopped = new CountDownLatch(1);
+		var plugin = new PluginExporterInterface() {
+			public String getName() { return "test"; }
+			public ProcessHolder export(String processor, String cmd) {
+				if (calls.incrementAndGet() == 1) {
+					throw new IllegalStateException("export failed");
+				}
+				return new MockProcessHolder() {
+					public void start() {
+						try {
+							stopped.await(2, TimeUnit.SECONDS);
+						} catch (InterruptedException expected) {
+							Thread.currentThread().interrupt();
+						}
+					}
+					public void stop() { stopped.countDown(); }
+				};
+			}
+		};
+		var provider = new PluginProviderDownloaderInterface() {
+			public String getName() { return "provider"; }
+			public Set<CategoryDTO> findCategory() { return Set.of(); }
+			public Set<EpisodeDTO> findEpisode(CategoryDTO c) { return Set.of(); }
+			public DownloadableState canDownload(String input) { return DownloadableState.IMPOSSIBLE; }
+			public ProcessHolder download(DownloadParamDTO param, DownloaderPluginHolder plugins) {
+				throw new AssertionError("export only");
+			}
+		};
+		var export = new ExportDTO(null, null, "test", "output", "", "command", List.of());
+		manager = new EpisodeManager(new DownloaderPluginHolder("", Map.of(), Map.of(), path, path, path, path),
+				new ExporterPluginHolder(Map.of("test", plugin), List.of(export)),
+				new ProviderPluginHolder(Map.of("provider", provider)), Map.of(), null, 1, path);
+		var events = new CopyOnWriteArrayList<EpisodeStateEnum>();
+		manager.getRetreivePublisher().attach(event -> events.add(event.getState()));
+		var discard = new Thread(() -> manager.cancelAndDiscard(item));
+		manager.getSearchPublisher().attach(event -> {
+			if (event.getState() == SearchStateEnum.ALL_RETREIVE_DONE) {
+				completions.add(event.getState());
+			} else if (event.getState() == SearchStateEnum.RESUME_EXPORT) {
+				discard.start();
+				try {
+					discard.join(300);
+				} catch (InterruptedException e) {
+					throw new IllegalStateException(e);
+				}
+			}
+		});
+		manager.restart(item, true);
+		awaitAllDone();
+		manager.reTryExport(null);
+		discard.join();
+		awaitAllDone();
+		assertEquals(EpisodeStateEnum.DISCARDED, events.getLast());
+		assertFalse(events.contains(EpisodeStateEnum.READY));
+		assertFalse(manager.hasExportToResume());
+	}
+
+	@Test
 	public void sameIdExportsFromIndependentProvidersSurviveReload() {
 		String root = directory.getRoot().getAbsolutePath();
 		var dao = new com.dabi.habitv.core.dao.ExportDAO(root);
