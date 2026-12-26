@@ -203,10 +203,10 @@ public class DownloadController extends BaseController implements
 			return;
 		}
 		try {
-			if (active && row.getState().isInProgress()) {
-				getModel().cancelAndDiscard(row.getEpisode());
-			} else if (!active && (row.getState() == EpisodeStateEnum.STOPPED || row.getState().hasFailed())) {
-				getModel().discardPaused(row.getEpisode());
+			// The state can change while the dialog is open. Let the core decide.
+			if (!getModel().cancelAndDiscard(row.getEpisode())) {
+				new com.dabi.habitv.tray.Popin().show("File de téléchargement",
+						"Rien n’a été supprimé : ce téléchargement est déjà terminé ou en cours d’annulation.");
 			}
 		} catch (RuntimeException e) {
 			com.dabi.habitv.tray.Popin.error("Suppression incomplète. Vérifiez les fichiers temporaires.");

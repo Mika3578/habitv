@@ -2,6 +2,7 @@ package com.dabi.habitv.core.task;
 
 public enum EnqueueSkipReason {
 	ALREADY_DOWNLOADED,
+	DESTINATION_EXISTS,
 	ALREADY_QUEUED,
 	ALREADY_PAUSED,
 	ALREADY_DOWNLOADING,

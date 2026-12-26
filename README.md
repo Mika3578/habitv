@@ -20,7 +20,8 @@ provider sites have changed. Runtime updates use HTTPS
 
 Single and batch downloads share the same duplicate checks. The first
 category scan can index episodes without downloading them. You can confirm
-a single download of an indexed episode. Adding an episode again or
+a single download of an indexed episode. If its video is already in the
+download folder, move or rename it first. Adding an episode again or
 refreshing the list leaves paused transfers on hold.
 
 In the desktop download list, right-click an episode to pause it. Wait for

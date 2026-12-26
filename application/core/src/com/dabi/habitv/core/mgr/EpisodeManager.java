@@ -1,5 +1,6 @@
 package com.dabi.habitv.core.mgr;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -28,6 +29,7 @@ import com.dabi.habitv.core.event.EpisodeStateEnum;
 import com.dabi.habitv.core.event.RetreiveEvent;
 import com.dabi.habitv.core.event.SearchEvent;
 import com.dabi.habitv.core.event.SearchStateEnum;
+import com.dabi.habitv.core.metadata.MediaNamingService;
 import com.dabi.habitv.core.task.BatchEnqueueResult;
 import com.dabi.habitv.core.task.DownloadTask;
 import com.dabi.habitv.core.task.DownloadWork;
@@ -300,6 +302,11 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 			if (skipReason == null && onHold) {
 				skipReason = EnqueueSkipReason.ALREADY_PAUSED;
 			}
+			// Report the file before offering to download an indexed episode again.
+			if ((skipReason == null || skipReason == EnqueueSkipReason.ALREADY_DOWNLOADED)
+					&& destinationBlocksDownload(episode)) {
+				skipReason = EnqueueSkipReason.DESTINATION_EXISTS;
+			}
 			if (skipReason != null) {
 				LOG.info("Duplicate skipped for " + episode + ": " + skipReason);
 				results.add(new EpisodeEnqueueResult(episode, TaskState.ALREADY_ADD,
@@ -311,6 +318,21 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 			results.add(new EpisodeEnqueueResult(episode, TaskState.ADDED, null));
 		}
 		return new BatchEnqueueResult(results);
+	}
+
+	private boolean destinationBlocksDownload(final EpisodeDTO episode) {
+		final DownloadWork failed = failedWork.get(EpisodeIdentity.fromEpisode(episode));
+		if (failed != null && failed.exportPath() != null) {
+			// Only the export remains, and it needs the finished file.
+			return false;
+		}
+		try {
+			return new File(MediaNamingService.resolveOutputPath(downloader.getDownloadOutput(), episode)).isFile();
+		} catch (RuntimeException e) {
+			// Let the download report invalid episode metadata.
+			LOG.debug("Could not resolve the destination of " + episode, e);
+			return false;
+		}
 	}
 
 	private boolean isAlreadyDownloaded(final EpisodeDTO episode,
@@ -556,16 +578,25 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		stopTask(episode, false);
 	}
 
-	/** Discard the current attempt only after its children have exited. */
-	public boolean cancelAndDiscard(EpisodeDTO episode) {
-		return stopTask(episode, true);
+	/**
+	 * Discard an active, paused or failed attempt. Active work is discarded only
+	 * after its children have exited.
+	 *
+	 * @return false if there is nothing left to discard
+	 */
+	public synchronized boolean cancelAndDiscard(EpisodeDTO episode) {
+		return stopTask(episode, true) || discardPaused(episode);
 	}
 
 	private synchronized boolean stopTask(EpisodeDTO episode, boolean discard) {
 		final EpisodeIdentity identity = EpisodeIdentity.fromEpisode(episode);
 		final RetrieveTask task = runningRetreiveTasks.get(identity);
-		if (task == null || task.isCanceled()) {
+		if (task == null) {
 			return false;
+		}
+		if (task.isCanceled()) {
+			// A pause is still draining. Its final publication honors the discard.
+			return discard && discardOnStop.add(identity);
 		}
 
 		synchronized (task) {

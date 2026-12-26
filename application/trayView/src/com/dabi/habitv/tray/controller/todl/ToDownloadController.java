@@ -745,7 +745,14 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 	}
 
 	private void showSkippedEpisode(EpisodeDTO episode, BatchEnqueueResult result) {
-		if (result.getResults().getFirst().getSkipReason() != EnqueueSkipReason.ALREADY_DOWNLOADED) {
+		final EnqueueSkipReason reason = result.getResults().getFirst().getSkipReason();
+		if (reason == EnqueueSkipReason.DESTINATION_EXISTS) {
+			new Popin().show("Vidéo déjà présente", episode.getName()
+					+ "\n\nLa vidéo existe déjà dans le dossier de téléchargement."
+					+ "\nDéplacez-la ou renommez-la pour la télécharger à nouveau.");
+			return;
+		}
+		if (reason != EnqueueSkipReason.ALREADY_DOWNLOADED) {
 			new Popin().show("File de téléchargement", buildBatchQueueSummary(result));
 			return;
 		}
@@ -817,6 +824,8 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 			summary.append("\n\nDétails des éléments ignorés :");
 			appendReason(summary, "déjà téléchargés",
 					skipCounts.get(EnqueueSkipReason.ALREADY_DOWNLOADED));
+			appendReason(summary, "vidéo déjà présente dans le dossier de téléchargement",
+					skipCounts.get(EnqueueSkipReason.DESTINATION_EXISTS));
 			appendReason(summary, "en pause (utilisez « Reprendre » dans les téléchargements)",
 					skipCounts.get(EnqueueSkipReason.ALREADY_PAUSED));
 			appendReason(summary, "déjà en file",

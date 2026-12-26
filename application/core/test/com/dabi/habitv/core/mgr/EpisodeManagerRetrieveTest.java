@@ -190,6 +190,120 @@ public class EpisodeManagerRetrieveTest {
 	}
 
 	@Test
+	public void discardDuringPauseReplacesThePause() throws Exception {
+		var item = episode("provider", "id", "title");
+		var events = new CopyOnWriteArrayList<EpisodeStateEnum>();
+		manager.getRetreivePublisher().attach(event -> events.add(event.getState()));
+		var task = new HeldRetrieve(item, false);
+		try {
+			assertAdded(task);
+			await(task.started);
+			manager.cancelTask(item);
+			assertTrue(manager.cancelAndDiscard(item));
+			assertFalse(manager.cancelAndDiscard(item));
+			// A later pause request must not undo the confirmed discard.
+			manager.cancelTask(item);
+			assertEquals(List.of(EpisodeStateEnum.TO_DOWNLOAD), events);
+		} finally {
+			task.finish.release();
+		}
+		awaitAllDone();
+		assertEquals(List.of(EpisodeStateEnum.TO_DOWNLOAD, EpisodeStateEnum.DISCARDED), events);
+		assertFalse(manager.discardPaused(item));
+		// The request belongs to the old attempt only.
+		var next = new HeldRetrieve(item, false);
+		assertAdded(next);
+		await(next.started);
+		manager.cancelTask(item);
+		next.finish.release();
+		awaitAllDone();
+		assertEquals(EpisodeStateEnum.STOPPED, events.getLast());
+	}
+
+	@Test
+	public void discardFollowsTheStateReachedWhileConfirming() throws Exception {
+		var paused = episode("provider", "paused", "paused");
+		var task = new HeldRetrieve(paused, false);
+		assertAdded(task);
+		await(task.started);
+		manager.cancelTask(paused);
+		task.finish.release();
+		awaitAllDone();
+		assertTrue(manager.cancelAndDiscard(paused));
+		assertFalse(manager.discardPaused(paused));
+
+		var failed = episode("provider", "failed", "failed");
+		finishAttempt(failed, true);
+		assertTrue(manager.cancelAndDiscard(failed));
+		assertTrue(retryCounts().isEmpty());
+
+		var done = episode("provider", "done", "done");
+		finishAttempt(done, false);
+		assertFalse(manager.cancelAndDiscard(done));
+	}
+
+	@Test
+	public void existingVideoIsReportedBeforeAnyDownload() throws Exception {
+		String path = directory.getRoot().getAbsolutePath();
+		manager = new EpisodeManager(new DownloaderPluginHolder("", Map.of(), Map.of(),
+				path + "/#EPISODE_NAME#.mp4", path, path, path), new ExporterPluginHolder(Map.of(), List.of()),
+				new ProviderPluginHolder(Map.of()), Map.of(), null, 1, path);
+		var events = new CopyOnWriteArrayList<EpisodeStateEnum>();
+		manager.getRetreivePublisher().attach(event -> events.add(event.getState()));
+		var item = episode("provider", "id", "title");
+		Path video = Files.writeString(Path.of(path, "title.mp4"), "keep");
+		assertEquals(EnqueueSkipReason.DESTINATION_EXISTS, skipReason(item, false));
+		manager.setDownloaded(item);
+		assertEquals(EnqueueSkipReason.DESTINATION_EXISTS, skipReason(item, false));
+		assertEquals(EnqueueSkipReason.DESTINATION_EXISTS, skipReason(item, true));
+		assertTrue(events.isEmpty());
+		assertEquals("keep", Files.readString(video));
+		// Without the file, the index still asks for confirmation.
+		Files.delete(video);
+		assertEquals(EnqueueSkipReason.ALREADY_DOWNLOADED, skipReason(item, false));
+	}
+
+	@Test
+	public void existingVideoDoesNotBlockItsPendingExport() throws Exception {
+		String path = directory.getRoot().getAbsolutePath();
+		var item = episode("provider", "id", "title");
+		var calls = new java.util.concurrent.atomic.AtomicInteger();
+		var plugin = new PluginExporterInterface() {
+			public String getName() { return "test"; }
+			public ProcessHolder export(String processor, String cmd) {
+				if (calls.incrementAndGet() == 1) {
+					throw new IllegalStateException("export failed");
+				}
+				return new MockProcessHolder();
+			}
+		};
+		var export = new ExportDTO(null, null, "test", "output", "", "command", List.of());
+		manager = new EpisodeManager(new DownloaderPluginHolder("", Map.of(), Map.of(),
+				path + "/#EPISODE_NAME#.mp4", path, path, path),
+				new ExporterPluginHolder(Map.of("test", plugin), List.of(export)),
+				new ProviderPluginHolder(Map.of()), Map.of(), null, 1, path);
+		manager.getSearchPublisher().attach(event -> {
+			if (event.getState() == SearchStateEnum.ALL_RETREIVE_DONE) {
+				completions.add(event.getState());
+			}
+		});
+		Files.writeString(Path.of(path, "title.mp4"), "keep");
+		manager.setDownloaded(item);
+		manager.restart(item, true);
+		awaitAllDone();
+		assertEquals(EnqueueSkipReason.ALREADY_DOWNLOADED, skipReason(item, false));
+		assertEquals(1, manager.enqueueIndexedEpisode(item).getAddedCount());
+		awaitAllDone();
+		assertEquals(2, calls.get());
+	}
+
+	private EnqueueSkipReason skipReason(EpisodeDTO item, boolean includeIndexed) {
+		var result = includeIndexed ? manager.enqueueIndexedEpisode(item)
+				: manager.enqueueEpisodesForDownload(List.of(item));
+		return result.getResults().getFirst().getSkipReason();
+	}
+
+	@Test
 	public void canceledQueuedTaskCanBeResubmittedWithoutRunningTheOldTask() throws Exception {
 		final HeldRetrieve blocker = new HeldRetrieve(episode("provider", "blocker", "blocker"), false);
 		final EpisodeDTO episode = episode("provider", "id", "title");
