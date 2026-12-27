@@ -85,11 +85,7 @@ public class DownloadTask extends AbstractEpisodeTask {
 	@Override
 	protected void ended() {
 		if (finished != null) {
-			try {
-				Files.move(finished.toPath(), outputFile.toPath());
-			} catch (IOException e) {
-				throw new TechnicalException(e);
-			}
+			com.dabi.habitv.core.fs.FinishedMediaPublisher.publish(finished, outputFile);
 		}
 		LOG.info("Download of " + getEpisode() + " done");
 		downloadedDAO.addDownloadedFiles(manual, getEpisode());

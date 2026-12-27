@@ -265,7 +265,8 @@ public final class DownloadWork {
 						&& Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
 					// Never overwrite an existing personal subtitle.
 					try {
-						Files.move(file, media.resolveSibling(stem + source.substring(name.length())));
+						com.dabi.habitv.core.fs.FinishedMediaPublisher.publishFile(file,
+								media.resolveSibling(stem + source.substring(name.length())));
 					} catch (IOException e) {
 						if (failure == null) {
 							failure = e;
