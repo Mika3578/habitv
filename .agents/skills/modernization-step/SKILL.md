@@ -10,8 +10,9 @@ disable-model-invocation: true
 # Modernization step
 
 **One modernization step = one clear objective.**
-
 Do not attempt a general repository modernization in a single session.
+Baseline and program order: [`AGENTS.md`](../../../AGENTS.md),
+[`docs/modernization.md`](../../../docs/modernization.md).
 
 ## Choose one objective
 
@@ -20,7 +21,7 @@ Examples of a valid step:
 - migrate one concrete API or dependency call site group;
 - modernize one component or module slice;
 - clear one coherent warning group;
-- JavaFX/OpenJFX or JDK work for a **defined** perimeter only.
+- OpenJFX or JDK work for a **defined** perimeter only.
 
 ## Workflow
 
@@ -30,14 +31,12 @@ Examples of a valid step:
    ([git-workflow](../git-workflow/SKILL.md)).
 4. Implement only what the objective requires; no drive-by refactors.
 5. Validate with targeted builds/tests for that perimeter.
-6. Stop when the stated step is done and verified. Further steps wait for
+6. Put scratch outputs in `_local/test_env/`.
+7. Stop when the stated step is done and verified. Further steps wait for
    a new task.
 
 ## Guardrails
 
-- Current merge baseline remains **Java 8** until an explicit migration
-  changes compiler and required CI (`docs/development.md`,
-  `docs/modernization.md`).
 - Single-concern migrations may span the modules that concern requires;
   still one concern per PR/session.
-- Policy: [`AGENTS.md`](../../../AGENTS.md).
+- Never bump the Java baseline outside a dedicated migration PR.
