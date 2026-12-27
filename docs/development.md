@@ -190,8 +190,8 @@ https://docs.sourcery.ai/reviews/configure/ and
 4. Squash-merge into `develop` when checks and review policy are satisfied.
 
 Merges to protected branches, ruleset imports, secrets, and security-sensitive
-Actions settings stay **maintainer-gated** (agents open Draft PRs and validate;
-they do not merge or change org security configuration). See
+Actions settings require explicit maintainer authorization. Agents can
+prepare Draft PRs and validate changes. See
 [`modernization.md`](modernization.md#agent-autonomy-boundaries).
 
 ## Editor (Cursor / VS Code)
