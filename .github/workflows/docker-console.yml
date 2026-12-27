@@ -28,22 +28,29 @@ jobs:
           persist-credentials: false
 
       - name: Build console image
-        run: docker build -t habitv-console:ci .
+        run: |
+          mkdir -p agent_space
+          touch agent_space/context-probe
+          docker build --target build -t habitv-console:build .
+          docker run --rm --network none habitv-console:build sh -ec 'test ! -e agent_space/context-probe && test ! -e .git'
+          docker build -t habitv-console:ci .
+          docker build --target smoke-plugin --output "type=local,dest=$RUNNER_TEMP/smoke-plugins" .
 
       - name: Verify image entrypoint
         run: |
           set -euo pipefail
           # Unknown option prints CLI help without loading config or plugins.
-          help_out="$(docker run --rm habitv-console:ci --bogus 2>&1 || true)"
+          help_out="$(docker run --network none --rm habitv-console:ci --bogus 2>&1)"
           echo "$help_out"
-          if ! echo "$help_out" | grep -q 'habiTv'; then
+          if ! echo "$help_out" | grep -q 'listPlugin'; then
             echo "console image smoke output did not include CLI help" >&2
             exit 1
           fi
           # Keep the container so filesystem evidence can prove DirUtils local mode.
           docker rm -f habitv-console-smoke >/dev/null 2>&1 || true
-          lp_out="$(docker run --name habitv-console-smoke habitv-console:ci -lp 2>&1)"
+          lp_out="$(docker run --network none --name habitv-console-smoke habitv-console:ci -lp 2>&1)"
           echo "$lp_out"
+          grep -q 'Plugin downloader' <<< "$lp_out"
           if echo "$lp_out" | grep -qi 'FileNotFoundException'; then
             echo "console -lp still failed to use writable local config under /app" >&2
             docker rm -f habitv-console-smoke >/dev/null 2>&1 || true
@@ -67,3 +74,10 @@ jobs:
             exit 1
           fi
           docker rm -f habitv-console-smoke >/dev/null 2>&1 || true
+
+      - name: Verify mounted curl plugin
+        run: |
+          set -euo pipefail
+          mounted="$(docker run --network none --rm -v "$RUNNER_TEMP/smoke-plugins:/app/plugins:ro" habitv-console:ci -lp 2>&1)"
+          echo "$mounted"
+          grep -Fxq 'curl' <<< "$mounted"

@@ -11,10 +11,17 @@ RUN mvn -B -ntp -DskipTests -pl application/consoleView -am package \
 	&& test -n "$JAR" \
 	&& cp "$JAR" /tmp/habitv.jar
 
+# CI exports a real plugin to exercise the documented directory mount.
+FROM build AS plugin-build
+RUN mvn -B -ntp -DskipTests -pl plugins/curl -am package
+
+FROM scratch AS smoke-plugin
+COPY --from=plugin-build /src/plugins/curl/target/curl-*.jar /
+
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 RUN mkdir -p /app/plugins /app/downloads
 COPY --from=build /tmp/habitv.jar /app/habitv.jar
 COPY docker/console/configuration.xml /app/configuration.xml
-ENTRYPOINT ["java", "-jar", "/app/habitv.jar"]
+ENTRYPOINT ["java", "-Dhabitv.update.enabled=false", "-jar", "/app/habitv.jar"]
 CMD ["-lp"]

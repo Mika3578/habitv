@@ -48,7 +48,9 @@ Console fat JAR:
 
 Console Docker image (headless, JDK 21 runtime). The image ships
 `configuration.xml` beside the JAR so local mode uses `/app` and
-`/app/plugins`:
+`/app/plugins`. The image disables plugin JAR updates. Tool plugins can
+still check for binary updates. CI runs both commands without networking.
+The build context excludes local agent data and Git metadata.
 
 ```bash
 docker build -t habitv-console .
