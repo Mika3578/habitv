@@ -43,8 +43,22 @@ Default Surefire excludes live `*PluginManagerTest` and
 `-Plive-provider-tests`.
 
 Console fat JAR:
-`application/consoleView/target/consoleView-4.1.0-SNAPSHOT-all.jar`
+`application/consoleView/target/consoleView-*-SNAPSHOT-all.jar`
 (copy or rename to `habitv.jar` if you want the commands below).
+
+Console Docker image (headless, JRE 21). The image ships
+`configuration.xml` beside the JAR so local mode uses `/app` and
+`/app/plugins`. The image disables plugin JAR updates. Tool plugins can
+still check for binary updates. CI runs both commands without networking.
+The build context excludes local agent data and Git metadata.
+
+```bash
+docker build -t habitv-console .
+docker run --rm habitv-console -lp
+plugin_dir="$(mktemp -d)"
+docker build --target smoke-plugin --output "type=local,dest=$plugin_dir" .
+docker run --rm --network none -v "$plugin_dir:/app/plugins:ro" habitv-console -lp
+```
 
 Native installers (opt-in profiles):
 `mvn -B -ntp -P linux-jpackage package` or
