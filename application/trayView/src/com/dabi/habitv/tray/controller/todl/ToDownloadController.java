@@ -135,6 +135,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 
 	/** Incremented on the FX thread each time the episode list source changes. */
 	private int episodeLoadGeneration;
+	private boolean categoryMaintenanceInProgress;
 
 	private TextField categoryFilter;
 
@@ -602,6 +603,9 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 						emptyEpisodeList();
 						currentFilterVBox.setVisible(false);
 					}
+				} else {
+					emptyEpisodeList();
+					currentFilterVBox.setVisible(false);
 				}
 				episodeFilter.clear();
 			}
@@ -779,6 +783,8 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 	}
 
 	private void fillEpisodeList(final CategoryDTO category) {
+		currentEpisodes = null;
+		updateMetadataColumnsVisibility();
 		ObservableList<EpisodeDTO> obsEp = FXCollections.observableArrayList();
 		obsEp.addAll(Arrays.asList(new EpisodeDTO(null, "Chargement...", "")));
 
@@ -804,8 +810,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 				        }
 				        currentEpisodes = loaded == null
 						        ? java.util.Collections.<EpisodeDTO> emptyList() : loaded;
-				        initEpisodeItems(currentEpisodes);
-				        filterEpisodeListView("");
+				        filterEpisodeListView(episodeFilter.getText());
 			        }
 		        });
 			}
@@ -1134,6 +1139,9 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 	}
 
 	private void filterEpisodeListView(String text) {
+		if (currentEpisodes == null) {
+			return;
+		}
 		initEpisodeItems(filterEpisodeList(text, this.filterTypeChoice.getValue().isInclude()));
 	}
 
@@ -1180,6 +1188,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 	}
 
 	private void setCategoryMaintenanceButtonsDisabled(final boolean disabled) {
+		categoryMaintenanceInProgress = disabled;
 		refreshCategoryButton.setDisable(disabled);
 		cleanCategoryButton.setDisable(disabled);
 	}
@@ -1378,27 +1387,14 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 					searchCategoryProgress.setProgress(searchProgress());
 					searchCategoryStatus.setText(searchStatusText());
 					break;
-				case DONE:
-					refreshCategoryButton.setDisable(false);
+				case ALL_DONE:
+					if (!categoryMaintenanceInProgress) {
+						refreshCategoryButton.setDisable(false);
+					}
 					searchCategoryProgress.setProgress(1);
 					setSearchProgressVisible(false);
-					searchCategoryStatus.setText("Catégories à jour ("
+					searchCategoryStatus.setText("Recherche terminée ("
 							+ new SimpleDateFormat("HH:mm").format(new Date()) + ")");
-					FxBackgroundRunner.start(new Runnable() {
-
-						@Override
-						public void run() {
-							final Map<String, CategoryDTO> loaded = new TreeMap<>(getController().loadCategories());
-							Platform.runLater(new Runnable() {
-
-								@Override
-								public void run() {
-									plugins = loaded;
-									loadTree(plugins);
-								}
-							});
-						}
-					});
 					break;
 				default:
 					break;
