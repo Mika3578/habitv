@@ -61,6 +61,7 @@ public final class PausedTransfers {
 			if (target == null) {
 				throw new IOException("Missing export target");
 			}
+			work.bindExport(target, plan);
 			state = new DownloadWork.Checkpoint(digest(target), "export", digest(plan), null,
 					false, false, null, 0, 0, state.export());
 		}

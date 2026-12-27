@@ -715,7 +715,12 @@ public class EpisodeManagerRetrieveTest {
 						EpisodeStateEnum.STOPPED), events);
 		assertEquals(Map.of(), retryCounts());
 		assertTrue(manager.hasExportToResume());
-		finishAttempt(item, false);
+		// A different export plan must not inherit the interrupted step.
+		assertEquals(TaskState.ALREADY_ADD, manager.addRetreiveTask(new HeldRetrieve(item, false)).getState());
+		var retry = new HeldRetrieve(item, false, exporter);
+		retry.finish.release();
+		assertAdded(retry);
+		awaitAllDone();
 	}
 
 	private void assertBothAdmitted(final EpisodeDTO first, final EpisodeDTO second) throws Exception {
@@ -803,7 +808,11 @@ public class EpisodeManagerRetrieveTest {
 		private final boolean failed;
 
 		HeldRetrieve(final EpisodeDTO episode, final boolean failed) {
-			super(episode, manager.getRetreivePublisher(), manager, null, null, null, null, true);
+			this(episode, failed, null);
+		}
+
+		HeldRetrieve(final EpisodeDTO episode, final boolean failed, ExporterPluginHolder exporter) {
+			super(episode, manager.getRetreivePublisher(), manager, exporter, null, null, null, true);
 			this.failed = failed;
 		}
 

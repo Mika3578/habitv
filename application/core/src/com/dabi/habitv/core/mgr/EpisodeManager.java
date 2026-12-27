@@ -372,8 +372,12 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		final EpisodeIdentity identity = EpisodeIdentity.fromEpisode(episode);
 		restorePaused(episode);
 		DownloadWork held = paused.get(identity);
+		if (held != null && held.exportPath() != null && (retreiveTask.isManual() || retreiveTask.exportOnly())
+				&& !matchesPausedExport(retreiveTask, held)) {
+			retreivePublisher.addNews(new RetreiveEvent(episode, EpisodeStateEnum.STOPPED, "unverified"));
+			return new TaskAdResult(TaskState.ALREADY_ADD);
+		}
 		if (held != null && ("unverified".equals(held.pauseInfo())
-				|| (held.exportPath() != null && !matchesPausedExport(identity, episode, held))
 				|| (retreiveTask.exportOnly() && held.exportPath() == null))) {
 			return new TaskAdResult(TaskState.ALREADY_ADD);
 		}
@@ -641,10 +645,10 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		return true;
 	}
 
-	private boolean matchesPausedExport(EpisodeIdentity identity, EpisodeDTO episode, DownloadWork work) {
+	private boolean matchesPausedExport(RetrieveTask task, DownloadWork work) {
 		try {
-			String target = MediaNamingService.resolveOutputPath(downloader.getDownloadOutput(), episode);
-			return work.exportPath().equals(checkpoints.load(identity, target, exporter.getExporterList()).exportPath());
+			String target = MediaNamingService.resolveOutputPath(downloader.getDownloadOutput(), task.getEpisode());
+			return work.matchesExport(target, task.exportPlan());
 		} catch (java.io.IOException | RuntimeException e) {
 			LOG.warn("Cannot verify paused export. Retry suppressed.");
 			return false;
@@ -759,7 +763,7 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 				checkpoints.save(identity, work);
 			} else {
 				String target = MediaNamingService.resolveOutputPath(downloader.getDownloadOutput(), episode);
-				checkpoints.save(identity, work, target, exporter.getExporterList());
+				checkpoints.save(identity, work, target, task.exportPlan());
 			}
 		} catch (java.io.IOException e) {
 			LOG.warn("Could not save pause for next launch", e);

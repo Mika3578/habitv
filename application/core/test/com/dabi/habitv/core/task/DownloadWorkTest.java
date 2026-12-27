@@ -97,6 +97,10 @@ public class DownloadWorkTest {
 		assertEquals(List.of(0, 0), store.load(identity, target(), plan).exportPath());
 		assertThrows(IOException.class, () -> store.load(identity, target() + ".other", plan));
 		assertThrows(IOException.class, () -> store.load(identity, target(), List.of(leaf)));
+		store.forget(identity);
+		assertTrue(work.matchesExport(target(), plan));
+		assertFalse(work.matchesExport(target() + ".other", plan));
+		assertFalse(work.matchesExport(target(), List.of(leaf)));
 		for (var cursor : List.of(List.<Integer>of(), List.of(-1), List.of(2), List.of(1, 0))) {
 			work.exportAt(cursor);
 			store.save(identity, work, target(), plan);

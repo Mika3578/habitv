@@ -52,6 +52,17 @@ public final class DownloadWork {
 	private long bytes;
 	private List<Integer> exportPath;
 	private String restoredSettings;
+	private String exportTarget;
+	private String exportPlan;
+
+	void bindExport(String target, Object plan) throws IOException {
+		exportTarget = PausedTransfers.digest(target);
+		exportPlan = PausedTransfers.digest(plan);
+	}
+
+	public boolean matchesExport(String target, Object plan) throws IOException {
+		return PausedTransfers.digest(target).equals(exportTarget) && PausedTransfers.digest(plan).equals(exportPlan);
+	}
 
 	public static DownloadWork unverified() {
 		DownloadWork work = new DownloadWork();
@@ -278,6 +289,8 @@ public final class DownloadWork {
 		if (state.export() != null) {
 			DownloadWork work = new DownloadWork();
 			work.exportAt(state.export());
+			work.exportTarget = state.target();
+			work.exportPlan = state.settings();
 			return work;
 		}
 		if ("queued".equals(state.token())) {
