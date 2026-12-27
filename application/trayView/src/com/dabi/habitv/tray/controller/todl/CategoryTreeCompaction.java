@@ -51,7 +51,8 @@ final class CategoryTreeCompaction {
 	private static boolean isGroupingOnly(final CategoryDTO category,
 			final Predicate<CategoryDTO> hidden) {
 		// Keep the row available for unfreezing or clearing a selection.
-		return category.getState() != StatusEnum.USER && !category.isSelected()
+		return (category.getState() == null || category.getState() == StatusEnum.EXIST)
+				&& !category.isSelected()
 				&& !category.isDownloadable() && !category.isTemplate()
 				&& !visibleCategories(category.getSubCategories(), hidden).isEmpty();
 	}

@@ -68,8 +68,10 @@ public class CategoryTreeCompactionTest {
 	@Test
 	public void keepsFrozenAndSelectedGroupsAccessible() {
 		CategoryDTO group = group("Group", leaf("Child"));
-		group.setState(StatusEnum.USER);
-		assertEquals(List.of(group), CategoryTreeCompaction.compactedChildren(List.of(group), NONE_HIDDEN));
+		for (var state : List.of(StatusEnum.USER, StatusEnum.DELETED, StatusEnum.FAILED, StatusEnum.NEW)) {
+			group.setState(state);
+			assertEquals(List.of(group), CategoryTreeCompaction.compactedChildren(List.of(group), NONE_HIDDEN));
+		}
 		group.setState(StatusEnum.EXIST);
 		group.setSelected(true);
 		assertEquals(List.of(group), CategoryTreeCompaction.compactedChildren(List.of(group), NONE_HIDDEN));
