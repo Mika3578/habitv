@@ -84,6 +84,7 @@ public class YoutubePluginDownloaderCmdTest {
 		assertTrue(cmd.contains("-f \"bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b\""));
 		assertTrue(cmd.contains("--merge-output-format mp4"));
 		assertTrue(cmd.contains("--no-check-certificate"));
+		assertTrue(cmd.contains("--abort-on-unavailable-fragments"));
 		assertFalse(cmd.contains("--audio-quality"));
 		assertFalse(cmd.contains("--extract-audio"));
 		assertFalse(cmd.contains("-x"));

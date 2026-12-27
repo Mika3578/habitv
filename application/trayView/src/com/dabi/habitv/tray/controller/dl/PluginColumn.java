@@ -11,7 +11,7 @@ public class PluginColumn extends TableColumn<ActionProgress, String> {
 
 	public PluginColumn() {
 		super("Plugin");
-		setPrefWidth(50);
+		setMinWidth(70);
 
 		setCellValueFactory(new Callback<CellDataFeatures<ActionProgress, String>, ObservableValue<String>>() {
 

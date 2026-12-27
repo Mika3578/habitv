@@ -17,21 +17,25 @@ final class EpisodeDownloadStatusResolver {
 		if (episode == null) {
 			return "Inconnu";
 		}
+		if (liveState == EpisodeStateEnum.STOPPED) {
+			return "En pause";
+		}
+		if (liveState != null && liveState.hasFailed()) {
+			return "En erreur";
+		}
+		if (liveState == EpisodeStateEnum.DOWNLOAD_STARTING) {
+			return "Téléchargement";
+		}
+		if (liveState == EpisodeStateEnum.TO_DOWNLOAD) {
+			return "En file";
+		}
 		if (downloadedEpisodeNames != null
 				&& DownloadedDAO.containsEpisodeOrLegacyName(downloadedEpisodeNames,
 						episode)) {
 			return "Téléchargé";
 		}
-		if (liveState != null) {
-			if (liveState == EpisodeStateEnum.DOWNLOAD_STARTING) {
-				return "Téléchargement";
-			}
-			if (liveState == EpisodeStateEnum.TO_DOWNLOAD) {
-				return "En file";
-			}
-			if (liveState.isInProgress()) {
-				return "En cours";
-			}
+		if (liveState != null && liveState.isInProgress()) {
+			return "En cours";
 		}
 		return "Disponible";
 	}

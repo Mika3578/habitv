@@ -71,8 +71,7 @@ public class UpdaterFileDispatchTest {
 
 	@Test
 	public void postDownloadFlowInvokesFileBasedUpdateFileOverride() throws Exception {
-		addManifestEntry();
-		responses.put("/repository/" + RELATIVE_JAR, DOWNLOAD_PAYLOAD);
+		addManifestEntry(DOWNLOAD_PAYLOAD);
 
 		final File root = temporaryFolder.newFolder("bin");
 		final Path trustedRoot = root.toPath().toAbsolutePath().normalize();
@@ -92,8 +91,7 @@ public class UpdaterFileDispatchTest {
 
 	@Test
 	public void unzipStyleFileOverrideExtractsArchiveInsteadOfMovingIt() throws Exception {
-		addManifestEntry();
-		responses.put("/repository/" + RELATIVE_JAR, "zip-archive-bytes");
+		addManifestEntry("zip-archive-bytes");
 
 		final File root = temporaryFolder.newFolder("bin");
 		final Path trustedRoot = root.toPath().toAbsolutePath().normalize();
@@ -124,9 +122,12 @@ public class UpdaterFileDispatchTest {
 		assertFalse(temp.exists());
 	}
 
-	private void addManifestEntry() {
+	private void addManifestEntry(final String payload) throws IOException {
+		final Path fixture = Files.writeString(temporaryFolder.newFile().toPath(), payload);
+		responses.put("/repository/" + RELATIVE_JAR, payload);
 		responses.put("/repository/habitv-update-manifest.properties",
-				"plugin|" + GROUP_ID + "|" + ARTIFACT_ID + "|" + ARTIFACT_VERSION + "|jar|" + RELATIVE_JAR + "\n");
+				"plugin|" + GROUP_ID + "|" + ARTIFACT_ID + "|" + ARTIFACT_VERSION + "|jar|" + RELATIVE_JAR
+						+ "|" + UpdateChecksum.sha256Hex(fixture) + "\n");
 	}
 
 	private static final class RecordingUpdater extends Updater {

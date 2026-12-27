@@ -46,6 +46,7 @@ public class YtDlpBuiltInCommandBuilderTest {
 				YtDlpDownloadSettings.QUALITY_AUDIO_ONLY);
 		final String cmd = YtDlpBuiltInCommandBuilder.buildBuiltInVideoCommand(param);
 		assertTrue(cmd.contains("-f \"" + YtDlpBuiltInCommandBuilder.FORMAT_AUDIO_ONLY + "\""));
+		assertTrue(cmd.contains("--abort-on-unavailable-fragments"));
 		assertFalse(cmd.contains("--merge-output-format mp4"));
 	}
 
