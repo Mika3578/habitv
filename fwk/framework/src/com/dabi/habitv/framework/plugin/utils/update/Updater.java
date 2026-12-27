@@ -108,10 +108,7 @@ public abstract class Updater {
 		final File current = currentPath.toFile();
 		if (performUpdate(current, artifactNewVersion)) {
 			final String checksum = artifactNewVersion.getChecksum();
-			final boolean developmentSnapshot = autoriseSnapshot
-					&& artifactNewVersion.getVersion().endsWith("-SNAPSHOT");
-			final boolean omitted = checksum == null || checksum.isBlank();
-			if (omitted ? !developmentSnapshot : UpdateChecksum.normalizeExpected(checksum) == null) {
+			if (UpdateChecksum.normalizeExpected(checksum) == null) {
 				LOG.error("Missing or empty SHA-256 checksum for artifact "
 						+ UpdatePathValidator.sanitizeForLog(artifactNewVersion.getArtifactId()));
 				onUpdateError(current, artifactNewVersion);

@@ -22,7 +22,7 @@ import com.dabi.habitv.framework.plugin.utils.RetrieverUtils;
  * <p>
  * The {@code checksum} field is a SHA-256 hex digest of the artifact
  * bytes (optionally prefixed with {@code sha256:}). Legacy entries remain
- * readable, but the updater requires this field for releases.
+ * readable, but the updater requires this field for installation.
  */
 public final class HabitvUpdateManifest {
 

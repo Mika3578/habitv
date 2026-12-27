@@ -102,15 +102,16 @@ public class UpdaterChecksumTest {
 	}
 
 	@Test
-	public void enabledDevelopmentSnapshotCanOmitChecksum() throws Exception {
+	public void enablingSnapshotsStillRequiresChecksum() throws Exception {
 		responses.put("/repository/habitv-update-manifest.properties",
 				"plugin|" + GROUP_ID + "|" + ARTIFACT_ID + "|4.1.0-SNAPSHOT|jar|snapshot.jar\n");
 		responses.put("/repository/snapshot.jar", DOWNLOAD_PAYLOAD);
 		final File root = temporaryFolder.newFolder("plugins");
 		final RecordingUpdater updater = new RecordingUpdater(root.getAbsolutePath());
 		updater.update(ARTIFACT_ID);
-		assertEquals(1, updater.getUpdateDoneCount());
-		assertEquals(DOWNLOAD_PAYLOAD, Files.readString(root.toPath().resolve(ARTIFACT_ID + ".jar")));
+		assertEquals(0, updater.getUpdateDoneCount());
+		assertEquals(1, updater.getUpdateErrorCount());
+		assertFalse(Files.exists(root.toPath().resolve(ARTIFACT_ID + ".jar")));
 	}
 
 	@Test

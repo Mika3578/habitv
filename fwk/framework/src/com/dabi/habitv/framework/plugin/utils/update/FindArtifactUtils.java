@@ -85,7 +85,7 @@ public class FindArtifactUtils {
 
 		/**
 		 * Optional SHA-256 checksum from the update manifest, or {@code null} when
-		 * absent. The updater requires a digest for release artifacts.
+		 * absent. The updater requires a digest for installation.
 		 */
 		public String getChecksum() {
 			return checksum;
