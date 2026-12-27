@@ -87,11 +87,14 @@ static repository:
 
 `https://mika3578.github.io/habitv-repo/repository/`
 
-The update manifest may include an optional per-artifact SHA-256 checksum
-(hex, optionally prefixed with `sha256:`). When present, Habitv verifies the
-digest before replacing the local file and keeps the previous file on
-mismatch. When absent, download remains best-effort without integrity
-verification.
+Updates require a SHA-256 checksum in the manifest for every plugin
+and tool (hex, optionally prefixed with `sha256:`). Missing digests, including
+metadata and directory fallbacks, prevent installation. A mismatch discards
+the temporary download and keeps the previous file. Enabling snapshot
+versions changes version selection only. Snapshots require checksums too.
+The static-repository generators
+(`publish-repository-extras.ps1`, `generate_repository_metadata.py`) write
+the checksum for every plugin and tool entry.
 
 See [`development.md`](development.md). Disable with
 `-Dhabitv.update.enabled=false`. The old `dabiboo.free.fr` HTTP
@@ -101,7 +104,8 @@ repository is historical only ([`history.md`](history.md)).
 
 | Artifact | How to get it | Notes |
 |----------|---------------|--------|
-| Console fat JAR | `mvn -B -ntp -DskipTests -pl application/consoleView -am package` | `application/consoleView/target/consoleView-4.1.0-SNAPSHOT-all.jar` |
+| Console fat JAR | `mvn -B -ntp -DskipTests -pl application/consoleView -am package` | `application/consoleView/target/consoleView-*-SNAPSHOT-all.jar` |
+| Console Docker image | `docker build -t habitv-console .` | Headless JRE 21 image with local-mode config under `/app`; see root `Dockerfile` |
 | GUI uber JAR | Full package on **JDK 21** | OpenJFX comes from Maven dependencies |
 | Windows / Linux installers | Opt-in profiles `windows-jpackage` / `linux-jpackage` | Needs the platform packaging tools |
 

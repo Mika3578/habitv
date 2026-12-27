@@ -183,6 +183,14 @@ else
   fail "malformed input (got: $out_bad)"
 fi
 
+assert_permission "multiline stdin" "allow" $'{\n  "command": "git status"\n}'
+out_nul="$(printf '{"command":"git status"}\0junk' | env HABITV_SKIP_BRANCH_HOOK=0 bash "$HOOK" 2>/dev/null || true)"
+if [[ "$out_nul" == *'"permission":"deny"'* ]]; then
+  pass "reject truncated input"
+else
+  fail "reject truncated input"
+fi
+
 # Missing JSON parser: no jq/python on PATH (not a failing jq mock on PATH).
 NO_PARSER_BIN="$TMP_ROOT/noparserbin"
 mkdir -p "$NO_PARSER_BIN"
