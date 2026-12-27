@@ -25,7 +25,13 @@ download folder, move or rename it first. Adding an episode again or
 refreshing the list leaves paused transfers on hold.
 
 In the desktop download list, right-click an episode to pause it. Wait for
-the worker to stop, then choose Resume (Reprendre). During the same session,
+the worker to stop, then choose Resume (Reprendre). After reopening HabiTV,
+refresh the provider or open the category to restore matching paused rows.
+Recovery requires the same episode ID, destination, settings and work files.
+The pause record stores fingerprints and transfer progress. Provider URLs
+and credentials are obtained from the current session. A changed or missing
+checkpoint may require discarding the paused entry before starting again.
+
 yt-dlp can reuse completed fragments when it has a valid checkpoint,
 including with `--no-part`.
 Without a usable checkpoint, a transfer may restart from the beginning.

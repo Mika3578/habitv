@@ -47,6 +47,47 @@ public class DownloadWorkTest {
 	}
 
 	@Test
+	public void checkpointSurvivesInterruptedReplacementAndKeepsSecretsOut() throws Exception {
+		var identity = new EpisodeIdentity("provider", "category", "https://example.invalid/?token=private", "title");
+		var store = new PausedTransfers(temp.getRoot().getPath());
+		var settings = Map.of("header", "private-credential");
+		String output = work.prepare(target(), settings);
+		var data = Files.writeString(Path.of(output + ".part"), "data");
+		work.capture(new Transfer(true));
+		store.save(identity, work);
+		var dir = temp.getRoot().toPath().resolve(".habitv-paused");
+		Files.writeString(dir.resolve("other.pending"), "{");
+		try (var files = Files.list(dir)) {
+			for (var file : files.toList()) {
+				assertFalse(Files.readString(file).contains("private"));
+				assertFalse(Files.readString(file).contains("example.invalid"));
+			}
+		}
+		var restarted = new PausedTransfers(temp.getRoot().getPath());
+		var restored = restarted.load(identity, target());
+		assertThrows(IOException.class, () -> restored.prepare(target(), Map.of("header", "changed")));
+		assertEquals(output, restored.prepare(target(), settings));
+		var unrelated = Files.writeString(temp.getRoot().toPath().resolve("show-other.mp4"), "keep");
+		restored.discard();
+		restarted.forget(identity);
+		assertFalse(restarted.contains(identity));
+		assertFalse(Files.exists(data));
+		assertEquals("keep", Files.readString(unrelated));
+	}
+
+	@Test
+	public void checkpointRefusesChangedFilesAndDifferentDestination() throws Exception {
+		var identity = new EpisodeIdentity("provider", "category", "id", "title");
+		var store = new PausedTransfers(temp.getRoot().getPath());
+		String output = pause(false, "4");
+		store.save(identity, work);
+		assertThrows(IOException.class, () -> store.load(identity, target() + ".other"));
+		Files.writeString(Path.of(output), "replaced file");
+		assertThrows(IOException.class, () -> store.load(identity, target()));
+		assertEquals("replaced file", Files.readString(Path.of(output)));
+	}
+
+	@Test
 	public void pauseDuringExportHidesTransferCheckpoint() throws Exception {
 		pause(true, "4");
 		assertEquals("fragments:4", work.pauseInfo());

@@ -33,6 +33,7 @@ import com.dabi.habitv.core.metadata.MediaNamingService;
 import com.dabi.habitv.core.task.BatchEnqueueResult;
 import com.dabi.habitv.core.task.DownloadTask;
 import com.dabi.habitv.core.task.DownloadWork;
+import com.dabi.habitv.core.task.PausedTransfers;
 import com.dabi.habitv.core.task.EnqueueSkipReason;
 import com.dabi.habitv.core.task.EpisodeDuplicateDetector;
 import com.dabi.habitv.core.task.EpisodeEnqueueResult;
@@ -64,6 +65,7 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 	private final TaskMgr<SearchTask, Object> searchMgr;
 
 	private final DownloaderPluginHolder downloader;
+	private final PausedTransfers checkpoints;
 
 	private final ExporterPluginHolder exporter;
 
@@ -119,6 +121,7 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		retreivePublisher = new Publisher<>();
 		searchPublisher = new Publisher<>();
 		this.downloader = downloader;
+		this.checkpoints = new PausedTransfers(appDir);
 		this.exporter = exporter;
 		this.maxAttempts = maxAttempts;
 	}
@@ -295,7 +298,7 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 			if (episode == null || episode.getCategory() == null) {
 				continue;
 			}
-			final boolean onHold = paused.containsKey(EpisodeIdentity.fromEpisode(episode));
+			final boolean onHold = restorePaused(episode);
 			EnqueueSkipReason skipReason = duplicateDetector.detectSkipReason(
 					episode, !includeIndexed && !onHold && isAlreadyDownloaded(episode, downloadedEpisodesByCategory),
 					isRetrieveQueued(episode), isDownloadActive(episode));
@@ -367,6 +370,9 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 	public synchronized TaskAdResult addRetreiveTask(final RetrieveTask retreiveTask) {
 		final EpisodeDTO episode = retreiveTask.getEpisode();
 		final EpisodeIdentity identity = EpisodeIdentity.fromEpisode(episode);
+		if (!retreiveTask.exportOnly()) {
+			restorePaused(episode);
+		}
 		// Provider searches can outlive a transfer. Recheck history under the
 		// same lock that releases and acquires queue reservations.
 		if (!retreiveTask.isManual() && !retreiveTask.exportOnly()) {
@@ -455,6 +461,9 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 				downloadAttempts.put(identity, attempts);
 				return false;
 			}
+		}
+		if (!failed) {
+			forgetCheckpoint(identity);
 		}
 		downloadAttempts.remove(identity);
 		return failed;
@@ -593,7 +602,47 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 					+ " (plugin=" + category.getPlugin() + ")");
 			return Collections.emptySet();
 		}
-		return getProviderPluginHolder().getPlugin(category.getPlugin()).findEpisode(category);
+		Set<EpisodeDTO> episodes = getProviderPluginHolder().getPlugin(category.getPlugin()).findEpisode(category);
+		if (episodes != null) {
+			episodes.forEach(this::restorePaused);
+		}
+		return episodes;
+	}
+
+	@Override
+	public synchronized boolean restorePaused(EpisodeDTO episode) {
+		if (episode == null || episode.getCategory() == null) {
+			return false;
+		}
+		var identity = EpisodeIdentity.fromEpisode(episode);
+		if (paused.containsKey(identity)) {
+			return true;
+		}
+		if (runningRetreiveTasks.containsKey(identity) || failedWork.containsKey(identity)) {
+			return false;
+		}
+		DownloadWork work;
+		try {
+			if (!checkpoints.contains(identity)) {
+				return false;
+			}
+			String target = MediaNamingService.resolveOutputPath(downloader.getDownloadOutput(), episode);
+			work = checkpoints.load(identity, target);
+		} catch (java.io.IOException | RuntimeException e) {
+			LOG.warn("Cannot verify paused files. Automatic download suppressed.");
+			work = DownloadWork.unverified();
+		}
+		paused.put(identity, work);
+		retreivePublisher.addNews(new RetreiveEvent(episode, EpisodeStateEnum.STOPPED, work.pauseInfo()));
+		return true;
+	}
+
+	private void forgetCheckpoint(EpisodeIdentity identity) {
+		try {
+			checkpoints.forget(identity);
+		} catch (java.io.IOException e) {
+			LOG.warn("Could not clear paused transfer record", e);
+		}
 	}
 
 	public Set<String> findDownloadedEpisodes(CategoryDTO category) {
@@ -662,6 +711,7 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 	private void discardWork(EpisodeIdentity identity, DownloadWork work) {
 		try {
 			work.discard();
+			checkpoints.forget(identity);
 		} catch (java.io.IOException e) {
 			throw new TechnicalException(e);
 		}
@@ -688,6 +738,13 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 				return;
 			}
 			retreivePublisher.addNews(new RetreiveEvent(episode, EpisodeStateEnum.DISCARDED));
+			return;
+		}
+		try {
+			checkpoints.save(identity, work);
+		} catch (java.io.IOException e) {
+			LOG.warn("Could not save pause for next launch", e);
+			retreivePublisher.addNews(new RetreiveEvent(episode, EpisodeStateEnum.STOPPED, e, work.pauseInfo()));
 			return;
 		}
 		retreivePublisher.addNews(new RetreiveEvent(episode, EpisodeStateEnum.STOPPED, work.pauseInfo()));

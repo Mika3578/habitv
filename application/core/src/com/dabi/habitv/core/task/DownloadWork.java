@@ -51,6 +51,13 @@ public final class DownloadWork {
 	private int fragments;
 	private long bytes;
 	private List<Integer> exportPath;
+	private String restoredSettings;
+
+	public static DownloadWork unverified() {
+		DownloadWork work = new DownloadWork();
+		work.restoredSettings = "";
+		return work;
+	}
 
 	void exportAt(List<Integer> path) {
 		exportPath = List.copyOf(path);
@@ -61,6 +68,14 @@ public final class DownloadWork {
 	}
 
 	String prepare(String target, Map<String, String> parameters) throws IOException {
+		if (restoredSettings != null) {
+			if (!target.equals(destination) || !restoredSettings.equals(PausedTransfers.digest(new java.util.TreeMap<>(parameters)))
+					|| !resumable || !unchanged()) {
+				throw new IOException("Paused transfer changed. Remove it before starting a new download.");
+			}
+			settings = new HashMap<>(parameters);
+			restoredSettings = null;
+		}
 		if (target.equals(destination) && parameters.equals(settings) && resumable && unchanged()) {
 			return output;
 		}
@@ -232,6 +247,65 @@ public final class DownloadWork {
 		// An unexpected new output could cause yt-dlp to skip the transfer.
 		// Compare without adopting any files added after the pause.
 		return owned.equals(inventory(Path.of(output).toAbsolutePath()));
+	}
+
+	record Checkpoint(String target, String token, String settings, String inventory, boolean parts,
+			boolean keep, String split, int fragments, long bytes) { }
+
+	private static String fingerprint(Map<Path, Stamp> files) throws IOException {
+		var entries = new java.util.TreeMap<String, String>();
+		for (var entry : files.entrySet()) {
+			entries.put(entry.getKey().getFileName().toString(), entry.getValue().toString());
+		}
+		return PausedTransfers.digest(entries);
+	}
+
+	Checkpoint checkpoint() throws IOException {
+		if (output == null || !resumable || exportPath != null || !unchanged()) {
+			return null;
+		}
+		String token = output.substring(destination.length() + 1,
+				output.length() - DownloadOutputResolver.TMP_SUFFIX.length());
+		return new Checkpoint(PausedTransfers.digest(destination), token,
+				restoredSettings != null ? restoredSettings : PausedTransfers.digest(new java.util.TreeMap<>(settings)),
+				fingerprint(owned), partFiles, keepFragments,
+				splitTrack == null ? null : PausedTransfers.digest(splitTrack.toString()), fragments, bytes);
+	}
+
+	static DownloadWork restore(String target, Checkpoint state) throws IOException {
+		if (!PausedTransfers.digest(target).equals(state.target()) || state.token() == null
+				|| !java.util.UUID.fromString(state.token()).toString().equals(state.token())
+				|| state.settings() == null || state.bytes() <= 0 || state.fragments() < 0) {
+			throw new IOException("Paused download no longer matches destination");
+		}
+		DownloadWork work = new DownloadWork();
+		work.destination = target;
+		work.output = target + "." + state.token() + DownloadOutputResolver.TMP_SUFFIX;
+		var files = inventory(Path.of(work.output).toAbsolutePath());
+		if (files.isEmpty() || !fingerprint(files).equals(state.inventory())) {
+			throw new IOException("Paused download files changed");
+		}
+		work.owned.putAll(files);
+		if (state.split() != null) {
+			for (Path path : files.keySet()) {
+				if (path.toString().endsWith(".ytdl")) {
+					Path track = journalTrack(path);
+					if (PausedTransfers.digest(track.toString()).equals(state.split())) {
+						work.splitTrack = track;
+					}
+				}
+			}
+			if (work.splitTrack == null) {
+				throw new IOException("Paused stream not found");
+			}
+		}
+		work.restoredSettings = state.settings();
+		work.partFiles = state.parts();
+		work.keepFragments = state.keep();
+		work.bytes = state.bytes();
+		work.fragments = state.fragments();
+		work.resumable = true;
+		return work;
 	}
 
 	public String pauseInfo() {
