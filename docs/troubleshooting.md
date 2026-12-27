@@ -44,5 +44,6 @@ history before retrying.
 Media and subtitles use separate work names next to the destination.
 Publication requires hard links on that volume. If another file appears
 first or the volume lacks hard links, HabiTV keeps the work file and
-leaves the destination untouched. Check the log for the work path before
-discarding a failed transfer.
+leaves the destination untouched. Look beside the destination for files
+named like `episode.mp4.<uuid>.tmp` or `episode.mp4.<uuid>.tmp.fr.vtt`.
+Check their contents before discarding a failed transfer.

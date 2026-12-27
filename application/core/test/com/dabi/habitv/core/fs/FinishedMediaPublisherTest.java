@@ -8,9 +8,10 @@ import static org.junit.Assert.fail;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
+import java.nio.file.FileAlreadyExistsException;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -99,78 +100,37 @@ public class FinishedMediaPublisherTest {
 		Files.write(firstSource.toPath(), "first-writer".getBytes(StandardCharsets.UTF_8));
 		Files.write(secondSource.toPath(), "second-writer".getBytes(StandardCharsets.UTF_8));
 
-		final CountDownLatch start = new CountDownLatch(1);
-		final CountDownLatch done = new CountDownLatch(2);
-		final AtomicInteger successes = new AtomicInteger();
-		final AtomicInteger refusals = new AtomicInteger();
-		final AtomicReference<Throwable> unexpected = new AtomicReference<Throwable>();
-
-		final Runnable first = new Runnable() {
-			@Override
-			public void run() {
-				awaitStart(start);
-				try {
-					FinishedMediaPublisher.publish(firstSource, destination);
-					successes.incrementAndGet();
-				} catch (TechnicalException e) {
-					if (e.getMessage() != null && e.getMessage().contains("already exists")) {
-						refusals.incrementAndGet();
-					} else {
-						unexpected.compareAndSet(null, e);
-					}
-				} catch (Throwable t) {
-					unexpected.compareAndSet(null, t);
-				} finally {
-					done.countDown();
-				}
+		var ready = new CyclicBarrier(2);
+		Runnable beforeLink = () -> {
+			try {
+				ready.await(5, TimeUnit.SECONDS);
+			} catch (Exception e) {
+				throw new AssertionError("Publishers did not reach the link step together", e);
 			}
 		};
-		final Runnable second = new Runnable() {
-			@Override
-			public void run() {
-				awaitStart(start);
-				try {
-					FinishedMediaPublisher.publish(secondSource, destination);
-					successes.incrementAndGet();
-				} catch (TechnicalException e) {
-					if (e.getMessage() != null && e.getMessage().contains("already exists")) {
-						refusals.incrementAndGet();
-					} else {
-						unexpected.compareAndSet(null, e);
-					}
-				} catch (Throwable t) {
-					unexpected.compareAndSet(null, t);
-				} finally {
-					done.countDown();
-				}
-			}
-		};
-
-		final Thread t1 = new Thread(first, "publish-1");
-		final Thread t2 = new Thread(second, "publish-2");
-		t1.start();
-		t2.start();
-		start.countDown();
-		done.await();
-
-		if (unexpected.get() != null) {
-			fail("unexpected failure: " + unexpected.get());
+		var workers = Executors.newFixedThreadPool(2, Thread.ofPlatform().daemon().factory());
+		try {
+			var first = workers.submit(() -> tryPublish(firstSource, destination, beforeLink));
+			var second = workers.submit(() -> tryPublish(secondSource, destination, beforeLink));
+			boolean firstWon = first.get(10, TimeUnit.SECONDS);
+			boolean secondWon = second.get(10, TimeUnit.SECONDS);
+			assertTrue(firstWon != secondWon);
+			assertEquals(firstWon ? "first-writer" : "second-writer", Files.readString(destination.toPath()));
+			File loser = firstWon ? secondSource : firstSource;
+			assertEquals(firstWon ? "second-writer" : "first-writer", Files.readString(loser.toPath()));
+			assertFalse((firstWon ? firstSource : secondSource).exists());
+		} finally {
+			workers.shutdownNow();
+			assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS));
 		}
-		assertEquals(1, successes.get());
-		assertEquals(1, refusals.get());
-		assertTrue(destination.isFile());
-		final String content = new String(Files.readAllBytes(destination.toPath()),
-				StandardCharsets.UTF_8);
-		assertTrue(content.equals("first-writer") || content.equals("second-writer"));
-		assertTrue("losing source retained", firstSource.exists() || secondSource.exists());
 	}
 
-	private static void awaitStart(final CountDownLatch start) {
+	private static boolean tryPublish(File source, File destination, Runnable beforeLink) throws Exception {
 		try {
-			start.await();
-		} catch (InterruptedException e) {
-			Thread.currentThread().interrupt();
-			throw new RuntimeException(e);
+			FinishedMediaPublisher.publishFile(source.toPath(), destination.toPath(), beforeLink);
+			return true;
+		} catch (FileAlreadyExistsException expected) {
+			return false;
 		}
 	}
 }

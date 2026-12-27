@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.Path;
 
 import org.apache.log4j.Logger;
 
@@ -34,10 +35,15 @@ public final class FinishedMediaPublisher {
 		}
 	}
 
-	public static void publishFile(java.nio.file.Path source, java.nio.file.Path destination) throws IOException {
+	public static void publishFile(Path source, Path destination) throws IOException {
+		publishFile(source, destination, () -> {});
+	}
+
+	static void publishFile(Path source, Path destination, Runnable beforeLink) throws IOException {
 		Files.createDirectories(destination.toAbsolutePath().getParent());
 		// Exclusive creation makes the complete file visible without replacing a concurrent winner.
 		try {
+			beforeLink.run();
 			Files.createLink(destination, source);
 		} catch (UnsupportedOperationException e) {
 			throw new IOException("Hard links are unavailable for this destination", e);
