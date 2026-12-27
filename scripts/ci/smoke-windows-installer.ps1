@@ -21,18 +21,22 @@ if ($install.ExitCode -ne 0 -or !(Test-Path $launcher)) {
 }
 Get-FileHash $installer[0].FullName
 $runtime = Join-Path (Split-Path $launcher) 'runtime'
-Get-Content (Join-Path $runtime 'release') | Select-String '^JAVA_VERSION='
+$version = @(Get-Content (Join-Path $runtime 'release') | Where-Object { $_ -match '^JAVA_VERSION=' })
+if ($version.Count -ne 1 -or $version[0] -notmatch '^JAVA_VERSION="21(?:[.+-][^"]+)?"$') {
+    throw "Expected bundled Java 21, found $version"
+}
+Write-Output $version[0]
 $homeDir = Join-Path $env:RUNNER_TEMP 'gui-profile'
 New-Item -ItemType Directory -Path "$homeDir\habitv\plugins" | Out-Null
 Copy-Item $plugin[0].FullName "$homeDir\habitv\plugins"
+# The flag disables JAR updates only. Confine tool update attempts to
+# loopback in the disposable profile, without serving an update manifest.
 $env:JAVA_TOOL_OPTIONS = '"-Duser.home=' + $homeDir + '" -Dhabitv.update.enabled=false -Dhabitv.update.url=http://127.0.0.1:1/'
 $gui = Start-Process -FilePath $launcher -WorkingDirectory $homeDir -WindowStyle Hidden -PassThru
 try {
     $ready = $false
     for ($i = 0; $i -lt 90; $i++) {
         Start-Sleep -Seconds 1
-        $gui.Refresh()
-        if ($gui.HasExited) { throw "GUI exited early with code $($gui.ExitCode)" }
         # The native launcher can delegate to another process in the installation.
         $windows = @(Get-Process -Name habiTv -ErrorAction SilentlyContinue |
             Where-Object { $_.Path -eq $launcher })
@@ -41,6 +45,9 @@ try {
         if ($window) {
             $ready = $true
             break
+        }
+        if (!$windows.Count -and $gui.HasExited -and $i -ge 5) {
+            throw "GUI exited early with code $($gui.ExitCode)"
         }
         if ($i % 15 -eq 0) {
             $windows | Select-Object Id, MainWindowTitle, Responding | Format-Table

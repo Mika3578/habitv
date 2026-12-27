@@ -43,10 +43,12 @@ def smoke(command, plugin, home):
     if os.name == "nt":
         shutil.copy2(shutil.which("curl.exe"), app / "bin" / "curl.exe")
     env = os.environ.copy()
-    env["JAVA_TOOL_OPTIONS"] = (f'"-Duser.home={home}" -Dhabitv.update.enabled=false '
-                                '-Dhabitv.update.url=http://127.0.0.1:1/')
+    # Tool updates ignore the JAR flag. Route them to this fixture, which
+    # returns 404 for every update request in the temporary profile.
+    env["JAVA_TOOL_OPTIONS"] = f'"-Duser.home={home}" -Dhabitv.update.enabled=false '
     with ThreadingHTTPServer(("127.0.0.1", 0), FixtureServer) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
+        env["JAVA_TOOL_OPTIONS"] += f"-Dhabitv.update.url=http://127.0.0.1:{server.server_port}/"
         url = f"http://127.0.0.1:{server.server_port}/sample.wav"
         with subprocess.Popen([*command, url], cwd=home, env=env) as process:
             try:
