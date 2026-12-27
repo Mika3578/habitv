@@ -369,9 +369,14 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		final EpisodeIdentity identity = EpisodeIdentity.fromEpisode(episode);
 		// Provider searches can outlive a transfer. Recheck history under the
 		// same lock that releases and acquires queue reservations.
-		if (!retreiveTask.isManual() && !retreiveTask.exportOnly()
-				&& isAlreadyDownloaded(episode, new HashMap<>())) {
-			return new TaskAdResult(TaskState.ALREADY_ADD);
+		if (!retreiveTask.isManual() && !retreiveTask.exportOnly()) {
+			if (destinationBlocksDownload(episode)) {
+				LOG.info("Automatic download skipped because the destination exists: " + episode);
+				return new TaskAdResult(TaskState.ALREADY_ADD);
+			}
+			if (isAlreadyDownloaded(episode, new HashMap<>())) {
+				return new TaskAdResult(TaskState.ALREADY_ADD);
+			}
 		}
 		if ((!retreiveTask.isManual() && paused.containsKey(identity))
 				|| runningRetreiveTasks.putIfAbsent(identity, retreiveTask) != null) {

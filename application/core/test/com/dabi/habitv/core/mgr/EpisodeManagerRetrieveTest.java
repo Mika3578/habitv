@@ -300,6 +300,11 @@ public class EpisodeManagerRetrieveTest {
 		manager.getRetreivePublisher().attach(event -> events.add(event.getState()));
 		var item = episode("provider", "id", "title");
 		Path video = Files.writeString(Path.of(path, "title.mp4"), "keep");
+		var automatic = new RetrieveTask(item, manager.getRetreivePublisher(), manager, null, null, null,
+				new DownloadedDAO(item.getCategory(), path), false);
+		assertEquals(TaskState.ALREADY_ADD, manager.addRetreiveTask(automatic).getState());
+		assertTrue(events.isEmpty());
+		assertFalse(manager.findDownloadedEpisodes(item.getCategory()).contains(DownloadedDAO.buildEpisodeKey(item)));
 		assertEquals(EnqueueSkipReason.DESTINATION_EXISTS, skipReason(item, false));
 		manager.setDownloaded(item);
 		assertEquals(EnqueueSkipReason.DESTINATION_EXISTS, skipReason(item, false));
