@@ -48,6 +48,9 @@ Set `HABITV_TEST_IMAP_HOST`, `HABITV_TEST_IMAP_USER` and
 `HABITV_TEST_POP3_PORT`, `HABITV_TEST_POP3_USER` and `HABITV_TEST_POP3_PASSWORD`.
 Keep these values outside the repository. Use a DNS name matching the TLS
 certificate. Never use a personal inbox for these tests.
+The plugin listing check skips settings containing commas or equals signs
+because the category format uses these delimiters. Direct receiver checks
+still use the supplied values unchanged.
 
 Console fat JAR:
 `application/consoleView/target/consoleView-*-SNAPSHOT-all.jar`
