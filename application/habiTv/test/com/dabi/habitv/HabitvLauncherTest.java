@@ -142,8 +142,19 @@ public class HabitvLauncherTest {
 		// javaw displays a modal error dialog on an invalid option.
 		final File bin = new File(System.getProperty("java.home"), "bin");
 		final String java = new File(bin, File.separatorChar == '\\' ? "java.exe" : "java").getAbsolutePath();
-		assertEquals(0, HabitvLauncher.runRelaunch(Arrays.asList(java, "-version"), temporaryFolder.getRoot()));
-		assertTrue(HabitvLauncher.runRelaunch(Arrays.asList(java, "-notARealFlag"), temporaryFolder.getRoot()) != 0);
+		assertEquals(0, HabitvLauncher.runRelaunch(Arrays.asList(java, "-version"), null));
+		assertTrue(HabitvLauncher.runRelaunch(Arrays.asList(java, "-notARealFlag"), null) != 0);
+		assertEquals(0, HabitvLauncher.runRelaunch(List.of(java, "-cp", System.getProperty("java.class.path"),
+				KeyReader.class.getName()), "fixture-value"));
+	}
+
+	public static class KeyReader {
+		public static void main(String[] args) throws IOException {
+			assertTrue(Boolean.getBoolean(HabitvLauncher.KEY_PIPE_FLAG));
+			assertEquals("fixture-value", new java.io.DataInputStream(System.in).readUTF());
+			assertFalse("fixture-value".equals(System.getenv("HABITV_YOUTUBE_API_KEY")));
+			assertFalse(ProcessHandle.current().info().commandLine().orElse("").contains("fixture-value"));
+		}
 	}
 
 }

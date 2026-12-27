@@ -1,6 +1,8 @@
 package com.dabi.habitv;
 
 import java.awt.GraphicsEnvironment;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.lang.module.ModuleFinder;
@@ -18,6 +20,10 @@ public class HabitvLauncher {
 
 	static final String BOOTSTRAP_FLAG = "habitv.bootstrapped";
 
+	static final String KEY_PIPE_FLAG = "habitv.bootstrap.readKey";
+
+	static final String KEY_PROPERTY = "habitv.youtube.apiKey";
+
 	static final String JAVAFX_MODULES = "javafx.controls,javafx.fxml,javafx.graphics,javafx.base";
 
 	static final String JAVAFX_DIR_NAME = "javafx";
@@ -26,6 +32,9 @@ public class HabitvLauncher {
 		LogUtils.updateLog4jConfiguration();
 
 		if (isGuiMode(args)) {
+			if (Boolean.getBoolean(BOOTSTRAP_FLAG) && Boolean.getBoolean(KEY_PIPE_FLAG)) {
+				System.setProperty(KEY_PROPERTY, new DataInputStream(System.in).readUTF());
+			}
 			startGui(args);
 		} else {
 			ConsoleLauncher.main(args);
@@ -136,24 +145,27 @@ public class HabitvLauncher {
 		}
 		final File launcher = findJavaLauncher();
 		final List<String> command = buildRelaunchCommand(launcher, javafxDir, applicationJar, args);
-		final int exitCode = runRelaunch(command, null);
+		final int exitCode = runRelaunch(command, System.getProperty(KEY_PROPERTY));
 		if (exitCode != 0) {
 			System.exit(exitCode);
 		}
 	}
 
-	static int runRelaunch(final List<String> command, final File workingDirectory)
+	static int runRelaunch(final List<String> command, final String apiKey)
 			throws IOException, InterruptedException {
 		final ProcessBuilder processBuilder = new ProcessBuilder(command);
-		final String apiKey = System.getProperty("habitv.youtube.apiKey");
-		if (apiKey != null && !apiKey.isBlank()) {
-			processBuilder.environment().put("HABITV_YOUTUBE_API_KEY", apiKey);
-		}
-		if (workingDirectory != null) {
-			processBuilder.directory(workingDirectory);
-		}
 		processBuilder.inheritIO();
-		return processBuilder.start().waitFor();
+		if (apiKey == null || apiKey.isBlank()) {
+			return processBuilder.start().waitFor();
+		}
+		// Avoid exposing a JVM property in the child command or descendant environments.
+		final List<String> withPipe = new ArrayList<>(command);
+		withPipe.add(1, "-D" + KEY_PIPE_FLAG + "=true");
+		final Process child = processBuilder.command(withPipe).redirectInput(ProcessBuilder.Redirect.PIPE).start();
+		try (DataOutputStream pipe = new DataOutputStream(child.getOutputStream())) {
+			pipe.writeUTF(apiKey);
+		}
+		return child.waitFor();
 	}
 
 	static File findJavaLauncher() {
