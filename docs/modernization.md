@@ -113,7 +113,7 @@ Java 21 is the baseline. Finish packaging and update-site verification,
 then download lifecycle improvements. Address obsolete providers and CI
 hygiene before selective restoration. Backlog triage runs in parallel.
 
-One concern per task and one module per change remain the standing rules.
+Keep changes focused on one concern. Limit each provider restoration to one module.
 Phases (a)–(g) below keep historical detail; execution follows the numbered
 program in **Current direction**, not the old “JDK last” sequencing.
 
@@ -193,9 +193,8 @@ first (non-required check) until it is green for a full cycle:
 5. **Static analysis tiering** — the 2026 consensus is that the tools
    overlap little and tier well:
    - Checkstyle: style enforcement, cheap, run on PRs.
-   - Error Prone: runs inside compilation; requires a JDK 11+ (17+
-     recommended) compiler JVM — enable in the JDK 17/21 diagnostic jobs
-     first, promote after the Java 21 move.
+   - Error Prone runs during compilation. Pilot it in a diagnostic Java 21
+     job and check compatibility with Java 25 before making it required.
    - SpotBugs (+ FindSecBugs): bytecode-level bugs; verify phase on PRs,
      max effort nightly; gate on new findings only, keep a baseline.
    - PMD (with CPD): source-level smells and duplication; PR job.
@@ -211,10 +210,9 @@ first (non-required check) until it is green for a full cycle:
    `junit-vintage-engine` (transitional), write all new tests on Jupiter,
    convert module by module with the OpenRewrite `JUnit4to5Migration`
    recipe, then remove Vintage and `junit:junit`. Surefire is already 3.x.
-8. **Dependency updates** — keep Dependabot (config is already curated and
-   the Jakarta-major ignore is correct). Renovate would add dashboards and
-   automerge, but introduces a second bot and config surface; revisit only
-   if update volume becomes a burden. Do not run both.
+8. **Dependency updates** — keep Dependabot. Its Maven configuration
+   ignores major updates to `javax.xml.bind:jaxb-api` and `javax.mail:mail`.
+   Revisit Renovate only if update volume warrants a change.
 9. **Pre-commit hooks** — a `pre-commit` config running `spotless:apply`
    scope, whitespace, and large-file checks for human contributors. Agent
    hooks already exist under `.cursor/hooks/`.
