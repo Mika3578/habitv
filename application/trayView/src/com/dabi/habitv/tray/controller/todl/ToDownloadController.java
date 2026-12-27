@@ -211,6 +211,8 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		episodeTableView.getColumns().add(statusColumn);
 		episodeTableView.getColumns().add(programColumn);
 		episodeTableView.getColumns().add(actionColumn);
+		updateMetadataColumnsVisibility();
+		fitEpisodeColumnsToContent();
 		episodeTableView.setRowFactory(tv -> new TableRow<EpisodeDTO>() {
 			@Override
 			protected void updateItem(EpisodeDTO episode, boolean empty) {
