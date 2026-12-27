@@ -21,7 +21,7 @@ public class EtatColumn extends TableColumn<ActionProgress, Node> {
 
 	public EtatColumn(final ViewController viewController) {
 		super("Etat");
-		setPrefWidth(160);
+		setMinWidth(160);
 		this.viewController = viewController;
 		setCellValueFactory(new Callback<CellDataFeatures<ActionProgress, Node>, ObservableValue<Node>>() {
 

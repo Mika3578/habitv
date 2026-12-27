@@ -13,8 +13,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
 
-import org.junit.After;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import com.dabi.habitv.api.plugin.dto.CategoryDTO;
 import com.dabi.habitv.api.plugin.dto.DownloadParamDTO;
@@ -31,7 +32,7 @@ import com.dabi.habitv.framework.plugin.utils.CmdExecutor;
  *
  * <p>Run only when explicitly enabled (network + yt-dlp + ffmpeg required):
  * <pre>
- * mvn -B -ntp -pl plugins/arte -am \
+ * mvn -B -ntp -Plive-provider-tests -pl plugins/arte -am \
  *   "-Dhabitv.liveTests=true" \
  *   "-Dtest=ArteYtDlpLiveDownloadTest" \
  *   "-Dsurefire.failIfNoSpecifiedTests=false" test
@@ -51,31 +52,14 @@ public class ArteYtDlpLiveDownloadTest {
 			"https://www.arte.tv/fr/videos/128788-000-A/la-femme-qui-murmure-a-l-oreille-des-baleines-bleues/";
 
 	private static final String YT_DLP_ARGS = " \"#VIDEO_URL#\" -o \"#FILE_DEST#\""
-			+ " -f \"bv*[height<=480][ext=mp4]+ba[ext=m4a]/b[height<=480][ext=mp4]/worst\""
+			+ " -f \"bv[height<=480][ext=mp4]+ba[ext=m4a]/bv[height<=480][ext=mp4]+ba[ext=mp4]/b[height<=480][ext=mp4]\""
 			+ " --merge-output-format mp4"
 			+ " --download-sections \"*0:00-0:15\""
 			+ " --force-keyframes-at-cuts"
 			+ " --no-check-certificate --no-write-sub --no-write-auto-sub";
 
-	private File outputDir;
-
-	@After
-	public void tearDown() {
-		if (outputDir == null || !outputDir.exists()) {
-			return;
-		}
-		final File[] files = outputDir.listFiles();
-		if (files != null) {
-			for (final File file : files) {
-				if (!file.delete()) {
-					file.deleteOnExit();
-				}
-			}
-		}
-		if (!outputDir.delete()) {
-			outputDir.deleteOnExit();
-		}
-	}
+	@Rule
+	public final TemporaryFolder clips = new TemporaryFolder();
 
 	@Test
 	public void downloadsShortArteClipViaYtDlp() throws DownloadFailedException, IOException {
@@ -85,11 +69,7 @@ public class ArteYtDlpLiveDownloadTest {
 		final String ytDlpBinary = resolveYtDlpBinary();
 		assumeNotNull("yt-dlp not found; install it or set -D" + YT_DLP_PATH_PROPERTY + "=...", ytDlpBinary);
 
-		outputDir = new File("target/arte-ytdlp-live-test");
-		if (!outputDir.exists() && !outputDir.mkdirs()) {
-			throw new IOException("cannot create output dir: " + outputDir.getAbsolutePath());
-		}
-
+		final File outputDir = clips.newFolder();
 		final String outputPath = new File(outputDir, "arte-live-clip.tmp.mp4").getAbsolutePath();
 		final CategoryDTO category = new CategoryDTO(ArteConf.NAME, "live-test", SAMPLE_EPISODE_URL, ArteConf.EXTENSION);
 		final EpisodeDTO episode = new EpisodeDTO(category, "Talons aiguilles", SAMPLE_EPISODE_URL);
@@ -108,31 +88,21 @@ public class ArteYtDlpLiveDownloadTest {
 		final ProcessHolder process = provider.download(downloadParam, holder);
 		process.start();
 
-		final File outputFile = findDownloadedMedia(outputDir);
-		assertTrue("expected a non-empty mp4 under " + outputDir.getAbsolutePath()
-				+ " (yt-dlp may name the file from the video title)", outputFile != null && outputFile.length() > 0);
-	}
-
-	private static File findDownloadedMedia(final File directory) {
-		final File[] files = directory.listFiles();
-		if (files == null) {
-			return null;
+		final File outputFile = new File(outputPath);
+		assertTrue("expected a completed MP4 clip", outputFile.isFile() && outputFile.length() > 0);
+		Process decoder = new ProcessBuilder("ffmpeg", "-nostdin", "-v", "error", "-xerror",
+				"-abort_on", "empty_output_stream",
+				"-i", outputFile.getAbsolutePath(), "-map", "0:v:0", "-map", "0:a:0",
+				"-t", "2", "-f", "null", "-").inheritIO().start();
+		try {
+			assertTrue("clip must contain decodable video and audio",
+					decoder.waitFor(30, java.util.concurrent.TimeUnit.SECONDS) && decoder.exitValue() == 0);
+		} catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
+			throw new IOException("Clip verification interrupted", interrupted);
+		} finally {
+			decoder.destroyForcibly();
 		}
-		File best = null;
-		for (final File file : files) {
-			if (!file.isFile()) {
-				continue;
-			}
-			final String name = file.getName().toLowerCase();
-			if (!name.endsWith(".mp4") && !name.endsWith(".mp4.part")) {
-				continue;
-			}
-			if (best == null || file.length() > best.length()) {
-				best = file;
-			}
-		}
-		return best != null && best.getName().endsWith(".part") ? new File(best.getParentFile(),
-				best.getName().substring(0, best.getName().length() - 5)) : best;
 	}
 
 	private static String resolveYtDlpBinary() throws IOException {

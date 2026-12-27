@@ -38,7 +38,7 @@ preserve completed media and download history.
 
 ## Build
 
-JDK 21, Maven 3.6+, Git. Commands: [`docs/development.md`](docs/development.md).
+JDK 21, Maven 3.9+, Git. Commands: [`docs/development.md`](docs/development.md).
 
 ```bash
 mvn -B -ntp -DskipTests validate
