@@ -6,7 +6,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.StackPane;
 
-import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
+import com.dabi.habitv.core.task.EpisodeIdentity;
 import com.dabi.habitv.api.plugin.holder.DownloadProgressSnapshot;
 import com.dabi.habitv.core.event.EpisodeStateEnum;
 import com.dabi.habitv.tray.controller.ViewController;
@@ -16,11 +16,11 @@ import com.dabi.habitv.tray.utils.LabelUtils;
 
 public class DownloadBox extends StackPane {
 
-	private EpisodeDTO episode;
+	private final EpisodeIdentity episode;
 
 	public DownloadBox(final ViewController viewController, final ActionProgress actionProgress) {
 		super();
-		this.episode = actionProgress.getEpisode();
+		this.episode = actionProgress.getIdentity();
 		setAlignment(Pos.CENTER_LEFT);
 		getChildren().add(getStateWidget(null, actionProgress));
 	}
