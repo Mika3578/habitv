@@ -22,6 +22,9 @@ public interface ProcessHolder {
 
 	void start();
 
+	/**
+	 * May be called before {@link #start()}, which must then not launch anything.
+	 */
 	void stop();
 
 	/**

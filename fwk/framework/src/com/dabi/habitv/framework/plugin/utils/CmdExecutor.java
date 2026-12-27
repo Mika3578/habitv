@@ -4,11 +4,16 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.lang.ProcessHandle;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import org.apache.log4j.Logger;
 
@@ -34,12 +39,12 @@ public class CmdExecutor implements ProcessHolder {
 
 	private final long maxHungTime;
 
-	private boolean hungThread;
+	private volatile boolean hungThread;
 
-	private boolean ended = false;
+	private volatile boolean ended = false;
 
-	private Process process;
-	private boolean stopped = false;
+	private volatile Process process;
+	private volatile boolean stopped = false;
 	private final String cmd;
 	private String lastOutputLine = null;
 	private String progression;
@@ -53,6 +58,7 @@ public class CmdExecutor implements ProcessHolder {
 	private final Object progressLock = new Object();
 
 	private Thread killThread;
+	private Thread runner;
 
 	public CmdExecutor(final String cmdProcessor, final String cmd, final long maxHungTime) {
 		super();
@@ -63,12 +69,13 @@ public class CmdExecutor implements ProcessHolder {
 	}
 
 	@Override
-	public void stop() {
+	public synchronized void stop() {
 		stopped = true;
 		ended = true;
-		if (process != null) {
-			process.destroy();
-			ProcessingThreads.removeProcessing(process);
+		// The worker owns process-tree termination in finally. Never wait here
+		// with this monitor held, even when the OS refuses termination.
+		if (runner != null) {
+			runner.interrupt();
 		}
 	}
 
@@ -77,13 +84,25 @@ public class CmdExecutor implements ProcessHolder {
 	}
 
 	public void start() {
+		if (stopped) {
+			throw new ExecutorStoppedException(cmd);
+		}
 		init();
 		final StringBuffer fullOutput = new StringBuffer();
 
 		try {
+			synchronized (this) {
+				if (stopped) {
+					throw new ExecutorStoppedException(cmd);
+				}
+				runner = Thread.currentThread();
+			}
 			process = buildProcess();
 
 			ProcessingThreads.addProcessing(process);
+			if (stopped) {
+				throw new ExecutorStoppedException(cmd);
+			}
 			// consume standard output in a thread
 			final Thread outputThread = treatCmdOutput(process.getInputStream(), fullOutput);
 			outputThread.start();
@@ -107,9 +126,23 @@ public class CmdExecutor implements ProcessHolder {
 				process.waitFor();
 			}
 		} catch (final InterruptedException e) {
+			Thread.currentThread().interrupt();
+			if (stopped) {
+				throw new ExecutorStoppedException(cmd);
+			}
 			throw new ExecutorFailedException(cmd, fullOutput.toString(), lastOutputLine, e);
 		} finally {
+			synchronized (this) {
+				runner = null;
+			}
+			ended = true;
+			if (killThread != null) {
+				killThread.interrupt();
+			}
 			if (process != null) {
+				if (stopped || process.isAlive()) {
+					destroyCurrentProcess();
+				}
 				ProcessingThreads.removeProcessing(process);
 			}
 		}
@@ -125,8 +158,87 @@ public class CmdExecutor implements ProcessHolder {
 	}
 
 	private void destroyCurrentProcess() {
-		if (process != null) {
+		final Process current = process;
+		if (current != null) {
+			destroyProcessTree(current, true);
+		}
+	}
+
+	static void destroyProcessTree(final Process process) {
+		destroyProcessTree(process, false);
+	}
+
+	private static void destroyProcessTree(final Process process, boolean drain) {
+		if (process == null) {
+			return;
+		}
+		try {
+			final ProcessHandle handle = process.toHandle();
+			// Snapshot before the launcher exits and its children are reparented.
+			final List<ProcessHandle> children = handle.descendants().toList();
+			// Stop the launcher first so it cannot retry a terminated child.
+			if (!handle.destroyForcibly() && handle.isAlive()) {
+				LOG.warn("Could not terminate launcher " + handle.pid());
+			}
+			for (ProcessHandle child : children.reversed()) {
+				if (!child.destroyForcibly() && child.isAlive()) {
+					LOG.warn("Could not terminate child " + child.pid());
+				}
+			}
+			// Global shutdown must signal every tree without waiting behind
+			// a resistant process. The owning worker drains on cancellation.
+			if (!drain) {
+				return;
+			}
+			final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+			for (ProcessHandle child : children.reversed()) {
+				// An orphaned zombie can retain its PID until the container init reaps it.
+				awaitExit(child, deadline, () -> child.isAlive() && !isZombie(child));
+			}
+			// The JVM reaps our direct child. Wait for Process to record its exit
+			// even when the OS has already released the PID.
+			awaitExit(handle, deadline, process::isAlive);
+		} catch (final UnsupportedOperationException e) {
 			process.destroy();
+		}
+	}
+
+	private static void awaitExit(ProcessHandle handle, long deadline, BooleanSupplier alive) {
+		boolean interrupted = Thread.interrupted();
+		boolean retried = false;
+		try {
+			while (alive.getAsBoolean()) {
+				if (!retried && System.nanoTime() >= deadline) {
+					LOG.warn("Termination deadline exceeded for process " + handle.pid()
+							+ ". Keeping the episode reserved until exit.");
+					handle.destroyForcibly();
+					retried = true;
+				}
+				try {
+					Thread.sleep(50);
+				} catch (InterruptedException e) {
+					interrupted = true;
+				}
+			}
+		} finally {
+			if (interrupted) {
+				Thread.currentThread().interrupt();
+			}
+		}
+	}
+
+	private static boolean isZombie(ProcessHandle handle) {
+		if (!"Linux".equals(System.getProperty("os.name"))) {
+			return false;
+		}
+		try {
+			String stat = Files.readString(Path.of("/proc", Long.toString(handle.pid()), "stat"));
+			// The command in parentheses can contain spaces and closing brackets.
+			int end = stat.lastIndexOf(')');
+			return end > 0 && stat.startsWith(" Z ", end + 1);
+		} catch (IOException | SecurityException ignored) {
+			// Without positive evidence of exit, keep the episode reserved.
+			return false;
 		}
 	}
 
@@ -135,7 +247,6 @@ public class CmdExecutor implements ProcessHolder {
 		hungThread = false;
 		ended = false;
 		process = null;
-		stopped = false;
 		lastOutputLine = null;
 		progression = null;
 		progressionActivityToken = null;
@@ -156,7 +267,10 @@ public class CmdExecutor implements ProcessHolder {
 					try {
 						Thread.sleep(getHungProcessTime());
 					} catch (final InterruptedException e) {
-						throw new TechnicalException(e);
+						return;
+					}
+					if (ended || stopped || process != CmdExecutor.this.process) {
+						return;
 					}
 					newOutPut = fullOutput.toString();
 					if (oldOutPut != null && oldOutPut.equals(newOutPut)) {
@@ -184,12 +298,17 @@ public class CmdExecutor implements ProcessHolder {
 		return new ExecutorFailedException(failedCmd, fullOutput, lastLine, cause);
 	}
 
+	protected String commandForLaunch() {
+		return cmd;
+	}
+
 	protected Process buildProcess() throws ExecutorFailedException {
 		try {
+			final String command = commandForLaunch();
 			final Map<String, String> envOverrides = getProcessEnvironment();
 			final List<String> argv;
 			if (cmdProcessor == null || cmdProcessor.isEmpty()) {
-				argv = splitCommandLine(cmd);
+				argv = splitCommandLine(command);
 				if (LOG.isDebugEnabled()) {
 					LOG.debug("cmd : " + ExecutorOutputSanitizer.sanitizeCommand(argv.toString()));
 				}
@@ -197,7 +316,7 @@ public class CmdExecutor implements ProcessHolder {
 				final String[] cmdArgs = cmdProcessor.split(" ");
 				for (int i = 0; i < cmdArgs.length; i++) {
 					if (cmdArgs[i].contains(CMD_TOKEN)) {
-						cmdArgs[i] = cmdArgs[i].replace(CMD_TOKEN, cmd);
+						cmdArgs[i] = cmdArgs[i].replace(CMD_TOKEN, command);
 					}
 				}
 				argv = Arrays.asList(cmdArgs);
@@ -216,7 +335,7 @@ public class CmdExecutor implements ProcessHolder {
 	 * Supports double- and single-quoted arguments so URLs and paths with
 	 * spaces or shell metacharacters stay as single tokens.
 	 */
-	static List<String> splitCommandLine(final String command) {
+	protected static List<String> splitCommandLine(final String command) {
 		if (command == null || command.trim().isEmpty()) {
 			return Collections.emptyList();
 		}
@@ -312,7 +431,7 @@ public class CmdExecutor implements ProcessHolder {
 						reader.close();
 					}
 				} catch (final IOException ioe) {
-					if (hungThread) {
+					if (hungThread || stopped) {
 						return;
 					}
 					throw new TechnicalException(ioe);

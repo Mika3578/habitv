@@ -64,6 +64,33 @@ public class YtDlpMuxValidationTest {
 	}
 
 	@Test
+	public void assertMuxedOutputRejectsAnAudioOnlyResult() throws Exception {
+		final File expectedPath = new File(temporaryFolder.getRoot(), "episode.mp4.tmp");
+		for (final String suffix : List.of(".mp3", ".flac")) {
+			final File audio = new File(expectedPath.getPath() + suffix);
+			writeBytes(audio, new byte[] { 1 });
+			try {
+				YtDlpMuxValidation.assertMuxedOutput(expectedPath.getAbsolutePath());
+				fail("expected DownloadFailedException");
+			} catch (final DownloadFailedException expected) {
+				assertTrue(expected.getMessage().contains("muxed"));
+			}
+			assertTrue(audio.delete());
+		}
+	}
+
+	@Test
+	public void findAudioSidecarsCoversEveryAudioFormat() throws Exception {
+		final File output = temporaryFolder.newFile("episode.mp4");
+		for (final String suffix : List.of(".mp3", ".m4a", ".aac", ".opus", ".ogg", ".flac", ".wav", ".wma")) {
+			final File sidecar = new File(temporaryFolder.getRoot(), "episode.f140" + suffix);
+			writeBytes(sidecar, new byte[] { 1 });
+			assertEquals(List.of(sidecar), YtDlpMuxValidation.findAudioSidecars(output));
+			assertTrue(sidecar.delete());
+		}
+	}
+
+	@Test
 	public void findAudioSidecarsIgnoresUnrelatedAudioFiles() throws Exception {
 		final File output = temporaryFolder.newFile("episode.mp4");
 		writeBytes(output, new byte[] { 1 });

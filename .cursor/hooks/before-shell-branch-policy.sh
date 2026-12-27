@@ -270,8 +270,12 @@ cd_blocks_publish() {
   return 1
 }
 
-# Avoid external cat so PATH-restricted tests still feed stdin.
-input="$(</dev/stdin)" || true
+# Read the inherited descriptor directly. Hook runners may not expose /dev/stdin.
+# A JSON payload ends at EOF. A literal NUL would truncate the command.
+input=""
+if IFS= read -r -d '' input; then
+  policy_deny "Branch policy hook received invalid input."
+fi
 if [[ -z "$input" ]]; then
   policy_deny "Branch policy hook received empty input."
 fi
