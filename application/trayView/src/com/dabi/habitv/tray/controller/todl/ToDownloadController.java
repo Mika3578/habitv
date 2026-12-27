@@ -16,6 +16,8 @@ import java.util.Map.Entry;
 import java.util.Set;
 import java.util.TreeMap;
 
+import org.apache.log4j.Logger;
+
 import com.dabi.habitv.core.task.BatchEnqueueResult;
 import com.dabi.habitv.core.task.EnqueueSkipReason;
 import com.dabi.habitv.core.task.EpisodeEnqueueResult;
@@ -79,6 +81,7 @@ import javafx.util.Callback;
 import javafx.util.StringConverter;
 
 public class ToDownloadController extends BaseController implements CoreSubscriber {
+	private static final Logger LOG = Logger.getLogger(ToDownloadController.class);
 
 	private Button refreshCategoryButton;
 
@@ -793,7 +796,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		// Invalidate older callbacks even if the local download index cannot be read.
 		final int loadGeneration = ++episodeLoadGeneration;
 		currentEpisodes = null;
-		downloadedEpisodes = new java.util.HashSet<>();
+		downloadedEpisodes = new HashSet<>();
 		updateMetadataColumnsVisibility();
 		ObservableList<EpisodeDTO> obsEp = FXCollections.observableArrayList();
 		obsEp.addAll(Arrays.asList(new EpisodeDTO(null, "Chargement...", "")));
@@ -807,9 +810,10 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 				downloadedEpisodes.addAll(resolvedDownloads);
 			}
 		} catch (RuntimeException failure) {
+			LOG.warn("Could not read episode history", failure);
 			emptyEpisodeList();
 			episodeTableView.setPlaceholder(new Label("Impossible de lire l’historique des téléchargements."));
-			throw failure;
+			return;
 		}
 
 		new Thread(new Runnable() {
