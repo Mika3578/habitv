@@ -56,15 +56,22 @@ public class HabitvLauncherTest {
 	@Test
 	public void findJavaFxDirectoryDetectsOpenJfxJars() throws IOException {
 		final File javafxDir = temporaryFolder.newFolder(HabitvLauncher.JAVAFX_DIR_NAME);
-		assertTrue(new File(javafxDir, "javafx-base-21-win.jar").createNewFile());
+		createOpenJfxJars(javafxDir, "win");
 		assertEquals(javafxDir, HabitvLauncher.findJavaFxDirectory(temporaryFolder.getRoot()));
 	}
 
 	@Test
 	public void findJavaFxDirectoryDetectsSdkJars() throws IOException {
 		final File javafxDir = temporaryFolder.newFolder(HabitvLauncher.JAVAFX_DIR_NAME);
-		assertTrue(new File(javafxDir, "javafx.controls.jar").createNewFile());
+		createSdkJavaFxJars(javafxDir);
 		assertEquals(javafxDir, HabitvLauncher.findJavaFxDirectory(temporaryFolder.getRoot()));
+	}
+
+	@Test
+	public void findJavaFxDirectoryRejectsPartialModuleSet() throws IOException {
+		final File javafxDir = temporaryFolder.newFolder(HabitvLauncher.JAVAFX_DIR_NAME);
+		assertTrue(new File(javafxDir, "javafx-base-21-win.jar").createNewFile());
+		assertNull(HabitvLauncher.findJavaFxDirectory(temporaryFolder.getRoot()));
 	}
 
 	@Test
@@ -115,7 +122,14 @@ public class HabitvLauncherTest {
 
 	@Test
 	public void bundledJavaFxDetectionUsesObservableSystemModules() {
-		final boolean expected = ModuleFinder.ofSystem().find("javafx.controls").isPresent();
+		final ModuleFinder finder = ModuleFinder.ofSystem();
+		boolean expected = true;
+		for (final String module : HabitvLauncher.JAVAFX_MODULES.split(",")) {
+			if (!finder.find(module).isPresent()) {
+				expected = false;
+				break;
+			}
+		}
 		assertEquals(expected, HabitvLauncher.hasBundledJavaFxModules());
 	}
 
@@ -148,12 +162,24 @@ public class HabitvLauncherTest {
 				KeyReader.class.getName()), "fixture-value"));
 	}
 
+	private static void createOpenJfxJars(final File javafxDir, final String classifier) throws IOException {
+		for (final String module : HabitvLauncher.JAVAFX_MODULES.split(",")) {
+			assertTrue(new File(javafxDir, module.replace('.', '-') + "-21-" + classifier + ".jar").createNewFile());
+		}
+	}
+
+	private static void createSdkJavaFxJars(final File javafxDir) throws IOException {
+		for (final String module : HabitvLauncher.JAVAFX_MODULES.split(",")) {
+			assertTrue(new File(javafxDir, module + ".jar").createNewFile());
+		}
+	}
+
 	public static class KeyReader {
 		public static void main(String[] args) throws IOException {
 			assertTrue(Boolean.getBoolean(HabitvLauncher.KEY_PIPE_FLAG));
 			assertEquals("fixture-value", new java.io.DataInputStream(System.in).readUTF());
 			assertFalse("fixture-value".equals(System.getenv("HABITV_YOUTUBE_API_KEY")));
-			assertFalse(ProcessHandle.current().info().commandLine().orElse("").contains("fixture-value"));
+			assertFalse(ProcessHandle.current().info().commandLine().orElseThrow().contains("fixture-value"));
 		}
 	}
 

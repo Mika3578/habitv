@@ -72,7 +72,13 @@ public class HabitvLauncher {
 	}
 
 	static boolean hasBundledJavaFxModules() {
-		return ModuleFinder.ofSystem().find("javafx.controls").isPresent();
+		final ModuleFinder finder = ModuleFinder.ofSystem();
+		for (final String module : JAVAFX_MODULES.split(",")) {
+			if (!finder.find(module).isPresent()) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	static File findJavaFxDirectory(final File applicationDirectory) {
@@ -87,13 +93,25 @@ public class HabitvLauncher {
 		if (files == null) {
 			return null;
 		}
-		for (final File file : files) {
-			final String name = file.getName();
-			if (file.isFile() && (name.startsWith("javafx-") || name.startsWith("javafx.")) && name.endsWith(".jar")) {
-				return javafxDir;
+		for (final String module : JAVAFX_MODULES.split(",")) {
+			if (!hasJavaFxModuleJar(files, module)) {
+				return null;
 			}
 		}
-		return null;
+		return javafxDir;
+	}
+
+	static boolean hasJavaFxModuleJar(final File[] files, final String module) {
+		final String sdkName = module + ".jar";
+		final String mavenPrefix = module.replace('.', '-') + "-";
+		for (final File file : files) {
+			final String name = file.getName();
+			if (file.isFile() && name.endsWith(".jar")
+					&& (name.equals(sdkName) || name.startsWith(mavenPrefix))) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	static File getApplicationDirectory() {
