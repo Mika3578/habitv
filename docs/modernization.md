@@ -300,8 +300,6 @@ runtime, plugins, tools and artwork independently.
 
 ## Known leftovers
 
-- Email plugin tests and sample `config.xml` still contain illustrative
-  credentials — do not reuse; dedicated cleanup later.
 - Finish installation and distribution verification in phase g. Record
   outstanding requirements or explicit waivers in #344.
 - Shade duplicate-class warnings on fat JARs (JAXB/Activation overlap)
