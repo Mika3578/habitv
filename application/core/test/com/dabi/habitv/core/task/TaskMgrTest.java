@@ -32,6 +32,28 @@ public class TaskMgrTest {
 
 	private boolean allTreatmentDone;
 
+
+	@Test(timeout = 10000)
+	public void shutdownReleasesQueuedResults() throws Exception {
+		taskMgr = new TaskMgr<>(1, new TaskMgrListener() {
+			public void onAllTreatmentDone() { }
+			public void onFailed(Throwable failure) { }
+		}, null);
+		final HeldTask active = new HeldTask();
+		final HeldTask queued = new HeldTask();
+		try {
+			taskMgr.addTask("active", active);
+			taskMgr.addTask("waiting", queued);
+			taskMgr.shutdownNow();
+			assertTrue("Queued result still pending after shutdown", queued.getFuture().isCancelled());
+			assertFalse(taskMgr.hasQueuedOrActiveTask("waiting"));
+		} finally {
+			active.release.countDown();
+			queued.release.countDown();
+			taskMgr.shutdownNow();
+		}
+	}
+
 	@BeforeClass
 	public static void setUpBeforeClass() throws Exception {
 	}
