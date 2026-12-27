@@ -1175,9 +1175,10 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 					maxSize = Math.max(maxSize, TableColumnAutoSize
 							.textWidth(EpisodeMetadataFormatting.formatSize(episode.getSizeBytes())));
 				}
+				final var row = getModel().getProgressionModel().getAction(episode);
 				maxStatus = Math.max(maxStatus, TableColumnAutoSize.textWidth(
 						EpisodeDownloadStatusResolver.resolve(episode, downloadedEpisodes,
-								episodeLiveStates.get(episode))));
+								row == null ? null : row.getState())));
 				maxProgram = Math.max(maxProgram, TableColumnAutoSize
 						.textWidth(EpisodeMetadataFormatting.formatProgramLinkLabel(episode)));
 			}
