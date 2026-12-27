@@ -57,7 +57,10 @@ def smoke(command, plugin, home):
                     if status not in (None, 0):
                         raise RuntimeError(f"Launcher failed with status {status}")
                     if matched:
-                        print("Verified local curl download byte for byte")
+                        status = process.wait(timeout=30)
+                        if status != 0:
+                            raise RuntimeError(f"Launcher exited after download with status {status}")
+                        print("Verified local curl download byte for byte and clean exit")
                         return
                     if status is not None:
                         break
