@@ -126,7 +126,7 @@ public class DownloadController extends BaseController implements
 
 				@Override
 				public void handle(ActionEvent event) {
-					for (ActionProgress actionProgress : actionProgressList) {
+					for (ActionProgress actionProgress : java.util.List.copyOf(actionProgressList)) {
 						if (!actionProgress.getState().isInProgress()) {
 							continue;
 						}

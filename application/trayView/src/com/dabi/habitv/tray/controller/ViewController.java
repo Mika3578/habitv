@@ -17,6 +17,8 @@ import org.apache.log4j.Logger;
 
 import javafx.application.Platform;
 import javafx.event.EventHandler;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonType;
 import javafx.stage.Stage;
 import javafx.stage.WindowEvent;
 
@@ -295,12 +297,24 @@ public class ViewController implements CoreSubscriber {
 		});
 	}
 
-	public void setDownloaded(EpisodeDTO episode) {
+	public boolean setDownloaded(EpisodeDTO episode) {
+		final Alert dialog = new Alert(Alert.AlertType.CONFIRMATION,
+				"Cet épisode sera marqué comme téléchargé. Tout transfert en cours sera annulé "
+				+ "et les fichiers de reprise seront supprimés. La vidéo terminée sera conservée.",
+				ButtonType.CANCEL, ButtonType.OK);
+		dialog.initOwner(primaryStage);
+		dialog.setTitle("Marquer comme téléchargé");
+		dialog.setHeaderText(episode.getName());
+		if (dialog.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) {
+			return false;
+		}
 		try {
 			getManager().setDownloaded(episode);
+			return true;
 		} catch (Exception e) {
 			LOG.error("", e);
 			Popin.error(e.getMessage());
+			return false;
 		}
 	}
 

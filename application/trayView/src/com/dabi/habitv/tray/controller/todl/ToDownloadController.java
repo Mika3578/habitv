@@ -1015,12 +1015,14 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 				if (!EpisodeRows.isActionable(episode)) {
 					return;
 				}
-				getController().setDownloaded(episode);
-				filterEpisodeListView(episodeFilter.getText());
+				if (!getController().setDownloaded(episode)) {
+					return;
+				}
 				final String episodeKey = DownloadedDAO.buildEpisodeKey(episode);
 				if (episodeKey != null) {
 					downloadedEpisodes.add(episodeKey);
 				}
+				filterEpisodeListView(episodeFilter.getText());
 			}
 		});
 
