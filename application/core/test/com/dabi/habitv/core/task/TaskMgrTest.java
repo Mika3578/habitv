@@ -219,60 +219,44 @@ public class TaskMgrTest {
 	}
 
 	@Test
-	public final void enforcesMaxConcurrentDownloadsOfOne() {
-		taskMgr = new TaskMgr<AbstractTask<Object>, Object>(1, new TaskMgrListener() {
-
-			@Override
-			public void onAllTreatmentDone() {
-				allTreatmentDone = true;
-			}
-
-			@Override
-			public void onFailed(final Throwable throwable) {
-				allTreatmentDone = false;
-			}
-		}, null);
-		taskMgr.addTask(buildSleepTask("t1", 500), buildSleepTask("t1", 500));
-		taskMgr.addTask(buildSleepTask("t2", 500), buildSleepTask("t2", 500));
-		assertTrue(waitForCondition(new Callable<Boolean>() {
-			@Override
-			public Boolean call() {
-				return taskMgr.getActiveTaskCount() == 1
-						&& taskMgr.getQueuedOrActiveTaskCount() >= 2;
-			}
-		}, 1000));
-		assertEquals(1, taskMgr.getActiveTaskCount());
-		assertTrue(taskMgr.getQueuedOrActiveTaskCount() >= 2);
-		taskMgr.shutdown(2000);
+	public final void enforcesMaxConcurrentDownloadsOfOne() throws Exception {
+		assertDownloadLimit(1);
 	}
 
 	@Test
-	public final void enforcesMaxConcurrentDownloadsOfTwo() {
-		taskMgr = new TaskMgr<AbstractTask<Object>, Object>(2, new TaskMgrListener() {
+	public final void enforcesMaxConcurrentDownloadsOfTwo() throws Exception {
+		assertDownloadLimit(2);
+	}
 
-			@Override
-			public void onAllTreatmentDone() {
-				allTreatmentDone = true;
+	private void assertDownloadLimit(int limit) throws Exception {
+		taskMgr = new TaskMgr<>(limit, countingListener(), null);
+		var workers = new java.util.ArrayList<AbstractTask<Object>>();
+		var running = new CountDownLatch(limit);
+		var release = new CountDownLatch(1);
+		var queued = new CountDownLatch(1);
+		try {
+			for (int i = 0; i < limit; i++) {
+				var task = buildLatchTask("running-" + i, running, release);
+				workers.add(task);
+				taskMgr.addTask(task, task);
 			}
-
-			@Override
-			public void onFailed(final Throwable throwable) {
-				allTreatmentDone = false;
+			assertTrue(running.await(5, TimeUnit.SECONDS));
+			var next = buildLatchTask("queued", queued, release);
+			taskMgr.addTask(next, next);
+			assertFalse(queued.await(150, TimeUnit.MILLISECONDS));
+			assertEquals(limit, taskMgr.getActiveTaskCount());
+			assertEquals(limit + 1, taskMgr.getQueuedOrActiveTaskCount());
+			release.countDown();
+			assertTrue(queued.await(5, TimeUnit.SECONDS));
+			next.getFuture().get(5, TimeUnit.SECONDS);
+			for (var worker : workers) {
+				worker.getFuture().get(5, TimeUnit.SECONDS);
 			}
-		}, null);
-		for (int i = 0; i < 3; i++) {
-			final AbstractTask<Object> task = buildSleepTask("task" + i, 400);
-			taskMgr.addTask(task, task);
+		} finally {
+			release.countDown();
+			taskMgr.shutdownNow();
+			taskMgr.shutdown(5000);
 		}
-		assertTrue(waitForCondition(new Callable<Boolean>() {
-			@Override
-			public Boolean call() {
-				return taskMgr.getActiveTaskCount() <= 2
-						&& taskMgr.getQueuedOrActiveTaskCount() >= 2;
-			}
-		}, 1000));
-		assertTrue(taskMgr.getQueuedOrActiveTaskCount() >= 2);
-		taskMgr.shutdown(2000);
 	}
 
 	private boolean waitForCondition(final Callable<Boolean> condition,
