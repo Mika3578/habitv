@@ -100,7 +100,12 @@ jobs:
           java-version: "21"
 
       - name: Maven package (Java 21 baseline)
-        run: mvn -B -ntp -DskipTests package
+        run: mvn -B -ntp -DskipTests package dependency:build-classpath -Dmdep.outputFile=target/runtime-classpath.txt -DincludeScope=runtime
+
+      - name: Verify runtime notices
+        run: |
+          python3 scripts/ci/test_runtime_notices.py
+          python3 scripts/ci/verify-runtime-notices.py
 
       - name: Upload Maven artifacts
         if: always()

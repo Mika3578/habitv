@@ -621,7 +621,15 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		}
 		Set<EpisodeDTO> episodes = getProviderPluginHolder().getPlugin(category.getPlugin()).findEpisode(category);
 		if (episodes != null) {
-			episodes.forEach(this::restorePaused);
+			// Match SearchTask before resolving a target that contains #NUM#.
+			int index = 0;
+			for (EpisodeDTO episode : episodes) {
+				if (episode != null) {
+					episode.setNum(index);
+					restorePaused(episode);
+				}
+				index++;
+			}
 		}
 		return episodes;
 	}

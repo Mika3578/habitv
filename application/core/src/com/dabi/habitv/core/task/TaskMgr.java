@@ -185,7 +185,12 @@ public class TaskMgr<T extends AbstractTask<R>, R> {
 
 	public void shutdownNow() {
 		for (final ExecutorService executorService : category2ExecutorService.values()) {
-			executorService.shutdownNow();
+			// Drained tasks will never run, so release callers waiting for their results.
+			for (Runnable pending : executorService.shutdownNow()) {
+				if (pending instanceof java.util.concurrent.Future<?> future) {
+					future.cancel(false);
+				}
+			}
 		}
 	}
 

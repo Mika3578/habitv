@@ -141,6 +141,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 	private boolean categoryMaintenanceInProgress;
 
 	private TextField categoryFilter;
+	private boolean showAllLevels;
 
 	private Set<String> downloadedEpisodes;
 
@@ -591,8 +592,9 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 			public void handle(KeyEvent event) {
 				if (event.getCode() == KeyCode.SPACE) {
 					TreeItem<CategoryDTO> selectedItem = toDLTree2.getSelectionModel().getSelectedItem();
-					CategoryTreeItem CategoryTreeItem = (CategoryTreeItem) selectedItem;
-					CategoryTreeItem.setSelected(!CategoryTreeItem.isSelected());
+					if (selectedItem instanceof CategoryTreeItem item) {
+						item.setSelected(!item.isSelected());
+					}
 				}
 			}
 		});
@@ -730,6 +732,16 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 			contextMenu.getItems().add(figerMenu);
 		}
 
+		MenuItem levels = new MenuItem(showAllLevels ? "Regrouper les niveaux uniques" : "Afficher tous les niveaux");
+		levels.setDisable(plugins == null || !categoryFilter.getText().isEmpty());
+		levels.setOnAction(event -> {
+			showAllLevels = !showAllLevels;
+			toDLTree.getSelectionModel().clearSelection();
+			toDLTree.setContextMenu(null);
+			filterTree(categoryFilter.getText());
+			toDLTree.getRoot().getChildren().forEach(plugin -> plugin.setExpanded(true));
+		});
+		contextMenu.getItems().add(levels);
 		toDLTree.setContextMenu(contextMenu);
 	}
 
@@ -1352,7 +1364,10 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 	}
 
 	private void addCategoriesToTree(TreeItem<CategoryDTO> treeItem, Collection<CategoryDTO> categories) {
-		for (CategoryDTO category : categories) {
+		var children = showAllLevels || !categoryFilter.getText().isEmpty()
+				? CategoryTreeCompaction.visibleCategories(categories, categoriesToHide::contains)
+				: CategoryTreeCompaction.compactedChildren(categories, categoriesToHide::contains);
+		for (CategoryDTO category : children) {
 			addCategoryToTree(treeItem, category);
 		}
 	}

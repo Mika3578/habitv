@@ -241,6 +241,17 @@ public class DownloadWorkTest {
 	}
 
 	@Test
+	public void discardRechecksIdentityAfterBatchValidation() throws Exception {
+		Path file = Files.writeString(Path.of(target()), "first");
+		var verified = DownloadWork.Stamp.read(file);
+		Files.move(file, file.resolveSibling("original"));
+		Files.writeString(file, "other");
+		Files.setLastModifiedTime(file, verified.modified());
+		assertThrows(IOException.class, () -> verified.deleteVerified(file));
+		assertEquals("other", Files.readString(file));
+	}
+
+	@Test
 	public void cleanupAfterRestartLeavesCurrentAttemptAlone() throws Exception {
 		String first = pause(false, "0");
 		String second = pause(false, "3");
@@ -335,9 +346,85 @@ public class DownloadWorkTest {
 		assertEquals(output, work.prepare(target(), Map.of()));
 		work.configure(transfer);
 		assertEquals(5, transfer.bytes);
+		var id = new EpisodeIdentity("provider", "category", "id", "title");
+		new PausedTransfers(temp.getRoot().getPath()).save(id, work);
+		var restored = new PausedTransfers(temp.getRoot().getPath()).load(id, target());
+		Transfer resumed = new Transfer(true);
+		assertEquals(output, restored.prepare(target(), Map.of()));
+		restored.configure(resumed);
+		assertEquals(5, resumed.bytes);
+		assertEquals(0, resumed.index);
 		Files.writeString(Path.of(output + ".f141.m4a.part"), "another");
 		work.capture(transfer);
 		assertNotEquals(output, work.prepare(target(), Map.of()));
+	}
+
+	@Test
+	public void lockedEmptyStubDoesNotHideSplitPartial() throws Exception {
+		org.junit.Assume.assumeTrue(java.io.File.separatorChar == '\\');
+		var id = new EpisodeIdentity("provider", "category", null, "title");
+		String output = work.prepare(target(), Map.of());
+		Path stub = Files.createFile(Path.of(output));
+		Files.writeString(Path.of(output + ".f137.mp4"), "video");
+		Files.writeString(Path.of(output + ".f140.m4a.part"), "audio");
+		try (var channel = java.nio.channels.FileChannel.open(stub, java.nio.file.StandardOpenOption.READ,
+				com.sun.nio.file.ExtendedOpenOption.NOSHARE_DELETE)) {
+			work.capture(new Transfer(true));
+			assertTrue(Files.exists(stub));
+			new PausedTransfers(temp.getRoot().getPath()).save(id, work);
+			assertEquals(output, work.prepare(target(), Map.of()));
+			Transfer transfer = new Transfer(true);
+			work.configure(transfer);
+			assertEquals(5, transfer.bytes);
+		}
+		Files.delete(stub);
+		var store = new PausedTransfers(temp.getRoot().getPath());
+		var restored = store.load(id, target());
+		assertEquals(output, restored.prepare(target(), Map.of()));
+		Transfer resumed = new Transfer(true);
+		restored.configure(resumed);
+		assertEquals(5, resumed.bytes);
+		assertEquals(output, work.prepare(target(), Map.of()));
+		Files.writeString(stub, "replacement");
+		assertThrows(IOException.class, () -> store.load(id, target()));
+		assertNotEquals(output, work.prepare(target(), Map.of()));
+		assertEquals("replacement", Files.readString(stub));
+	}
+
+	@Test
+	public void stoppedAttemptDropsEmptyDebrisWithoutTouchingOtherWork() throws Exception {
+		String output = work.prepare(target(), Map.of());
+		String active = new DownloadWork().prepare(target(), Map.of());
+		Path live = Files.createFile(Path.of(active));
+		Path foreign = Files.createFile(Path.of(target() + ".tmp"));
+		Path empty = Files.createFile(Path.of(output));
+		Path mux = Files.createFile(Path.of(output + ".temp.mp4"));
+		Path other = Files.createFile(Path.of(output + ".notes"));
+		Path partial = Files.writeString(Path.of(output + ".part"), "saved");
+		Path complete = Files.writeString(Path.of(output + ".mp4"), "unpublished");
+		Path destination = Files.writeString(Path.of(target()), "keep");
+		work.capture(new Transfer(true));
+		assertFalse(Files.exists(empty));
+		assertFalse(Files.exists(mux));
+		for (var kept : List.of(live, foreign, other)) {
+			assertTrue(Files.exists(kept));
+		}
+		assertEquals("unpublished", Files.readString(complete));
+		assertEquals("keep", Files.readString(destination));
+		assertEquals("saved", Files.readString(partial));
+		assertEquals(output, work.prepare(target(), Map.of()));
+	}
+
+	@Test
+	public void emptyNoPartTrackAndNonemptyMuxSurviveStop() throws Exception {
+		String output = work.prepare(target(), Map.of());
+		Path data = Files.createFile(Path.of(output));
+		Path journal = Files.writeString(Path.of(output + ".ytdl"), "{}");
+		Path mux = Files.writeString(Path.of(output + ".temp.mkv"), "only copy");
+		work.capture(new Transfer(false));
+		assertTrue(Files.exists(data));
+		assertTrue(Files.exists(journal));
+		assertEquals("only copy", Files.readString(mux));
 	}
 
 	@Test

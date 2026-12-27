@@ -93,6 +93,6 @@ repository worktree (no `cd ... &&` to another path). Offline regression tests:
 
 ## Cleanup
 
-Remove temporary local worktrees with `git worktree remove` when finished. Do not delete the checkout that backs an open pull request.
+Remove temporary local worktrees with `git worktree remove` when finished. Do not delete the checkout that backs an open pull request. Runtime scratch belongs in `_local/test_env/` (see [`AGENTS.md`](../../../AGENTS.md)).
 
 Related: [public-git-text](../public-git-text/SKILL.md), [pr-review](../pr-review/SKILL.md).

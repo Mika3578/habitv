@@ -29,7 +29,18 @@ public final class DownloadWork {
 			"(?:" + STREAM + ")?[.]tmp(?:" + STREAM + ")?(?:" + EXTENSION + ")?"
 			+ "(?:[.]part|[.]ytdl|(?:[.]part)?-Frag\\d+(?:[.]part)?)?");
 
-	private record Stamp(long size, FileTime modified, Object key, String content) {
+	record Stamp(long size, FileTime modified, Object key, String content) {
+		void deleteVerified(Path file) throws IOException {
+			// A later entry in the batch may have taken a long time to hash.
+			// Recheck this path immediately before removal, without following links.
+			var current = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+			if (!current.isRegularFile() || size != current.size() || !modified.equals(current.lastModifiedTime())
+					|| (key == null ? !equals(read(file)) : !key.equals(current.fileKey()))) {
+				throw new IOException("Temporary file changed since pause");
+			}
+			Files.delete(file);
+		}
+
 		static Stamp read(Path file) throws IOException {
 			var attrs = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
 			if (!attrs.isRegularFile()) {
@@ -154,8 +165,17 @@ public final class DownloadWork {
 		fragments = 0;
 		bytes = 0;
 		final Path work = Path.of(output).toAbsolutePath();
-		String prefix = workPrefix(work);
 		Map<Path, Stamp> snapshot = inventory(work);
+		try {
+			cleanStoppedAttempt(work, snapshot);
+		} catch (IOException cleanupFailure) {
+			// A locked empty file must not invalidate an unrelated checkpoint.
+			// Recheck ownership without adopting changed or newly created files.
+			snapshot.keySet().removeIf(path -> Files.notExists(path, LinkOption.NOFOLLOW_LINKS));
+			if (!snapshot.equals(inventory(work))) {
+				throw cleanupFailure;
+			}
+		}
 		owned.clear();
 		owned.putAll(snapshot);
 		if (!(holder instanceof ResumableProcess process) || !process.allowsResume()) {
@@ -184,23 +204,17 @@ public final class DownloadWork {
 		}
 		final Path state;
 		if (checkpoints.isEmpty()) {
-			// Progressive HTTP has no fragment journal. Accept exactly one data
-			// partial, never a subtitle or an individual fragment.
-			var dataFiles = owned.keySet().stream().filter(path -> {
-				String base = path.getFileName().toString();
-				return base.endsWith(".part") && !base.substring(prefix.length()).contains("-Frag")
-						&& PRODUCT.matcher(base.substring(prefix.length())).matches();
-			}).toList();
-			if (!partFiles || dataFiles.size() != 1) {
+			Path partial = singleHttpPartial(work, owned);
+			if (!partFiles || partial == null) {
 				return;
 			}
-			String file = dataFiles.getFirst().toString();
-			state = Path.of(file.substring(0, file.length() - ".part".length()) + ".ytdl");
+			state = Path.of(partialTrack(partial) + ".ytdl");
 		} else {
 			state = checkpoints.getFirst();
 		}
 		final Path track = journalTrack(state);
-		if (!track.equals(work) && (owned.containsKey(work) || owned.containsKey(Path.of(work + ".mp4")))) {
+		if (!track.equals(work) && ((owned.containsKey(work) && !isEmptyStub(work, owned))
+				|| owned.containsKey(Path.of(work + ".mp4")))) {
 			return;
 		}
 		final Path data = partFiles ? Path.of(track + ".part") : track;
@@ -225,6 +239,21 @@ public final class DownloadWork {
 		}
 		bytes = partial.size();
 		resumable = true;
+	}
+
+	// Progressive HTTP has no journal. Ignore fragments and subtitle parts.
+	private static Path singleHttpPartial(Path work, Map<Path, Stamp> files) {
+		String prefix = workPrefix(work);
+		var matches = files.keySet().stream().filter(path -> {
+			String suffix = path.getFileName().toString().substring(prefix.length());
+			return suffix.endsWith(".part") && !suffix.contains("-Frag") && PRODUCT.matcher(suffix).matches();
+		}).limit(2).toList();
+		return matches.size() == 1 ? matches.getFirst() : null;
+	}
+
+	private static Path partialTrack(Path partial) {
+		String name = partial.toString();
+		return Path.of(name.substring(0, name.length() - ".part".length()));
 	}
 
 	private static Path journalTrack(Path state) {
@@ -267,14 +296,44 @@ public final class DownloadWork {
 		return snapshot;
 	}
 
+	// Only after process exit. Never scan legacy names or another attempt's UUID.
+	private static void cleanStoppedAttempt(Path work, Map<Path, Stamp> snapshot) throws IOException {
+		String prefix = workPrefix(work);
+		Map<Path, Stamp> debris = new HashMap<>();
+		for (var entry : snapshot.entrySet()) {
+			Path file = entry.getKey();
+			String suffix = file.getFileName().toString().substring(prefix.length());
+			// A nonempty product may be the only copy left after a failed publish.
+			// A bare work file with a journal may still belong to a no-part transfer.
+			boolean emptyStub = file.equals(work) && isEmptyStub(work, snapshot);
+			if (entry.getValue().size() == 0 && (emptyStub || MUX.matcher(suffix).matches())) {
+				debris.put(file, entry.getValue());
+			}
+		}
+		deleteUnchanged(debris);
+		snapshot.keySet().removeAll(debris.keySet());
+	}
+
+	private static boolean isEmptyStub(Path work, Map<Path, Stamp> files) {
+		Stamp stamp = files.get(work);
+		return stamp != null && stamp.size() == 0 && !files.containsKey(Path.of(work + ".ytdl"));
+	}
+
 	private boolean unchanged() throws IOException {
 		// An unexpected new output could cause yt-dlp to skip the transfer.
 		// Compare without adopting any files added after the pause.
-		return owned.equals(inventory(Path.of(output).toAbsolutePath()));
+		Path work = Path.of(output).toAbsolutePath();
+		var current = inventory(work);
+		// A locked empty stub can disappear once the original handle closes.
+		// Keep comparing its stamp while present. Never adopt a replacement.
+		if (isEmptyStub(work, owned) && !current.containsKey(work) && Files.notExists(work, LinkOption.NOFOLLOW_LINKS)) {
+			owned.remove(work);
+		}
+		return owned.equals(current);
 	}
 
 	record Checkpoint(String target, String token, String settings, String inventory, boolean parts,
-			boolean keep, String split, int fragments, long bytes, List<Integer> export) { }
+			boolean keep, String split, int fragments, long bytes, List<Integer> export, String inventoryWithoutStub) { }
 
 	private static String fingerprint(Map<Path, Stamp> files) throws IOException {
 		var entries = new java.util.TreeMap<String, String>();
@@ -288,14 +347,22 @@ public final class DownloadWork {
 		if (output == null || !resumable || exportPath != null || !unchanged()) {
 			// A paused item is still on hold even if no fragment can be reused.
 			String hold = output == null && restoredSettings == null && exportPath == null ? "queued" : "unverified";
-			return new Checkpoint(null, hold, null, null, false, false, null, 0, 0, exportPath);
+			return new Checkpoint(null, hold, null, null, false, false, null, 0, 0, exportPath, null);
 		}
 		String token = output.substring(destination.length() + 1,
 				output.length() - DownloadOutputResolver.TMP_SUFFIX.length());
+		// A locked empty stub may disappear after shutdown. All other stamps must still match.
+		Path base = Path.of(output).toAbsolutePath();
+		String withoutStub = null;
+		if (isEmptyStub(base, owned)) {
+			var remaining = new HashMap<>(owned);
+			remaining.remove(base);
+			withoutStub = fingerprint(remaining);
+		}
 		return new Checkpoint(PausedTransfers.digest(destination), token,
 				restoredSettings != null ? restoredSettings : PausedTransfers.digest(new java.util.TreeMap<>(settings)),
 				fingerprint(owned), partFiles, keepFragments,
-				splitTrack == null ? null : PausedTransfers.digest(splitTrack.toString()), fragments, bytes, null);
+				splitTrack == null ? null : PausedTransfers.digest(splitTrack.toString()), fragments, bytes, null, withoutStub);
 	}
 
 	static DownloadWork restore(String target, Checkpoint state) throws IOException {
@@ -320,17 +387,31 @@ public final class DownloadWork {
 		DownloadWork work = new DownloadWork();
 		work.destination = target;
 		work.output = target + "." + state.token() + DownloadOutputResolver.TMP_SUFFIX;
-		var files = inventory(Path.of(work.output).toAbsolutePath());
-		if (files.isEmpty() || !fingerprint(files).equals(state.inventory())) {
+		Path base = Path.of(work.output).toAbsolutePath();
+		var files = inventory(base);
+		String actual = fingerprint(files);
+		boolean stubRemoved = actual.equals(state.inventoryWithoutStub()) && !files.containsKey(base)
+				&& Files.notExists(base, LinkOption.NOFOLLOW_LINKS);
+		if (files.isEmpty() || (!actual.equals(state.inventory()) && !stubRemoved)) {
 			throw new IOException("Paused download files changed");
 		}
 		work.owned.putAll(files);
 		if (state.split() != null) {
-			for (Path path : files.keySet()) {
-				if (path.toString().endsWith(".ytdl")) {
-					Path track = journalTrack(path);
+			if (state.parts() && state.fragments() == 0) {
+				Path partial = singleHttpPartial(Path.of(work.output), files);
+				if (partial != null && files.get(partial).size() == state.bytes()) {
+					Path track = partialTrack(partial);
 					if (PausedTransfers.digest(track.toString()).equals(state.split())) {
 						work.splitTrack = track;
+					}
+				}
+			} else {
+				for (Path path : files.keySet()) {
+					if (path.toString().endsWith(".ytdl")) {
+						Path track = journalTrack(path);
+						if (PausedTransfers.digest(track.toString()).equals(state.split())) {
+							work.splitTrack = track;
+						}
 					}
 				}
 			}
@@ -381,7 +462,8 @@ public final class DownloadWork {
 						&& Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
 					// Never overwrite an existing personal subtitle.
 					try {
-						Files.move(file, media.resolveSibling(stem + source.substring(name.length())));
+						com.dabi.habitv.core.fs.FinishedMediaPublisher.publishFile(file,
+								media.resolveSibling(stem + source.substring(name.length())));
 					} catch (IOException e) {
 						if (failure == null) {
 							failure = e;
@@ -432,7 +514,7 @@ public final class DownloadWork {
 			}
 		}
 		for (Path file : present) {
-			Files.delete(file);
+			files.get(file).deleteVerified(file);
 		}
 	}
 }

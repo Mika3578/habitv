@@ -1,0 +1,84 @@
+name: jpackage macos artifacts
+
+# Build macOS installer outputs as workflow artifacts only.
+# Does not publish GitHub Releases, tags, or release binaries.
+# Unsigned diagnostic DMG only; signing and notarization are out of scope.
+
+on:
+  pull_request:
+    branches:
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jpackage-macos-artifacts-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos-jpackage-artifact:
+    name: macos-jpackage-artifact
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Temurin JDK 21
+        uses: ./.github/actions/setup-build-jdk
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Build macOS installer (macos-jpackage profile)
+        run: mvn -B -ntp -pl application/habiTv-macos,plugins/curl -am -P macos-jpackage package
+
+      - name: Verify installer package
+        run: |
+          bash scripts/ci/verify-macos-installer-artifact.sh \
+            application/habiTv-macos/target/installer
+          for image in application/habiTv-macos/target/installer/*.dmg; do
+            hdiutil verify "$image"
+          done
+
+      - name: Upload installer output
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-jpackage-installer
+          path: application/habiTv-macos/target/installer/*.dmg
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Run the copied application after detaching the image
+        run: |
+          set -euo pipefail
+          images=(application/habiTv-macos/target/installer/*.dmg)
+          plugins=(plugins/curl/target/curl-*.jar)
+          [[ ${#images[@]} -eq 1 && ${#plugins[@]} -eq 1 ]]
+          mount_dir="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount_dir" "${images[0]}"
+          detach_image() {
+            local attempt
+            for attempt in 1 2 3 4 5; do
+              if hdiutil detach "$mount_dir"; then
+                return 0
+              fi
+              sleep 2
+            done
+            return 1
+          }
+          trap detach_image EXIT
+          app_dir="$(mktemp -d)"
+          ditto "$mount_dir/habiTv.app" "$app_dir/habiTv.app"
+          detach_image
+          trap - EXIT
+          contents="$app_dir/habiTv.app/Contents"
+          launcher="$contents/MacOS/habiTv"
+          test -x "$launcher"
+          grep -E '^JAVA_VERSION="21([.+-][^"]+)?"$' "$contents/runtime/Contents/Home/release"
+          unset JAVA_HOME JDK_HOME
+          python3 scripts/ci/smoke-download.py "${plugins[0]}" "$launcher"
