@@ -91,6 +91,7 @@ public class ArteYtDlpLiveDownloadTest {
 		final File outputFile = new File(outputPath);
 		assertTrue("expected a completed MP4 clip", outputFile.isFile() && outputFile.length() > 0);
 		Process decoder = new ProcessBuilder("ffmpeg", "-nostdin", "-v", "error", "-xerror",
+				"-abort_on", "empty_output_stream",
 				"-i", outputFile.getAbsolutePath(), "-map", "0:v:0", "-map", "0:a:0",
 				"-t", "2", "-f", "null", "-").inheritIO().start();
 		try {
