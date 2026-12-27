@@ -13,6 +13,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressIndicator;
+import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.Tooltip;
 
@@ -27,6 +28,7 @@ import com.dabi.habitv.tray.controller.BaseController;
 import com.dabi.habitv.tray.model.ActionProgress;
 import com.dabi.habitv.tray.subscriber.CoreSubscriber;
 import com.dabi.habitv.tray.utils.FxBackgroundRunner;
+import com.dabi.habitv.tray.utils.TableColumnAutoSize;
 
 public class DownloadController extends BaseController implements
 		CoreSubscriber {
@@ -49,6 +51,12 @@ public class DownloadController extends BaseController implements
 
 	private Button openLogButton;
 
+	private TableColumn<ActionProgress, String> pluginColumn;
+
+	private TableColumn<ActionProgress, String> categoryColumn;
+
+	private TableColumn<ActionProgress, String> episodeColumn;
+
 	private EtatColumn etatColumn;
 
 	@SuppressWarnings("unchecked")
@@ -69,6 +77,9 @@ public class DownloadController extends BaseController implements
 		this.openLogButton = openLogButton;
 		runCheckProgressThread();
 
+		pluginColumn = new PluginColumn();
+		categoryColumn = new CategoryColumn();
+		episodeColumn = new EpisodeColumn();
 		etatColumn = new EtatColumn(getController());
 
 		this.downloadTable.getColumns().clear();
@@ -81,8 +92,8 @@ public class DownloadController extends BaseController implements
 						.getSelectedItems());
 			}
 		});
-		this.downloadTable.getColumns().addAll(new PluginColumn(),
-				new CategoryColumn(), new EpisodeColumn(), etatColumn);
+		this.downloadTable.getColumns().addAll(pluginColumn, categoryColumn,
+				episodeColumn, etatColumn);
 
 		this.downloadTable.setContextMenu(new ContextMenu());
 	}
@@ -314,6 +325,31 @@ public class DownloadController extends BaseController implements
 				it.remove();
 			}
 		}
+		fitDownloadColumnsToContent();
+	}
+
+	private void fitDownloadColumnsToContent() {
+		double maxPlugin = 0.0d;
+		double maxCategory = 0.0d;
+		double maxEpisode = 0.0d;
+		for (ActionProgress actionProgress : downloadTable.getItems()) {
+			if (actionProgress == null || actionProgress.getEpisode() == null) {
+				continue;
+			}
+			if (actionProgress.getEpisode().getCategory() != null) {
+				maxPlugin = Math.max(maxPlugin, TableColumnAutoSize
+						.textWidth(actionProgress.getEpisode().getCategory().getPlugin()));
+				maxCategory = Math.max(maxCategory, TableColumnAutoSize
+						.textWidth(actionProgress.getEpisode().getCategory().getName()));
+			}
+			maxEpisode = Math.max(maxEpisode,
+					TableColumnAutoSize.textWidth(actionProgress.getEpisode().getName()));
+		}
+		TableColumnAutoSize.applyFixed(pluginColumn, maxPlugin);
+		TableColumnAutoSize.applyFixed(categoryColumn, maxCategory);
+		TableColumnAutoSize.applyFlexible(episodeColumn, maxEpisode, 120.0d);
+		// Progress bar + percent label need a stable minimum; keep it flexible.
+		TableColumnAutoSize.applyFlexible(etatColumn, 180.0d, 160.0d);
 	}
 
 	@Override
