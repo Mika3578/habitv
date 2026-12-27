@@ -51,7 +51,7 @@ Themes from the French provider gap pass — **not** new work commitments:
 | **Partner hubs on france.tv** | TV5 Monde+, France 24, INA, LCP, Sport, Franceinfo, etc. ride `francetv` public hub discovery — not separate plugins. |
 | **Generic URL download** | The `youtube`/yt-dlp downloader may accept some host patterns without a catalogue tree; that is not a provider implementation. |
 | **National brands without modules** | BFM, Molotov, Orange TV, Léman Bleu, RTBF Auvio, and similar names have no `plugins/*` entry in the reactor; scope only when explicitly requested. |
-| **Renames and samples** | Pluzz → `francetv`; bundled sample `grabconfig.xml` channel names match plugin ids (`francetv`, `wat`, `6play`). |
+| **Renames and samples** | Pluzz became `francetv`. The [schema fixture](../application/core/xsd/grab-config.xml) uses placeholders. Run `-lp` to obtain installed provider IDs for the [local configuration](configuration.md). |
 | **Obsolete / degraded bucket** | `canalPlus`, `cstar`, `wat`, `beinsport`, `clubic`, plus investigation modules (`lequipe`, `sfr`, …) per `providers.md` status table. |
 
 ## Related docs
