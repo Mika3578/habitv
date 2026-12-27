@@ -304,11 +304,21 @@ public class EpisodeManagerRetrieveTest {
 		manager.setDownloaded(item);
 		assertEquals(EnqueueSkipReason.DESTINATION_EXISTS, skipReason(item, false));
 		assertEquals(EnqueueSkipReason.DESTINATION_EXISTS, skipReason(item, true));
-		assertTrue(events.isEmpty());
+		assertEquals(List.of(EpisodeStateEnum.INDEXED), events);
 		assertEquals("keep", Files.readString(video));
 		// Without the file, the index still asks for confirmation.
 		Files.delete(video);
 		assertEquals(EnqueueSkipReason.ALREADY_DOWNLOADED, skipReason(item, false));
+	}
+
+	@Test
+	public void delimitedIdDoesNotShadowItsPrefix() {
+		var before = episode("provider", "first|second", "old");
+		var dao = new DownloadedDAO(before.getCategory(), directory.getRoot().getAbsolutePath());
+		dao.addDownloadedFiles(false, before);
+		var history = dao.findDownloadedFiles();
+		assertTrue(DownloadedDAO.containsEpisode(history, episode("provider", "first|second", "new")));
+		assertFalse(DownloadedDAO.containsEpisode(history, episode("provider", "first", "new")));
 	}
 
 	@Test

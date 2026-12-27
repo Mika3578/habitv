@@ -113,7 +113,8 @@ public class DownloadedDAO {
 				if (file.isFile() && !java.nio.file.Files.isSymbolicLink(file.toPath())
 						&& !file.equals(new File(getFileIndex())) && !file.equals(new File(getManualFileIndex()))) {
 					for (String key : readFile(file.getPath())) {
-						if (key.startsWith(scope)) {
+						if (key.startsWith(scope) || key.startsWith(stableKey(normalize(category.getPlugin()),
+								normalize(category.getId()), ""))) {
 							dlFiles.add(key);
 							if (file.getName().endsWith(suffix + ".index")) {
 								indexExist = true;
@@ -127,9 +128,9 @@ public class DownloadedDAO {
 		Set<String> identities = new LinkedHashSet<>();
 		for (String key : dlFiles) {
 			if (key.startsWith(scope)) {
-				// The title is the remaining suffix and may itself contain pipes.
+				// Ambiguous pre-existing records are safe only for exact matching.
 				int delimiter = key.indexOf('|', scope.length());
-				if (delimiter > scope.length()) {
+				if (delimiter > scope.length() && delimiter == key.lastIndexOf('|')) {
 					identities.add(stableKey(normalize(category.getPlugin()), normalize(category.getId()),
 							key.substring(scope.length(), delimiter)));
 				}
@@ -163,7 +164,7 @@ public class DownloadedDAO {
 			return true;
 		}
 		String id = normalize(episode.getId());
-		return !id.isBlank() && !id.contains("|") && downloadedEntries.contains(stableKey(normalize(episode.getCategory().getPlugin()),
+		return !id.isBlank() && downloadedEntries.contains(stableKey(normalize(episode.getCategory().getPlugin()),
 				normalize(episode.getCategory().getId()), id));
 	}
 
@@ -253,6 +254,11 @@ public class DownloadedDAO {
 			final String episodeKey = buildEpisodeKey(episodeDTO);
 			if (episodeKey != null) {
 				toAddList.add(episodeKey);
+				// Retain the old record and add an unambiguous ID for delimited fields.
+				String id = normalize(episodeDTO.getId());
+				if (!id.isBlank() && (id.contains("|") || normalize(episodeDTO.getName()).contains("|"))) {
+					toAddList.add(stableKey(normalize(category.getPlugin()), normalize(category.getId()), id));
+				}
 			}
 		}
 		return toAddList;
