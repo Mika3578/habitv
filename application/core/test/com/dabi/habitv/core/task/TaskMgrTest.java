@@ -230,12 +230,14 @@ public class TaskMgrTest {
 
 	private void assertDownloadLimit(int limit) throws Exception {
 		taskMgr = new TaskMgr<>(limit, countingListener(), null);
+		var workers = new java.util.ArrayList<AbstractTask<Object>>();
 		var running = new CountDownLatch(limit);
 		var release = new CountDownLatch(1);
 		var queued = new CountDownLatch(1);
 		try {
 			for (int i = 0; i < limit; i++) {
 				var task = buildLatchTask("running-" + i, running, release);
+				workers.add(task);
 				taskMgr.addTask(task, task);
 			}
 			assertTrue(running.await(5, TimeUnit.SECONDS));
@@ -247,8 +249,12 @@ public class TaskMgrTest {
 			release.countDown();
 			assertTrue(queued.await(5, TimeUnit.SECONDS));
 			next.getFuture().get(5, TimeUnit.SECONDS);
+			for (var worker : workers) {
+				worker.getFuture().get(5, TimeUnit.SECONDS);
+			}
 		} finally {
 			release.countDown();
+			taskMgr.shutdownNow();
 			taskMgr.shutdown(5000);
 		}
 	}
