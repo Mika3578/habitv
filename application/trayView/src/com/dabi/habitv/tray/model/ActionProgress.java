@@ -1,22 +1,32 @@
 package com.dabi.habitv.tray.model;
 
 import java.util.Collection;
+import java.util.Comparator;
 
+import com.dabi.habitv.core.task.EpisodeIdentity;
 import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
 import com.dabi.habitv.api.plugin.holder.ProcessHolder;
 import com.dabi.habitv.core.event.EpisodeStateEnum;
 
 public class ActionProgress implements Comparable<ActionProgress> {
-	private EpisodeStateEnum state;
-	private final EpisodeDTO episode;
-	private ProcessHolder processHolder;
-	private String info;
+	// Failed validation can leave a row without an episode title.
+	private static final Comparator<EpisodeDTO> EPISODE_ORDER = Comparator
+			.comparing(EpisodeDTO::getCategory, Comparator.nullsLast(Comparator.reverseOrder()))
+			.thenComparing(EpisodeDTO::getName, Comparator.nullsLast(Comparator.reverseOrder()));
+
+	private volatile EpisodeStateEnum state;
+	private final EpisodeIdentity identity;
+	private volatile boolean exportOnly;
+	private volatile EpisodeDTO episode;
+	private volatile ProcessHolder processHolder;
+	private volatile String info;
 
 	public ActionProgress(final EpisodeDTO episode,
 			final EpisodeStateEnum state, final String info,
 			final ProcessHolder processHolder) {
 		super();
-		this.state = state;
+		identity = EpisodeIdentity.fromEpisode(episode);
+		setState(state);
 		this.episode = episode;
 		this.processHolder = processHolder;
 		this.info = info;
@@ -26,25 +36,39 @@ public class ActionProgress implements Comparable<ActionProgress> {
 		return episode;
 	}
 
+	void updateEpisode(EpisodeDTO current) {
+		episode = current;
+	}
+
 	public EpisodeStateEnum getState() {
 		return state;
 	}
 
 	public void setState(final EpisodeStateEnum state) {
+		if (state != EpisodeStateEnum.STOPPED && state != EpisodeStateEnum.TO_MANY_FAILED) {
+			exportOnly = state != null && state != EpisodeStateEnum.TO_DOWNLOAD
+					&& (state.isExport() || state == EpisodeStateEnum.DOWNLOADED);
+		}
 		this.state = state;
 	}
 
+	public boolean restartExportOnly() {
+		return exportOnly;
+	}
+
+	public EpisodeIdentity getIdentity() {
+		return identity;
+	}
+
 	public String getProgress() {
-		return processHolder.getProgression();
+		return processHolder == null ? null : processHolder.getProgression();
 	}
 
 	@Override
 	public int compareTo(final ActionProgress o) {
 		int ret = state.compareTo(o.state);
 		if (ret == 0) {
-			if (ret == 0) {
-				ret = o.episode.compareTo(episode);
-			}
+			ret = EPISODE_ORDER.compare(episode, o.episode);
 		}
 		return ret;
 	}
@@ -53,14 +77,14 @@ public class ActionProgress implements Comparable<ActionProgress> {
 	public boolean equals(final Object obj) {
 		boolean ret = false;
 		if (obj instanceof ActionProgress) {
-			ret = getEpisode().equals(((ActionProgress) obj).getEpisode());
+			ret = identity.equals(((ActionProgress) obj).identity);
 		}
 		return ret;
 	}
 
 	@Override
 	public int hashCode() {
-		return getEpisode().hashCode();
+		return identity.hashCode();
 	}
 
 	@Override
