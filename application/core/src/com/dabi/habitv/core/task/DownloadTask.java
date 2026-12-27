@@ -175,9 +175,11 @@ public class DownloadTask extends AbstractEpisodeTask {
 			downloader = DownloadUtils
 					.getDownloader(downloadParam, downloaders);
 		}
-		holder = downloader.download(downloadParam, downloaders);
+		final ProcessHolder candidate = downloader.download(downloadParam, downloaders);
 		try {
-			work.configure(holder);
+			work.configure(candidate);
+			// A rejected mode must not replace the previous resume inventory on failure.
+			holder = candidate;
 		} catch (IOException e) {
 			throw new TechnicalException(e);
 		}

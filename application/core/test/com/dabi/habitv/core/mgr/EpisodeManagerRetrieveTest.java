@@ -1051,13 +1051,14 @@ public class EpisodeManagerRetrieveTest {
 				}
 				class HttpTransfer extends MockProcessHolder implements com.dabi.habitv.api.plugin.holder.ResumableProcess {
 					long offset;
-					public boolean usesPartFiles() { return true; }
+					// Reject the third attempt before start. The next one must reuse the same bytes.
+					public boolean usesPartFiles() { return outputs.size() != 3; }
 					public boolean allowsResume() { return true; }
 					public void resumeFrom(int fragments, long bytes) { offset = bytes; }
 					public void start() {
 						try {
 							Path partial = Path.of(output + ".part");
-							if (outputs.size() == 3 && offset == 5) {
+							if (outputs.size() == 4 && offset == 5) {
 								Files.move(partial, Path.of(output));
 								return;
 							}
@@ -1079,11 +1080,11 @@ public class EpisodeManagerRetrieveTest {
 				completions.add(event.getState());
 			}
 		});
-		for (int i = 0; i < 3; i++) {
+		for (int i = 0; i < 4; i++) {
 			manager.restart(item, false);
 			awaitAllDone();
 		}
-		assertEquals(3, outputs.size());
+		assertEquals(4, outputs.size());
 		assertEquals(1, outputs.stream().distinct().count());
 		assertEquals("saved", Files.readString(Path.of(path, "one.mp4")));
 		var other = episode("provider", "second", "two");
