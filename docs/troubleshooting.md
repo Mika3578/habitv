@@ -35,7 +35,7 @@ Vulnerabilities: [`../SECURITY.md`](../SECURITY.md).
 
 ## Existing download destination
 
-The episode list reports “Vidéo déjà présente” when the expected file
+The episode list reports â€œVidÃ©o dÃ©jÃ  prÃ©senteâ€ when the expected file
 already exists. Automatic downloads also skip an existing file. This
 protects empty and damaged files too. HabiTV does not decode them to
 check their contents. Move a suspect file aside and check the download
