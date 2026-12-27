@@ -55,7 +55,9 @@ The build context excludes local agent data and Git metadata.
 ```bash
 docker build -t habitv-console .
 docker run --rm habitv-console -lp
-docker run --rm -v "$PWD/plugins:/app/plugins" habitv-console -lp
+plugin_dir="$(mktemp -d)"
+docker build --target smoke-plugin --output "type=local,dest=$plugin_dir" .
+docker run --rm --network none -v "$plugin_dir:/app/plugins:ro" habitv-console -lp
 ```
 
 Native installers (opt-in profiles):

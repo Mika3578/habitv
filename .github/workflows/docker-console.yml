@@ -30,9 +30,14 @@ jobs:
       - name: Build console image
         run: |
           mkdir -p agent_space
-          touch agent_space/context-probe
+          touch agent_space/context-probe application/core/probe.index application/core/testGrabConfig.xml
           docker build --target build -t habitv-console:build .
-          docker run --rm --network none habitv-console:build sh -ec 'test ! -e agent_space/context-probe && test ! -e .git'
+          docker run --rm --network none habitv-console:build sh -ec '
+            test ! -e agent_space/context-probe
+            test ! -e application/core/probe.index
+            test ! -e application/core/testGrabConfig.xml
+            test ! -e .git
+          '
           docker build -t habitv-console:ci .
           docker build --target smoke-plugin --output "type=local,dest=$RUNNER_TEMP/smoke-plugins" .
 
