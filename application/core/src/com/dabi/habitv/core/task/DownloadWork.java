@@ -29,13 +29,13 @@ public final class DownloadWork {
 			"(?:" + STREAM + ")?[.]tmp(?:" + STREAM + ")?(?:" + EXTENSION + ")?"
 			+ "(?:[.]part|[.]ytdl|(?:[.]part)?-Frag\\d+(?:[.]part)?)?");
 
-	private record Stamp(long size, FileTime modified, Object key) {
+	private record Stamp(long size, FileTime modified, Object key, String content) {
 		static Stamp read(Path file) throws IOException {
 			var attrs = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
 			if (!attrs.isRegularFile()) {
 				throw new IOException("Unexpected temporary file type");
 			}
-			return new Stamp(attrs.size(), attrs.lastModifiedTime(), attrs.fileKey());
+			return new Stamp(attrs.size(), attrs.lastModifiedTime(), attrs.fileKey(), PausedTransfers.contentDigest(file));
 		}
 	}
 
@@ -262,7 +262,9 @@ public final class DownloadWork {
 
 	Checkpoint checkpoint() throws IOException {
 		if (output == null || !resumable || exportPath != null || !unchanged()) {
-			return null;
+			// A paused item is still on hold even if no fragment can be reused.
+			String hold = output == null && restoredSettings == null && exportPath == null ? "queued" : "unverified";
+			return new Checkpoint(null, hold, null, null, false, false, null, 0, 0);
 		}
 		String token = output.substring(destination.length() + 1,
 				output.length() - DownloadOutputResolver.TMP_SUFFIX.length());
@@ -273,6 +275,12 @@ public final class DownloadWork {
 	}
 
 	static DownloadWork restore(String target, Checkpoint state) throws IOException {
+		if ("queued".equals(state.token())) {
+			return new DownloadWork();
+		}
+		if ("unverified".equals(state.token())) {
+			return unverified();
+		}
 		if (!PausedTransfers.digest(target).equals(state.target()) || state.token() == null
 				|| !java.util.UUID.fromString(state.token()).toString().equals(state.token())
 				|| state.settings() == null || state.bytes() <= 0 || state.fragments() < 0) {
@@ -309,6 +317,9 @@ public final class DownloadWork {
 	}
 
 	public String pauseInfo() {
+		if ("".equals(restoredSettings)) {
+			return "unverified";
+		}
 		if (exportPath != null) {
 			return "";
 		}

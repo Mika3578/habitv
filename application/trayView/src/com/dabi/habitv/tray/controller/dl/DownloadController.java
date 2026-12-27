@@ -151,7 +151,7 @@ public class DownloadController extends BaseController implements
 		contextMenu.getItems().add(menuItemOpenIndex);
 
 		final var paused = actionProgressList.stream()
-				.filter(row -> row.getState() == EpisodeStateEnum.STOPPED).toList();
+				.filter(row -> row.getState() == EpisodeStateEnum.STOPPED && !"unverified".equals(row.getInfo())).toList();
 		if (!paused.isEmpty()) {
 			MenuItem resume = new MenuItem("Reprendre");
 			resume.setOnAction(event -> {
@@ -425,7 +425,9 @@ public class DownloadController extends BaseController implements
 				if (event.getState() == EpisodeStateEnum.STOPPED && event.getException() != null
 						&& !(event.getException() instanceof ExecutorStoppedException)
 						&& !"download".equals(event.getOperation())) {
-					com.dabi.habitv.tray.Popin.error("Suppression incomplète. Vérifiez les fichiers temporaires.");
+					com.dabi.habitv.tray.Popin.error("pause-save-failed".equals(event.getOperation())
+							? "Pause non enregistrée pour le prochain démarrage."
+							: "Suppression incomplète. Vérifiez les fichiers temporaires.");
 				}
 				if (event.getState() == EpisodeStateEnum.EXPORT_FAILED) {
 					retryExportButton.setVisible(true);

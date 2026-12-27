@@ -28,6 +28,9 @@ public final class DownloadProgressFormatter {
 	}
 
 	public static String pauseLabel(String info) {
+		if ("unverified".equals(info)) {
+			return "Reprise indisponible · Supprimer puis relancer";
+		}
 		if (info != null && info.startsWith("fragments:")) {
 			return "En pause · " + info.substring(10) + " frag.";
 		}

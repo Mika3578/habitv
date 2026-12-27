@@ -744,7 +744,7 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 			checkpoints.save(identity, work);
 		} catch (java.io.IOException e) {
 			LOG.warn("Could not save pause for next launch", e);
-			retreivePublisher.addNews(new RetreiveEvent(episode, EpisodeStateEnum.STOPPED, e, work.pauseInfo()));
+			retreivePublisher.addNews(new RetreiveEvent(episode, EpisodeStateEnum.STOPPED, e, "pause-save-failed"));
 			return;
 		}
 		retreivePublisher.addNews(new RetreiveEvent(episode, EpisodeStateEnum.STOPPED, work.pauseInfo()));

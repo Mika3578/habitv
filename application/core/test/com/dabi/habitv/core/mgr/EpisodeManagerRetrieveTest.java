@@ -109,6 +109,22 @@ public class EpisodeManagerRetrieveTest {
 	}
 
 	@Test
+	public void refreshRestoresOnePausedRowWithoutLaunchingAWorker() throws Exception {
+		var item = episode("provider", "paused-id", "title");
+		var store = new com.dabi.habitv.core.task.PausedTransfers(directory.getRoot().getAbsolutePath());
+		var identity = com.dabi.habitv.core.task.EpisodeIdentity.fromEpisode(item);
+		store.save(identity, new com.dabi.habitv.core.task.DownloadWork());
+		var states = new CopyOnWriteArrayList<EpisodeStateEnum>();
+		manager.getRetreivePublisher().attach(event -> states.add(event.getState()));
+		assertTrue(manager.restorePaused(item));
+		assertTrue(manager.restorePaused(item));
+		assertEquals(EnqueueSkipReason.ALREADY_PAUSED, skipReason(item, false));
+		assertEquals(List.of(EpisodeStateEnum.STOPPED), states);
+		assertTrue(manager.discardPaused(item));
+		assertFalse(store.contains(identity));
+	}
+
+	@Test
 	public void admitsIdenticalIdsFromDifferentProviders() throws Exception {
 		assertBothAdmitted(episode("first", "id", "title"), episode("second", "id", "title"));
 	}

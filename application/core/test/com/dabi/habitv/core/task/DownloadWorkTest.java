@@ -76,6 +76,33 @@ public class DownloadWorkTest {
 	}
 
 	@Test
+	public void queuedPauseRemainsOnHoldWithoutFiles() throws Exception {
+		var identity = new EpisodeIdentity("provider", "category", "id", "title");
+		var store = new PausedTransfers(temp.getRoot().getPath());
+		store.save(identity, work);
+		assertTrue(store.contains(identity));
+		assertNotNull(store.load(identity, target()));
+		store.save(identity, DownloadWork.unverified());
+		assertEquals("unverified", store.load(identity, target()).pauseInfo());
+	}
+
+	@Test
+	public void sameSizeReplacementWithPreservedTimeCannotBeResumedOrDeleted() throws Exception {
+		var identity = new EpisodeIdentity("provider", "category", "id", "title");
+		var store = new PausedTransfers(temp.getRoot().getPath());
+		Path data = Path.of(pause(true, "4") + ".part");
+		store.save(identity, work);
+		var restored = store.load(identity, target());
+		var time = Files.getLastModifiedTime(data);
+		Files.writeString(data, "diff");
+		Files.setLastModifiedTime(data, time);
+		assertThrows(IOException.class, () -> store.load(identity, target()));
+		assertThrows(IOException.class, () -> restored.prepare(target(), Map.of()));
+		assertThrows(IOException.class, restored::discard);
+		assertEquals("diff", Files.readString(data));
+	}
+
+	@Test
 	public void checkpointRefusesChangedFilesAndDifferentDestination() throws Exception {
 		var identity = new EpisodeIdentity("provider", "category", "id", "title");
 		var store = new PausedTransfers(temp.getRoot().getPath());

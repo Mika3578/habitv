@@ -29,6 +29,16 @@ public final class PausedTransfers {
 		}
 	}
 
+	static String contentDigest(Path file) throws IOException {
+		try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+			MessageDigest digest = MessageDigest.getInstance("SHA-256");
+			new java.security.DigestInputStream(input, digest).transferTo(java.io.OutputStream.nullOutputStream());
+			return HexFormat.of().formatHex(digest.digest());
+		} catch (NoSuchAlgorithmException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
 	private Path file(EpisodeIdentity episode) throws IOException {
 		if (Files.isSymbolicLink(directory)) {
 			throw new IOException("Invalid pause directory");
@@ -40,10 +50,6 @@ public final class PausedTransfers {
 
 	public void save(EpisodeIdentity episode, DownloadWork work) throws IOException {
 		DownloadWork.Checkpoint state = work.checkpoint();
-		if (state == null) {
-			forget(episode);
-			return;
-		}
 		Path path = file(episode);
 		Files.createDirectories(directory);
 		Path temp = Files.createTempFile(directory, "pause-", ".pending");
@@ -56,7 +62,8 @@ public final class PausedTransfers {
 	}
 
 	public boolean contains(EpisodeIdentity episode) throws IOException {
-		return Files.isRegularFile(file(episode), LinkOption.NOFOLLOW_LINKS);
+		return Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)
+				&& Files.isRegularFile(file(episode), LinkOption.NOFOLLOW_LINKS);
 	}
 
 	public DownloadWork load(EpisodeIdentity episode, String target) throws IOException {
@@ -68,6 +75,8 @@ public final class PausedTransfers {
 	}
 
 	public void forget(EpisodeIdentity episode) throws IOException {
-		Files.deleteIfExists(file(episode));
+		if (contains(episode)) {
+			Files.deleteIfExists(file(episode));
+		}
 	}
 }
