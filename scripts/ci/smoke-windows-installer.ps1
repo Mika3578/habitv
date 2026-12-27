@@ -33,17 +33,29 @@ try {
         Start-Sleep -Seconds 1
         $gui.Refresh()
         if ($gui.HasExited) { throw "GUI exited early with code $($gui.ExitCode)" }
-        if ($gui.MainWindowTitle -eq 'habiTv' -and $gui.Responding) {
+        # The native launcher can delegate to another process in the installation.
+        $windows = @(Get-Process -Name habiTv -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -eq $launcher })
+        $window = $windows | Where-Object { $_.MainWindowTitle -eq 'habiTv' -and $_.Responding } |
+            Select-Object -First 1
+        if ($window) {
             $ready = $true
             break
         }
+        if ($i % 15 -eq 0) {
+            $windows | Select-Object Id, MainWindowTitle, Responding | Format-Table
+        }
     }
-    if (!$ready) { throw 'No responsive HabiTV window.' }
-    $jvm = $gui.Modules | Where-Object ModuleName -eq 'jvm.dll'
+    if (!$ready) {
+        Get-Content "$homeDir\habitv\habiTv.log" -Tail 30 -ErrorAction SilentlyContinue
+        throw 'No responsive HabiTV window.'
+    }
+    $jvm = $window.Modules | Where-Object ModuleName -eq 'jvm.dll'
     if ($jvm.FileName -ne (Join-Path $runtime 'bin\server\jvm.dll')) { throw 'Unexpected JVM.' }
     Write-Output 'HabiTV window responded using the installed JVM.'
 } finally {
-    if (!$gui.HasExited) { Stop-Process -Id $gui.Id }
+    Get-Process -Name habiTv -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -eq $launcher } | Stop-Process -ErrorAction SilentlyContinue
 }
 & $python scripts/ci/smoke-download.py $plugin[0].FullName $launcher
 if ($LASTEXITCODE) { throw 'Offline download failed.' }

@@ -52,10 +52,14 @@ def smoke(command, plugin, home):
             try:
                 for _ in range(120):
                     files = list((home / "Downloads").rglob("*.mp4"))
-                    if any(f.read_bytes() == fixture() for f in files):
+                    matched = any(f.read_bytes() == fixture() for f in files)
+                    status = process.poll()
+                    if status not in (None, 0):
+                        raise RuntimeError(f"Launcher failed with status {status}")
+                    if matched:
                         print("Verified local curl download byte for byte")
                         return
-                    if process.poll() is not None:
+                    if status is not None:
                         break
                     time.sleep(0.5)
                 raise RuntimeError("No matching finished transfer")
