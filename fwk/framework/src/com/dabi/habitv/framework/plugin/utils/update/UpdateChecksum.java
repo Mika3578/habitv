@@ -9,9 +9,9 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Locale;
 
 /**
- * Verifies optional update-manifest checksums.
+ * Verifies update-manifest checksums.
  * <p>
- * Publishers should set the optional manifest field to a SHA-256 hex digest of
+ * Publishers must set the manifest field to a SHA-256 hex digest of
  * the artifact bytes (64 lowercase or uppercase hex characters). A
  * {@code sha256:} prefix is accepted for clarity.
  */
@@ -23,13 +23,12 @@ public final class UpdateChecksum {
 	}
 
 	/**
-	 * @return {@code true} when {@code expectedChecksum} is null/blank (best-effort
-	 *         mode) or matches the SHA-256 digest of {@code file}
+	 * @return {@code true} only when the supplied SHA-256 digest matches the file
 	 */
 	public static boolean matches(final Path file, final String expectedChecksum) throws IOException {
 		final String normalizedExpected = normalizeExpected(expectedChecksum);
 		if (normalizedExpected == null) {
-			return true;
+			return false;
 		}
 		final String actual = sha256Hex(file);
 		return normalizedExpected.equalsIgnoreCase(actual);

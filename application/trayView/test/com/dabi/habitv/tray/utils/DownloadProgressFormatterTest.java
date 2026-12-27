@@ -6,8 +6,12 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import com.dabi.habitv.api.plugin.dto.CategoryDTO;
+import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
 import com.dabi.habitv.api.plugin.holder.DownloadProgressSnapshot;
 import com.dabi.habitv.api.plugin.holder.DownloadStage;
+import com.dabi.habitv.core.event.EpisodeStateEnum;
+import com.dabi.habitv.tray.model.ActionProgress;
 
 public class DownloadProgressFormatterTest {
 
@@ -74,5 +78,22 @@ public class DownloadProgressFormatterTest {
 		assertTrue(tooltip.contains("11,4 %"));
 		assertTrue(tooltip.contains("Mo/s"));
 		assertTrue(tooltip.contains("Temps restant : 00:18"));
+	}
+
+	@Test
+	public void distinguishesPauseFromRestart() {
+		assertEquals("En pause", DownloadProgressFormatter.pauseLabel(""));
+		assertEquals("En pause · 4 frag.", DownloadProgressFormatter.pauseLabel("fragments:4"));
+		assertEquals("En pause · reprise à zéro", DownloadProgressFormatter.pauseLabel("restart"));
+	}
+
+	@Test
+	public void queuedExportWithoutProcessHolderDoesNotReadProgress() {
+		final EpisodeDTO episode = new EpisodeDTO(new CategoryDTO("provider", "show", "category", "mp4"), "title",
+				"id");
+		final ActionProgress queuedExport = new ActionProgress(episode, EpisodeStateEnum.TO_EXPORT, "", null);
+		final DownloadProgressSnapshot snapshot = DownloadProgressFormatter.resolveSnapshot(queuedExport);
+		assertEquals(DownloadStage.QUEUED, snapshot.getStage());
+		assertTrue(snapshot.isIndeterminate());
 	}
 }

@@ -81,6 +81,12 @@ public class WindowController {
 	private ProgressIndicator searchCategoryProgress;
 
 	@FXML
+	private Label searchCategoryStatus;
+
+	@FXML
+	private Label episodeSelectionHint;
+
+	@FXML
 	private Tab toDownloadTab;
 
 	@FXML
@@ -235,10 +241,11 @@ public class WindowController {
 			downloadController.init(controller, manager, primaryStage);
 
 			ToDownloadController toDlController = new ToDownloadController(
-					searchCategoryProgress, refreshCategoryButton,
+					searchCategoryProgress, searchCategoryStatus, refreshCategoryButton,
 					cleanCategoryButton, toDLTree, indicationText,
 					episodeTableView, downloadSelectedButton,
-					selectAllEpisodesButton, clearSelectionButton, episodeFilter,
+					selectAllEpisodesButton, clearSelectionButton, episodeSelectionHint,
+					episodeFilter,
 					categoryFilter, applySavedFilters, filterTypeChoice,
 					addFilterButton, currentFilterVBox);
 			toDlController.init(controller, manager, primaryStage);
