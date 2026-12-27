@@ -204,6 +204,9 @@ else
   if ! grep -qF "validate-pr-public-body" "$pr_review_skill"; then
     fail "pr-review skill must reference validate-pr-public-body scripts"
   fi
+  if ! grep -qF "validate-pr-public-git-text" "$pr_review_skill"; then
+    fail "pr-review skill must reference validate-pr-public-git-text Ready gate"
+  fi
   if ! grep -qF "READY_GATE" "$pr_review_skill"; then
     fail "pr-review skill must document READY_GATE orchestration"
   fi
@@ -225,12 +228,26 @@ else
 fi
 
 for script in scripts/validate-pr-public-body.sh scripts/validate-pr-public-body.ps1 \
+  scripts/validate-pr-public-git-text.sh scripts/validate-pr-public-git-text.ps1 \
   scripts/pr-gh-snapshot.sh scripts/pr-gh-snapshot.ps1 \
   scripts/pr-classify-review-sources.sh scripts/pr-classify-review-sources.ps1; do
   if [[ ! -f "$script" ]]; then
     fail "missing PR orchestration script: $script"
   fi
 done
+
+if [[ ! -f .githooks/commit-msg ]]; then
+  fail "missing local commit-msg hook: .githooks/commit-msg"
+fi
+
+public_git_skill=".agents/skills/public-git-text/SKILL.md"
+if [[ ! -f "$public_git_skill" ]]; then
+  fail "missing public-git-text skill: $public_git_skill"
+elif ! grep -qF "validate-pr-public-git-text" "$public_git_skill"; then
+  fail "public-git-text skill must reference validate-pr-public-git-text"
+elif ! grep -qF "core.hooksPath .githooks" "$public_git_skill"; then
+  fail "public-git-text skill must document core.hooksPath .githooks"
+fi
 
 if [[ ! -f scripts/test-branch-policy-hook.sh ]]; then
   fail "missing branch policy hook test script"
