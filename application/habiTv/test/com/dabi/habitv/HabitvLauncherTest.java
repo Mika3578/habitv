@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.lang.module.ModuleFinder;
 import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -57,6 +58,28 @@ public class HabitvLauncherTest {
 		final File javafxDir = temporaryFolder.newFolder(HabitvLauncher.JAVAFX_DIR_NAME);
 		assertTrue(new File(javafxDir, "javafx-base-21-win.jar").createNewFile());
 		assertEquals(javafxDir, HabitvLauncher.findJavaFxDirectory(temporaryFolder.getRoot()));
+	}
+
+	@Test
+	public void findJavaFxDirectoryDetectsSdkJars() throws IOException {
+		final File javafxDir = temporaryFolder.newFolder(HabitvLauncher.JAVAFX_DIR_NAME);
+		assertTrue(new File(javafxDir, "javafx.controls.jar").createNewFile());
+		assertEquals(javafxDir, HabitvLauncher.findJavaFxDirectory(temporaryFolder.getRoot()));
+	}
+
+	@Test
+	public void missingJavaFxFailsHeadlessLaunch() throws Exception {
+		final File bin = new File(System.getProperty("java.home"), "bin");
+		final String java = new File(bin, File.separatorChar == '\\' ? "java.exe" : "java").getAbsolutePath();
+		final String classpath = Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator))
+				.filter(path -> !new File(path).getName().startsWith("javafx-"))
+				.collect(Collectors.joining(File.pathSeparator));
+		final Process process = new ProcessBuilder(java, "--limit-modules", "java.se,jdk.unsupported",
+				"-Djava.awt.headless=true", "-Dhabitv.bootstrapped=true", "-cp", classpath,
+				HabitvLauncher.class.getName()).redirectErrorStream(true).start();
+		final String output = new String(process.getInputStream().readAllBytes());
+		assertTrue(output, process.waitFor() != 0);
+		assertTrue(output, output.contains("JavaFX runtime is missing."));
 	}
 
 	@Test

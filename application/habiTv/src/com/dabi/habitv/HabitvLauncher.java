@@ -81,7 +81,7 @@ public class HabitvLauncher {
 		}
 		for (final File file : files) {
 			final String name = file.getName();
-			if (file.isFile() && name.startsWith("javafx-") && name.endsWith(".jar")) {
+			if (file.isFile() && (name.startsWith("javafx-") || name.startsWith("javafx.")) && name.endsWith(".jar")) {
 				return javafxDir;
 			}
 		}
@@ -136,7 +136,7 @@ public class HabitvLauncher {
 		}
 		final File launcher = findJavaLauncher();
 		final List<String> command = buildRelaunchCommand(launcher, javafxDir, applicationJar, args);
-		final int exitCode = runRelaunch(command, applicationJar.getParentFile());
+		final int exitCode = runRelaunch(command, null);
 		if (exitCode != 0) {
 			System.exit(exitCode);
 		}
@@ -145,6 +145,10 @@ public class HabitvLauncher {
 	static int runRelaunch(final List<String> command, final File workingDirectory)
 			throws IOException, InterruptedException {
 		final ProcessBuilder processBuilder = new ProcessBuilder(command);
+		final String apiKey = System.getProperty("habitv.youtube.apiKey");
+		if (apiKey != null && !apiKey.isBlank()) {
+			processBuilder.environment().put("HABITV_YOUTUBE_API_KEY", apiKey);
+		}
 		if (workingDirectory != null) {
 			processBuilder.directory(workingDirectory);
 		}
@@ -170,6 +174,7 @@ public class HabitvLauncher {
 		if (!GraphicsEnvironment.isHeadless()) {
 			JOptionPane.showMessageDialog(null, message, "habiTv", JOptionPane.ERROR_MESSAGE);
 		}
+		throw new IllegalStateException(message);
 	}
 
 }
