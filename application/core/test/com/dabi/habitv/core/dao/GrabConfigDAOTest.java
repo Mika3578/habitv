@@ -41,10 +41,10 @@ public class GrabConfigDAOTest {
 	private static final String PUBLIC_ROOT_NAME = "Pages publiques (france.tv)";
 
 	private static final List<String> EXPECTED_PUBLIC_HUB_ORDER = Arrays.asList("Sport", "Franceinfo", "Arte",
-			"TV5 Monde Plus", "France 24", "INA", "LCP", "Public Sénat", "Mieux");
+			"TV5 Monde Plus", "France 24", "INA", "LCP", "Public SÃ©nat", "Mieux");
 
 	private static final List<String> STALE_PUBLIC_HUB_ORDER = Arrays.asList("Sport", "Franceinfo", "TV5 Monde Plus",
-			"France 24", "Public Sénat", "Mieux", "LCP", "Arte", "INA");
+			"France 24", "Public SÃ©nat", "Mieux", "LCP", "Arte", "INA");
 
 	@BeforeClass
 	public static void setUpBeforeClass() throws Exception {
@@ -100,7 +100,9 @@ public class GrabConfigDAOTest {
 		assertNotNull(restored);
 		assertEquals(StatusEnum.FAILED, restored.getState());
 		assertTrue(restored.hasSelectedSubCategory());
+		show.setSelected(false);
 		dao.updateGrabConfig(Map.of("news", original));
+		assertTrue(dao.load(LoadModeEnum.ALL).get("news").hasSelectedSubCategory());
 		assertEquals(StatusEnum.EXIST, dao.load(LoadModeEnum.ALL).get("news").getState());
 	}
 
@@ -178,19 +180,19 @@ public class GrabConfigDAOTest {
 		assertEquals(EXPECTED_PUBLIC_HUB_ORDER, categoryNames(mergedPublicRoot.getSubCategories()));
 
 		assertEquals("Roland-Garros", findChild(findChild(mergedPublicRoot, "Sport"), "Roland-Garros").getName());
-		assertEquals("L'info s'éclaire",
-				findChild(findChild(mergedPublicRoot, "Franceinfo"), "L'info s'éclaire").getName());
+		assertEquals("L'info s'Ã©claire",
+				findChild(findChild(mergedPublicRoot, "Franceinfo"), "L'info s'Ã©claire").getName());
 		assertEquals("Arte Journal", findChild(findChild(mergedPublicRoot, "Arte"), "Arte Journal").getName());
 		assertEquals("Le journal de TV5MONDE",
 				findChild(findChild(mergedPublicRoot, "TV5 Monde Plus"), "Le journal de TV5MONDE").getName());
-		assertEquals("L'invité de l'économie",
-				findChild(findChild(mergedPublicRoot, "France 24"), "L'invité de l'économie").getName());
-		assertEquals("L'INA éclaire l'actu",
-				findChild(findChild(mergedPublicRoot, "INA"), "L'INA éclaire l'actu").getName());
+		assertEquals("L'invitÃ© de l'Ã©conomie",
+				findChild(findChild(mergedPublicRoot, "France 24"), "L'invitÃ© de l'Ã©conomie").getName());
+		assertEquals("L'INA Ã©claire l'actu",
+				findChild(findChild(mergedPublicRoot, "INA"), "L'INA Ã©claire l'actu").getName());
 		assertEquals("Questions au Gouvernement",
 				findChild(findChild(mergedPublicRoot, "LCP"), "Questions au Gouvernement").getName());
-		assertEquals("Public Sénat L'invité",
-				findChild(findChild(mergedPublicRoot, "Public Sénat"), "Public Sénat L'invité").getName());
+		assertEquals("Public SÃ©nat L'invitÃ©",
+				findChild(findChild(mergedPublicRoot, "Public SÃ©nat"), "Public SÃ©nat L'invitÃ©").getName());
 		assertEquals("Mieux consommer",
 				findChild(findChild(mergedPublicRoot, "Mieux"), "Mieux consommer").getName());
 
@@ -293,19 +295,19 @@ public class GrabConfigDAOTest {
 		publicRoot.addSubCategory(buildPublicHub("Sport", "https://www.france.tv/sport/", order++,
 				downloadableChild("Roland-Garros", "https://www.france.tv/sport/tennis/roland-garros/")));
 		publicRoot.addSubCategory(buildPublicHub("Franceinfo", "https://www.france.tv/franceinfo/", order++,
-				downloadableChild("L'info s'éclaire", "https://www.france.tv/franceinfo/l-info-s-eclaire/")));
+				downloadableChild("L'info s'Ã©claire", "https://www.france.tv/franceinfo/l-info-s-eclaire/")));
 		publicRoot.addSubCategory(buildPublicHub("Arte", "https://www.france.tv/arte/", order++,
 				downloadableChild("Arte Journal", "https://www.france.tv/arte/arte-journal/")));
 		publicRoot.addSubCategory(buildPublicHub("TV5 Monde Plus", "https://www.france.tv/tv5-monde/", order++,
 				downloadableChild("Le journal de TV5MONDE", "https://www.france.tv/tv5-monde/le-journal-de-tv5monde/")));
 		publicRoot.addSubCategory(buildPublicHub("France 24", "https://www.france.tv/france-24/", order++,
-				downloadableChild("L'invité de l'économie", "https://www.france.tv/france-24/l-invite-de-l-economie/")));
+				downloadableChild("L'invitÃ© de l'Ã©conomie", "https://www.france.tv/france-24/l-invite-de-l-economie/")));
 		publicRoot.addSubCategory(buildPublicHub("INA", "https://www.france.tv/ina/", order++,
-				downloadableChild("L'INA éclaire l'actu", "https://www.france.tv/ina/l-ina-eclaire-l-actu/")));
+				downloadableChild("L'INA Ã©claire l'actu", "https://www.france.tv/ina/l-ina-eclaire-l-actu/")));
 		publicRoot.addSubCategory(buildPublicHub("LCP", "https://www.france.tv/lcp/", order++,
 				downloadableChild("Questions au Gouvernement", "https://www.france.tv/lcp/questions-au-gouvernement/")));
-		publicRoot.addSubCategory(buildPublicHub("Public Sénat", "https://www.france.tv/public-senat/", order++,
-				downloadableChild("Public Sénat L'invité", "https://www.france.tv/public-senat/public-senat-l-invite/")));
+		publicRoot.addSubCategory(buildPublicHub("Public SÃ©nat", "https://www.france.tv/public-senat/", order++,
+				downloadableChild("Public SÃ©nat L'invitÃ©", "https://www.france.tv/public-senat/public-senat-l-invite/")));
 		publicRoot.addSubCategory(buildPublicHub("Mieux", "https://www.france.tv/mieux/", order++,
 				downloadableChild("Mieux consommer", "https://www.france.tv/mieux/mieux-consommer/")));
 		return publicRoot;
