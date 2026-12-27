@@ -20,7 +20,7 @@ concurrency:
 jobs:
   macos-jpackage-artifact:
     name: macos-jpackage-artifact
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - name: Checkout
