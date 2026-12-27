@@ -230,6 +230,29 @@ public class DownloadWorkTest {
 	}
 
 	@Test
+	public void lockedEmptyStubDoesNotHideSplitPartial() throws Exception {
+		org.junit.Assume.assumeTrue(java.io.File.separatorChar == '\\');
+		String output = work.prepare(target(), Map.of());
+		Path stub = Files.createFile(Path.of(output));
+		Files.writeString(Path.of(output + ".f137.mp4"), "video");
+		Files.writeString(Path.of(output + ".f140.m4a.part"), "audio");
+		try (var channel = java.nio.channels.FileChannel.open(stub, java.nio.file.StandardOpenOption.READ,
+				com.sun.nio.file.ExtendedOpenOption.NOSHARE_DELETE)) {
+			work.capture(new Transfer(true));
+			assertTrue(Files.exists(stub));
+			assertEquals(output, work.prepare(target(), Map.of()));
+			Transfer transfer = new Transfer(true);
+			work.configure(transfer);
+			assertEquals(5, transfer.bytes);
+		}
+		Files.delete(stub);
+		assertEquals(output, work.prepare(target(), Map.of()));
+		Files.writeString(stub, "replacement");
+		assertNotEquals(output, work.prepare(target(), Map.of()));
+		assertEquals("replacement", Files.readString(stub));
+	}
+
+	@Test
 	public void stoppedAttemptDropsEmptyDebrisWithoutTouchingOtherWork() throws Exception {
 		String output = work.prepare(target(), Map.of());
 		String active = new DownloadWork().prepare(target(), Map.of());

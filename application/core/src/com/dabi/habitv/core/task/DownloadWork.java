@@ -171,7 +171,8 @@ public final class DownloadWork {
 			state = checkpoints.getFirst();
 		}
 		final Path track = journalTrack(state);
-		if (!track.equals(work) && (owned.containsKey(work) || owned.containsKey(Path.of(work + ".mp4")))) {
+		if (!track.equals(work) && ((owned.containsKey(work) && !isEmptyStub(work, owned))
+				|| owned.containsKey(Path.of(work + ".mp4")))) {
 			return;
 		}
 		final Path data = partFiles ? Path.of(track + ".part") : track;
@@ -247,7 +248,7 @@ public final class DownloadWork {
 			String suffix = file.getFileName().toString().substring(prefix.length());
 			// A nonempty product may be the only copy left after a failed publish.
 			// A bare work file with a journal may still belong to a no-part transfer.
-			boolean emptyStub = file.equals(work) && !snapshot.containsKey(Path.of(work + ".ytdl"));
+			boolean emptyStub = file.equals(work) && isEmptyStub(work, snapshot);
 			if (entry.getValue().size() == 0 && (emptyStub || MUX.matcher(suffix).matches())) {
 				debris.put(file, entry.getValue());
 			}
@@ -256,10 +257,22 @@ public final class DownloadWork {
 		snapshot.keySet().removeAll(debris.keySet());
 	}
 
+	private static boolean isEmptyStub(Path work, Map<Path, Stamp> files) {
+		Stamp stamp = files.get(work);
+		return stamp != null && stamp.size() == 0 && !files.containsKey(Path.of(work + ".ytdl"));
+	}
+
 	private boolean unchanged() throws IOException {
 		// An unexpected new output could cause yt-dlp to skip the transfer.
 		// Compare without adopting any files added after the pause.
-		return owned.equals(inventory(Path.of(output).toAbsolutePath()));
+		Path work = Path.of(output).toAbsolutePath();
+		var current = inventory(work);
+		// A locked empty stub can disappear once the original handle closes.
+		// Keep comparing its stamp while present. Never adopt a replacement.
+		if (isEmptyStub(work, owned) && !current.containsKey(work) && Files.notExists(work, LinkOption.NOFOLLOW_LINKS)) {
+			owned.remove(work);
+		}
+		return owned.equals(current);
 	}
 
 	public String pauseInfo() {
