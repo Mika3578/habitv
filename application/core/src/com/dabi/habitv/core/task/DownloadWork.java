@@ -52,6 +52,15 @@ public final class DownloadWork {
 	private long bytes;
 	private List<Integer> exportPath;
 	private String restoredSettings;
+	private Runnable resumeAccepted;
+
+	public boolean needsResumeValidation() {
+		return resumable && exportPath == null;
+	}
+
+	public void onResumeAccepted(Runnable action) {
+		resumeAccepted = action;
+	}
 	private String exportTarget;
 	private String exportPlan;
 
@@ -132,6 +141,10 @@ public final class DownloadWork {
 				}
 			}
 			process.resumeFrom(fragments, bytes);
+		}
+		if (resumeAccepted != null) {
+			resumeAccepted.run();
+			resumeAccepted = null;
 		}
 	}
 

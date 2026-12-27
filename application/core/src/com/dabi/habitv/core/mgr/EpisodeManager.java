@@ -399,9 +399,13 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 
 		final boolean wasPaused = paused.containsKey(identity);
 		final DownloadWork previous = wasPaused ? paused.remove(identity) : failedWork.remove(identity);
+		final boolean deferred = wasPaused && previous != null && previous.needsResumeValidation();
 		boolean submitted = false;
 		try {
 			if (previous != null) {
+				if (deferred) {
+					previous.onResumeAccepted(() -> forgetCheckpoint(identity));
+				}
 				retreiveTask.resume(previous);
 			}
 			retreiveTask.setListener(new TaskListener() {
@@ -441,7 +445,7 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 			if (submitted) {
 				// A later export failure must not restore the already consumed pause.
 				// Cancellation will publish a fresh checkpoint under this same lock.
-				if (wasPaused) {
+				if (wasPaused && !deferred) {
 					forgetCheckpoint(identity);
 				}
 				retrieveCycleActive = true;

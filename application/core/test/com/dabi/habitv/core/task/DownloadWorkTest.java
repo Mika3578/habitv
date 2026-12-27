@@ -65,8 +65,16 @@ public class DownloadWorkTest {
 		}
 		var restarted = new PausedTransfers(temp.getRoot().getPath());
 		var restored = restarted.load(identity, target());
+		var accepted = new java.util.concurrent.atomic.AtomicBoolean();
+		assertTrue(restored.needsResumeValidation());
+		restored.onResumeAccepted(() -> accepted.set(true));
 		assertThrows(IOException.class, () -> restored.prepare(target(), Map.of("header", "changed")));
+		assertFalse(accepted.get());
 		assertEquals(output, restored.prepare(target(), settings));
+		assertThrows(IOException.class, () -> restored.configure(new Transfer(false)));
+		assertFalse(accepted.get());
+		restored.configure(new Transfer(true));
+		assertTrue(accepted.get());
 		var unrelated = Files.writeString(temp.getRoot().toPath().resolve("show-other.mp4"), "keep");
 		restored.discard();
 		restarted.forget(identity);
