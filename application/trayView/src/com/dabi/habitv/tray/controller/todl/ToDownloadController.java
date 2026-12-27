@@ -1015,14 +1015,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 				if (!EpisodeRows.isActionable(episode)) {
 					return;
 				}
-				if (!getController().setDownloaded(episode)) {
-					return;
-				}
-				final String episodeKey = DownloadedDAO.buildEpisodeKey(episode);
-				if (episodeKey != null) {
-					downloadedEpisodes.add(episodeKey);
-				}
-				filterEpisodeListView(episodeFilter.getText());
+				getController().setDownloaded(episode);
 			}
 		});
 
@@ -1432,6 +1425,9 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 					}
 				}
 				if (episodeTableView != null) {
+					if (event.getState() == EpisodeStateEnum.INDEXED && episodeFilter != null) {
+						filterEpisodeListView(episodeFilter.getText());
+					}
 					episodeTableView.refresh();
 				}
 			}

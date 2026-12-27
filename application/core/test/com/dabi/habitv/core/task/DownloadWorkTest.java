@@ -84,6 +84,9 @@ public class DownloadWorkTest {
 		assertNotNull(store.load(identity, target()));
 		store.save(identity, DownloadWork.unverified());
 		assertEquals("unverified", store.load(identity, target()).pauseInfo());
+		work.exportAt(List.of(1, 2));
+		store.save(identity, work);
+		assertEquals(List.of(1, 2), store.load(identity, target()).exportPath());
 	}
 
 	@Test

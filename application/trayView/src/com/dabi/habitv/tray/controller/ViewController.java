@@ -297,7 +297,7 @@ public class ViewController implements CoreSubscriber {
 		});
 	}
 
-	public boolean setDownloaded(EpisodeDTO episode) {
+	public void setDownloaded(EpisodeDTO episode) {
 		final Alert dialog = new Alert(Alert.AlertType.CONFIRMATION,
 				"Cet épisode sera marqué comme téléchargé. Tout transfert en cours sera annulé "
 				+ "et les fichiers de reprise seront supprimés. La vidéo terminée sera conservée.",
@@ -306,16 +306,16 @@ public class ViewController implements CoreSubscriber {
 		dialog.setTitle("Marquer comme téléchargé");
 		dialog.setHeaderText(episode.getName());
 		if (dialog.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) {
-			return false;
+			return;
 		}
-		try {
-			getManager().setDownloaded(episode);
-			return true;
-		} catch (Exception e) {
-			LOG.error("", e);
-			Popin.error(e.getMessage());
-			return false;
-		}
+		com.dabi.habitv.tray.utils.FxBackgroundRunner.start(() -> {
+			try {
+				getManager().setDownloaded(episode);
+			} catch (Exception e) {
+				LOG.error("", e);
+				Platform.runLater(() -> Popin.error(e.getMessage()));
+			}
+		});
 	}
 
 	public void openIndex(CategoryDTO category) {

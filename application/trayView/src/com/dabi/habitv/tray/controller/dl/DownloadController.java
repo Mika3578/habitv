@@ -212,15 +212,17 @@ public class DownloadController extends BaseController implements
 				|| getModel().getProgressionModel().getAction(row.getEpisode()) != row) {
 			return;
 		}
-		try {
-			// The state can change while the dialog is open. Let the core decide.
-			if (!getModel().cancelAndDiscard(row.getEpisode())) {
-				new com.dabi.habitv.tray.Popin().show("File de téléchargement",
-						"Rien n’a été supprimé : ce téléchargement est déjà terminé ou en cours d’annulation.");
+		FxBackgroundRunner.start(() -> {
+			try {
+				if (!getModel().cancelAndDiscard(row.getEpisode())) {
+					Platform.runLater(() -> new com.dabi.habitv.tray.Popin().show("File de téléchargement",
+							"Rien n’a été supprimé. Ce téléchargement est déjà terminé ou en cours d’annulation."));
+				}
+			} catch (RuntimeException e) {
+				Platform.runLater(() -> com.dabi.habitv.tray.Popin.error(
+						"Suppression incomplète. Vérifiez les fichiers temporaires."));
 			}
-		} catch (RuntimeException e) {
-			com.dabi.habitv.tray.Popin.error("Suppression incomplète. Vérifiez les fichiers temporaires.");
-		}
+		});
 	}
 
 	public void init() {

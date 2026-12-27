@@ -384,7 +384,7 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 				return new TaskAdResult(TaskState.ALREADY_ADD);
 			}
 		}
-		if ((!retreiveTask.isManual() && paused.containsKey(identity))
+		if ((!retreiveTask.isManual() && !retreiveTask.exportOnly() && paused.containsKey(identity))
 				|| runningRetreiveTasks.putIfAbsent(identity, retreiveTask) != null) {
 			return new TaskAdResult(TaskState.ALREADY_ADD);
 		}

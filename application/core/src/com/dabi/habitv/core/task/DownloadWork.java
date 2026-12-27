@@ -250,7 +250,7 @@ public final class DownloadWork {
 	}
 
 	record Checkpoint(String target, String token, String settings, String inventory, boolean parts,
-			boolean keep, String split, int fragments, long bytes) { }
+			boolean keep, String split, int fragments, long bytes, List<Integer> export) { }
 
 	private static String fingerprint(Map<Path, Stamp> files) throws IOException {
 		var entries = new java.util.TreeMap<String, String>();
@@ -264,17 +264,22 @@ public final class DownloadWork {
 		if (output == null || !resumable || exportPath != null || !unchanged()) {
 			// A paused item is still on hold even if no fragment can be reused.
 			String hold = output == null && restoredSettings == null && exportPath == null ? "queued" : "unverified";
-			return new Checkpoint(null, hold, null, null, false, false, null, 0, 0);
+			return new Checkpoint(null, hold, null, null, false, false, null, 0, 0, exportPath);
 		}
 		String token = output.substring(destination.length() + 1,
 				output.length() - DownloadOutputResolver.TMP_SUFFIX.length());
 		return new Checkpoint(PausedTransfers.digest(destination), token,
 				restoredSettings != null ? restoredSettings : PausedTransfers.digest(new java.util.TreeMap<>(settings)),
 				fingerprint(owned), partFiles, keepFragments,
-				splitTrack == null ? null : PausedTransfers.digest(splitTrack.toString()), fragments, bytes);
+				splitTrack == null ? null : PausedTransfers.digest(splitTrack.toString()), fragments, bytes, null);
 	}
 
 	static DownloadWork restore(String target, Checkpoint state) throws IOException {
+		if (state.export() != null) {
+			DownloadWork work = new DownloadWork();
+			work.exportAt(state.export());
+			return work;
+		}
 		if ("queued".equals(state.token())) {
 			return new DownloadWork();
 		}
