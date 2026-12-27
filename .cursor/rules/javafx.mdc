@@ -7,8 +7,8 @@ alwaysApply: false
 # JavaFX (HabiTV)
 
 Applies to GUI modules (`trayView`, `habiTv`). Runtime baseline is **Java 21 +
-OpenJFX** — see @AGENTS.md. Do not mix a Java 25 or toolkit migration into UI
-bugfix.
+OpenJFX** — see @AGENTS.md. Java 25 and toolkit migrations each require a
+dedicated single-concern PR.
 
 - Keep UI code in tray/GUI packages; business/download logic stays in
   `application/core` and plugins.

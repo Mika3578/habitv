@@ -227,7 +227,7 @@ names (see [git-workflow](../.agents/skills/git-workflow/SKILL.md)).
 | Cursor **User Rules** (global) | Context-economy habits shared across repos — not duplicated here |
 | [`AGENTS.md`](../AGENTS.md) | Project constitution (Java 21, architecture, handoff, routing) |
 | [`CLAUDE.md`](../CLAUDE.md) | Claude Code entry; contents are `@AGENTS.md` only |
-| `.cursor/rules/*.mdc` | Thin always-on pointer (`habitv-core.mdc`) + file-scoped Java/JavaFX/tests |
+| `.cursor/rules/*.mdc` | Always-on `habitv-core.mdc` and `public-git-text.mdc`, plus scoped Java, JavaFX and test rules |
 | [`.agents/skills/`](../.agents/skills/) | On-demand procedures (PR, bug, modernization, git text, …) |
 | `.cursor/skills/*/SKILL.md` | Thin stubs that point at `.agents/skills/` (required by policy checks) |
 | `docs/` | Technical reference; URLs/tool flags belong here, not long source comments |

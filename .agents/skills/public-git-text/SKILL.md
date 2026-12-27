@@ -22,8 +22,9 @@ This skill is the **formatting procedure** only (load when publishing git/PR tex
    evidence. Do not restate the diff or narrate runtime/provider behavior.
 5. On an existing PR whose head is a platform `cursor/...` branch: keep
    title/body generic; do not rename the PR head on GitHub (closes the PR).
-6. Keep wording **implementation-neutral**. No AI/tool footers authored by
-   agents. Do not publish negated topic checklists.
+6. Keep wording **implementation-neutral**. Agents must not add AI/tool footers
+   or automatic summaries. Third-party appended blocks are tolerated and
+   do not block Ready or merge. Do not publish negated topic checklists.
 
 ## Branches
 

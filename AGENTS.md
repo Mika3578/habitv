@@ -1,7 +1,8 @@
 # HabiTV Agent Instructions
 
 Canonical policy for coding agents (Cursor, Claude Code, Codex).
-`CLAUDE.md` and `.cursor/` adapters stay thin and reference this file only.
+`CLAUDE.md` and `.cursor/rules/habitv-core.mdc` point here. Scoped Cursor rules
+and `.cursor/CLOUD.md` add file-specific and cloud workflow guidance.
 Human guide: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Repository & Architecture
@@ -26,7 +27,7 @@ Human guide: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Hard Constraints
 
-- **Git & PRs**: Never commit directly to `develop`, `main`, or `master`. Target `develop` for PRs. Use short, generic **English** for all committed code, comments, docs, and git text.
+- **Git & PRs**: Never commit directly to `develop`, `main`, or `master`. Target `develop` for PRs. Use English for identifiers, comments, docs and short, generic public git text. Preserve the intended language of user-facing messages, including French UI labels.
 - **Security & Scope**: Public, user-authorized workflows only ([`docs/providers.md`](docs/providers.md)). Never commit secrets, tokens, or machine paths. Never re-enable legacy hosts (`dabiboo.free.fr`, `ftpperso.free.fr`). Never delete user media, indexes or configs, including files under `_local/`.
 - **Testing**: Prefer offline fixtures in-repo; run live provider tests only with `-Plive-provider-tests`.
 
