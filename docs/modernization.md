@@ -40,9 +40,12 @@ Ordered migration: **JAXB Jakarta** and **Java 21 + OpenJFX** are on
    [#301](https://github.com/Mika3578/habitv/pull/301)). Remaining: quality
    helper Draft [#317](https://github.com/Mika3578/habitv/pull/317). One
    concern per PR.
-3. **Download lifecycle** — #318 serialized refresh and introduced
-   identity-based reservations. Preserve existing media and resumable files
-   while extending restart recovery.
+3. **Download lifecycle** — #318 serialized refresh and introduced queue
+   reservations. Queue and recovery matching require the same provider
+   and category ID. Compare episode IDs when both are present. Fall back
+   to the episode name only when both IDs are missing or empty. A record
+   with an ID cannot match one without an ID. Preserve existing media and
+   resumable files while extending restart recovery.
 4. **Retire obsolete provider scrapers** — umbrella
    [#175](https://github.com/Mika3578/habitv/issues/175) **closed**. Keep
    parking diagnostic drafts; do not batch-restore.
