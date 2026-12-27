@@ -29,14 +29,13 @@ public class HabitvLauncher {
 	static final String JAVAFX_DIR_NAME = "javafx";
 
 	public static void main(final String[] args) throws Exception {
-		LogUtils.updateLog4jConfiguration();
-
 		if (isGuiMode(args)) {
 			if (Boolean.getBoolean(BOOTSTRAP_FLAG) && Boolean.getBoolean(KEY_PIPE_FLAG)) {
 				System.setProperty(KEY_PROPERTY, new DataInputStream(System.in).readUTF());
 			}
 			startGui(args);
 		} else {
+			LogUtils.updateLog4jConfiguration();
 			ConsoleLauncher.main(args);
 		}
 	}
