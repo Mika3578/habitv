@@ -48,7 +48,7 @@ jobs:
 
       - name: Build Windows installer (windows-jpackage profile)
         shell: bash
-        run: mvn -B -ntp -pl application/habiTv-windows -am -P windows-jpackage package
+        run: mvn -B -ntp -pl application/habiTv-windows,plugins/curl -am -P windows-jpackage package
 
       - name: Verify installer package
         shell: pwsh
@@ -63,3 +63,33 @@ jobs:
           path: application/habiTv-windows/target/installer/**
           if-no-files-found: error
           retention-days: 7
+
+      - name: Upload smoke test plugin
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-smoke-curl
+          path: plugins/curl/target/curl-*.jar
+          if-no-files-found: error
+          retention-days: 1
+
+  windows-installed-smoke:
+    needs: windows-jpackage-artifact
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-jpackage-installer
+          path: installer
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-smoke-curl
+          path: plugin
+      - name: Verify installed GUI, runtime and offline transfer
+        shell: pwsh
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: ./scripts/ci/smoke-windows-installer.ps1
