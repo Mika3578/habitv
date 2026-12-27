@@ -46,7 +46,7 @@ Console fat JAR:
 `application/consoleView/target/consoleView-*-SNAPSHOT-all.jar`
 (copy or rename to `habitv.jar` if you want the commands below).
 
-Console Docker image (headless, JDK 21 runtime). The image ships
+Console Docker image (headless, JRE 21). The image ships
 `configuration.xml` beside the JAR so local mode uses `/app` and
 `/app/plugins`. The image disables plugin JAR updates. Tool plugins can
 still check for binary updates. CI runs both commands without networking.
