@@ -107,12 +107,22 @@ public abstract class Updater {
 	private void updateFile(final ArtifactVersion artifactNewVersion, final Path currentPath, final Path trustedRoot) {
 		final File current = currentPath.toFile();
 		if (performUpdate(current, artifactNewVersion)) {
+			final String checksum = artifactNewVersion.getChecksum();
+			final boolean developmentSnapshot = autoriseSnapshot
+					&& artifactNewVersion.getVersion().endsWith("-SNAPSHOT");
+			final boolean omitted = checksum == null || checksum.isBlank();
+			if (omitted ? !developmentSnapshot : UpdateChecksum.normalizeExpected(checksum) == null) {
+				LOG.error("Missing or empty SHA-256 checksum for artifact "
+						+ UpdatePathValidator.sanitizeForLog(artifactNewVersion.getArtifactId()));
+				onUpdateError(current, artifactNewVersion);
+				return;
+			}
 			onUpdate(current, artifactNewVersion);
 			final Path tempPath = UpdatePathValidator.resolveDownloadTempFile(currentPath, trustedRoot);
 			try {
 				LOG.info("Downloading artifact from " + artifactNewVersion.getUrl() + " to " + tempPath);
 				downloadFile(artifactNewVersion.getUrl(), tempPath);
-				if (!UpdateChecksum.matches(tempPath, artifactNewVersion.getChecksum())) {
+				if (!UpdateChecksum.matches(tempPath, checksum)) {
 					LOG.error("Checksum mismatch for artifact "
 							+ UpdatePathValidator.sanitizeForLog(artifactNewVersion.getArtifactId())
 							+ " downloaded from " + artifactNewVersion.getUrl()

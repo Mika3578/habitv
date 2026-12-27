@@ -87,11 +87,12 @@ static repository:
 
 `https://mika3578.github.io/habitv-repo/repository/`
 
-The update manifest may include an optional per-artifact SHA-256 checksum
-(hex, optionally prefixed with `sha256:`). When present, Habitv verifies the
-digest before replacing the local file and keeps the previous file on
-mismatch. When absent, download remains best-effort without integrity
-verification.
+Release updates require a SHA-256 checksum in the manifest for every plugin
+and tool (hex, optionally prefixed with `sha256:`). Missing digests, including
+metadata and directory fallbacks, prevent installation. A mismatch discards
+the temporary download and keeps the previous file. Only explicitly enabled
+development versions ending in `-SNAPSHOT` may omit the digest. Supplied
+digests are checked for those versions too.
 The static-repository generators
 (`publish-repository-extras.ps1`, `generate_repository_metadata.py`) write
 the checksum for every plugin and tool entry.

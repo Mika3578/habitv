@@ -102,8 +102,29 @@ public class UpdaterChecksumTest {
 	}
 
 	@Test
-	public void absentChecksumKeepsBestEffortInstall() throws Exception {
-		addManifestEntry(null);
+	public void enabledDevelopmentSnapshotCanOmitChecksum() throws Exception {
+		responses.put("/repository/habitv-update-manifest.properties",
+				"plugin|" + GROUP_ID + "|" + ARTIFACT_ID + "|4.1.0-SNAPSHOT|jar|snapshot.jar\n");
+		responses.put("/repository/snapshot.jar", DOWNLOAD_PAYLOAD);
+		final File root = temporaryFolder.newFolder("plugins");
+		final RecordingUpdater updater = new RecordingUpdater(root.getAbsolutePath());
+		updater.update(ARTIFACT_ID);
+		assertEquals(1, updater.getUpdateDoneCount());
+		assertEquals(DOWNLOAD_PAYLOAD, Files.readString(root.toPath().resolve(ARTIFACT_ID + ".jar")));
+	}
+
+	@Test
+	public void absentReleaseChecksumKeepsPreviousFile() throws Exception {
+		assertRejectedRelease(null);
+	}
+
+	@Test
+	public void emptyPrefixedReleaseChecksumKeepsPreviousFile() throws Exception {
+		assertRejectedRelease("sha256:");
+	}
+
+	private void assertRejectedRelease(final String checksum) throws Exception {
+		addManifestEntry(checksum);
 		responses.put("/repository/" + RELATIVE_JAR, DOWNLOAD_PAYLOAD);
 
 		final File root = temporaryFolder.newFolder("plugins");
@@ -113,8 +134,10 @@ public class UpdaterChecksumTest {
 
 		updater.update(ARTIFACT_ID);
 
-		assertEquals(1, updater.getUpdateDoneCount());
-		assertEquals(DOWNLOAD_PAYLOAD, new String(Files.readAllBytes(current.toPath()), StandardCharsets.UTF_8));
+		assertEquals(0, updater.getUpdateDoneCount());
+		assertEquals(1, updater.getUpdateErrorCount());
+		assertEquals("old-version", Files.readString(current.toPath()));
+		assertFalse(Files.exists(root.toPath().resolve(ARTIFACT_ID + ".jar.tmp")));
 	}
 
 	private void addManifestEntry(final String checksum) {
