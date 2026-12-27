@@ -134,7 +134,7 @@ an explicit blocker, or closable. Rules for this phase:
 The snapshot above records the integration baseline. Check the
 [open pull requests](https://github.com/Mika3578/habitv/pulls) before
 starting work. Prioritize outstanding correctness fixes, then review
-dependent UI changes in order (#316, #269, #235).
+dependent UI changes in order (#269, #235).
 
 ### Phase b — core download correctness
 
