@@ -552,11 +552,18 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 			@Override
 			public void handle(ActionEvent event) {
 				if (toDLTree.getSelectionModel().getSelectedItem() != null) {
+					final String pattern = toRegExp(episodeFilter.getText());
+					try {
+						java.util.regex.Pattern.compile(pattern);
+					} catch (java.util.regex.PatternSyntaxException invalid) {
+						showInvalidFilter();
+						return;
+					}
 					CategoryDTO category = toDLTree.getSelectionModel().getSelectedItem().getValue();
 					if (filterTypeChoice.getValue() == IncludeExcludeEnum.INCLUDE) {
-						category.getInclude().add(toRegExp(episodeFilter.getText()));
+						category.getInclude().add(pattern);
 					} else {
-						category.getExclude().add(toRegExp(episodeFilter.getText()));
+						category.getExclude().add(pattern);
 					}
 					episodeFilter.clear();
 					saveTree();
@@ -1142,7 +1149,16 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		if (currentEpisodes == null) {
 			return;
 		}
-		initEpisodeItems(filterEpisodeList(text, this.filterTypeChoice.getValue().isInclude()));
+		try {
+			initEpisodeItems(filterEpisodeList(text, this.filterTypeChoice.getValue().isInclude()));
+		} catch (java.util.regex.PatternSyntaxException invalid) {
+			showInvalidFilter();
+		}
+	}
+
+	private void showInvalidFilter() {
+		initEpisodeItems(java.util.Collections.emptyList());
+		episodeTableView.setPlaceholder(new Label("Filtre invalide. Vérifiez l’expression régulière."));
 	}
 
 	private Collection<EpisodeDTO> filterEpisodeList(String text, boolean include) {
