@@ -117,6 +117,16 @@ public final class DownloadWork {
 		final Path work = Path.of(output).toAbsolutePath();
 		String prefix = workPrefix(work);
 		Map<Path, Stamp> snapshot = inventory(work);
+		try {
+			cleanStoppedAttempt(work, snapshot);
+		} catch (IOException cleanupFailure) {
+			// A locked empty file must not invalidate an unrelated checkpoint.
+			// Recheck ownership without adopting changed or newly created files.
+			snapshot.keySet().removeIf(path -> Files.notExists(path, LinkOption.NOFOLLOW_LINKS));
+			if (!snapshot.equals(inventory(work))) {
+				throw cleanupFailure;
+			}
+		}
 		owned.clear();
 		owned.putAll(snapshot);
 		if (!(holder instanceof ResumableProcess process) || !process.allowsResume()) {
@@ -226,6 +236,24 @@ public final class DownloadWork {
 			}
 		}
 		return snapshot;
+	}
+
+	// Only after process exit. Never scan legacy names or another attempt's UUID.
+	private static void cleanStoppedAttempt(Path work, Map<Path, Stamp> snapshot) throws IOException {
+		String prefix = workPrefix(work);
+		Map<Path, Stamp> debris = new HashMap<>();
+		for (var entry : snapshot.entrySet()) {
+			Path file = entry.getKey();
+			String suffix = file.getFileName().toString().substring(prefix.length());
+			// A nonempty product may be the only copy left after a failed publish.
+			// A bare work file with a journal may still belong to a no-part transfer.
+			boolean emptyStub = file.equals(work) && !snapshot.containsKey(Path.of(work + ".ytdl"));
+			if (entry.getValue().size() == 0 && (emptyStub || MUX.matcher(suffix).matches())) {
+				debris.put(file, entry.getValue());
+			}
+		}
+		deleteUnchanged(debris);
+		snapshot.keySet().removeAll(debris.keySet());
 	}
 
 	private boolean unchanged() throws IOException {

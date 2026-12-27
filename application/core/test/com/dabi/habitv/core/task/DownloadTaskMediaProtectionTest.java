@@ -10,6 +10,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -80,6 +83,40 @@ public class DownloadTaskMediaProtectionTest {
 		assertTrue("source retained after refused publish",
 				writtenTmp.get() != null && writtenTmp.get().exists());
 		assertFalse(indexed.get());
+	}
+
+	@Test
+	public void cancelDuringTransferCleansEmptyOutputWithoutIndexing() throws Exception {
+		File dir = temporaryFolder.newFolder("cancel");
+		AtomicBoolean indexed = new AtomicBoolean();
+		AtomicReference<File> output = new AtomicReference<>();
+		CountDownLatch started = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		DownloadTask task = buildTask(new File(dir, "#EPISODE_NAME#.mp4").getPath(), param -> {
+			File file = new File(param.getDownloadOutput());
+			Files.createFile(file.toPath());
+			output.set(file);
+			started.countDown();
+			try {
+				release.await(10, TimeUnit.SECONDS);
+			} catch (InterruptedException stopped) {
+				Thread.currentThread().interrupt();
+			}
+		}, indexed);
+		try (var executor = Executors.newSingleThreadExecutor()) {
+			var future = executor.submit(task);
+			try {
+				assertTrue(started.await(10, TimeUnit.SECONDS));
+				task.cancel();
+			} finally {
+				release.countDown();
+			}
+			future.get(10, TimeUnit.SECONDS);
+		}
+		assertTrue(task.isCanceled());
+		assertFalse(output.get().exists());
+		assertFalse(indexed.get());
+		assertEquals(0, dir.list().length);
 	}
 
 	private interface DownloadBehavior {

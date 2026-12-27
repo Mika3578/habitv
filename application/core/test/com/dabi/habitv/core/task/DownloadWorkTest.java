@@ -230,6 +230,42 @@ public class DownloadWorkTest {
 	}
 
 	@Test
+	public void stoppedAttemptDropsEmptyDebrisWithoutTouchingOtherWork() throws Exception {
+		String output = work.prepare(target(), Map.of());
+		String active = new DownloadWork().prepare(target(), Map.of());
+		Path live = Files.createFile(Path.of(active));
+		Path foreign = Files.createFile(Path.of(target() + ".tmp"));
+		Path empty = Files.createFile(Path.of(output));
+		Path mux = Files.createFile(Path.of(output + ".temp.mp4"));
+		Path other = Files.createFile(Path.of(output + ".notes"));
+		Path partial = Files.writeString(Path.of(output + ".part"), "saved");
+		Path complete = Files.writeString(Path.of(output + ".mp4"), "unpublished");
+		Path destination = Files.writeString(Path.of(target()), "keep");
+		work.capture(new Transfer(true));
+		assertFalse(Files.exists(empty));
+		assertFalse(Files.exists(mux));
+		for (var kept : List.of(live, foreign, other)) {
+			assertTrue(Files.exists(kept));
+		}
+		assertEquals("unpublished", Files.readString(complete));
+		assertEquals("keep", Files.readString(destination));
+		assertEquals("saved", Files.readString(partial));
+		assertEquals(output, work.prepare(target(), Map.of()));
+	}
+
+	@Test
+	public void emptyNoPartTrackAndNonemptyMuxSurviveStop() throws Exception {
+		String output = work.prepare(target(), Map.of());
+		Path data = Files.createFile(Path.of(output));
+		Path journal = Files.writeString(Path.of(output + ".ytdl"), "{}");
+		Path mux = Files.writeString(Path.of(output + ".temp.mkv"), "only copy");
+		work.capture(new Transfer(false));
+		assertTrue(Files.exists(data));
+		assertTrue(Files.exists(journal));
+		assertEquals("only copy", Files.readString(mux));
+	}
+
+	@Test
 	public void discardIncludesOwnedMuxAndSubtitleFilesOnly() throws Exception {
 		String output = pause(true, "2");
 		var mux = Files.writeString(Path.of(output + ".temp.mp4"), "mux");
