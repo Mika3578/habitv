@@ -192,7 +192,7 @@ public class ViewController implements CoreSubscriber {
 	}
 
 	private void runQueueAction(Runnable action) {
-		com.dabi.habitv.tray.utils.FxBackgroundRunner.start(() -> {
+		com.dabi.habitv.tray.utils.FxBackgroundRunner.enqueueAction(() -> {
 			try {
 				action.run();
 			} catch (Exception e) {
@@ -319,14 +319,7 @@ public class ViewController implements CoreSubscriber {
 		if (dialog.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) {
 			return;
 		}
-		com.dabi.habitv.tray.utils.FxBackgroundRunner.start(() -> {
-			try {
-				getManager().setDownloaded(episode);
-			} catch (Exception e) {
-				LOG.error("", e);
-				Platform.runLater(() -> Popin.error(e.getMessage()));
-			}
-		});
+		runQueueAction(() -> getManager().setDownloaded(episode));
 	}
 
 	public void openIndex(CategoryDTO category) {

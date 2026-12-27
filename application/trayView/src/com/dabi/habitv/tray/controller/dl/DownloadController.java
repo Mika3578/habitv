@@ -212,7 +212,7 @@ public class DownloadController extends BaseController implements
 				|| getModel().getProgressionModel().getAction(row.getEpisode()) != row) {
 			return;
 		}
-		FxBackgroundRunner.start(() -> {
+		FxBackgroundRunner.enqueueAction(() -> {
 			try {
 				if (!getModel().cancelAndDiscard(row.getEpisode())) {
 					Platform.runLater(() -> new com.dabi.habitv.tray.Popin().show("File de téléchargement",

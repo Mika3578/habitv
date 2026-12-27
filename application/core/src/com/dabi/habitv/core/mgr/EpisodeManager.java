@@ -439,6 +439,11 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 			});
 			submitted = retreiveMgr.addTask(identity, retreiveTask);
 			if (submitted) {
+				// A later export failure must not restore the already consumed pause.
+				// Cancellation will publish a fresh checkpoint under this same lock.
+				if (wasPaused) {
+					forgetCheckpoint(identity);
+				}
 				retrieveCycleActive = true;
 			}
 			return new TaskAdResult(submitted ? TaskState.ADDED : TaskState.ALREADY_ADD);

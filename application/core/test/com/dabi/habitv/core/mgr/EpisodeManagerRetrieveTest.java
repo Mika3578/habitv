@@ -125,6 +125,24 @@ public class EpisodeManagerRetrieveTest {
 	}
 
 	@Test
+	public void acceptedResumeConsumesPauseBeforeFailure() throws Exception {
+		var item = episode("provider", "paused-id", "title");
+		var store = new com.dabi.habitv.core.task.PausedTransfers(directory.getRoot().getAbsolutePath());
+		var identity = com.dabi.habitv.core.task.EpisodeIdentity.fromEpisode(item);
+		store.save(identity, new com.dabi.habitv.core.task.DownloadWork());
+		var task = new HeldRetrieve(item, true);
+		try {
+			assertAdded(task);
+			await(task.started);
+			assertFalse(store.contains(identity));
+		} finally {
+			task.finish.release();
+		}
+		awaitAllDone();
+		assertFalse(store.contains(identity));
+	}
+
+	@Test
 	public void admitsIdenticalIdsFromDifferentProviders() throws Exception {
 		assertBothAdmitted(episode("first", "id", "title"), episode("second", "id", "title"));
 	}

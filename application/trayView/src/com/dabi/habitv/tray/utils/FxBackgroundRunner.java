@@ -7,6 +7,14 @@ package com.dabi.habitv.tray.utils;
  */
 public final class FxBackgroundRunner {
 
+	// One worker preserves click order. Release it after the queue becomes idle.
+	private static final java.util.concurrent.ThreadPoolExecutor ACTIONS = new java.util.concurrent.ThreadPoolExecutor(
+			0, 1, 1L, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.LinkedBlockingQueue<>());
+
+	public static void enqueueAction(Runnable action) {
+		ACTIONS.execute(action);
+	}
+
 	private FxBackgroundRunner() {
 	}
 
