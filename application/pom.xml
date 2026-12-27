@@ -57,7 +57,7 @@
 							<configuration>
 								<includeScope>runtime</includeScope>
 								<excludeGroupIds>com.dabi.habitv,org.openjfx</excludeGroupIds>
-								<includes>**/LICENSE*,**/NOTICE*,**/COPYING*,**/COPYRIGHT*,**/LICENCE*,**/license*,**/notice*</includes>
+								<includes>**/*LICENSE*,**/*LICENCE*,**/*NOTICE*,**/*COPYRIGHT*,**/*COPYING*,**/*THIRD-PARTY*,**/*license*,**/*licence*,**/*notice*,**/*copyright*,**/*copying*,**/*third-party*</includes>
 								<excludes>**/*.class</excludes>
 								<useRepositoryLayout>true</useRepositoryLayout>
 								<outputDirectory>${project.build.outputDirectory}/META-INF/third-party</outputDirectory>

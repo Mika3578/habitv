@@ -11,22 +11,22 @@ PREFIX = "META-INF/third-party/"
 DOCUMENT = re.compile(r"(license|licence|notice|copyright|copying|third.party)", re.I)
 
 
-def verify(module, pattern, repository):
-    target = ROOT / "application" / module / "target"
+def verify(module, pattern, repository, root=ROOT):
+    target = root / "application" / module / "target"
     jar, = [p for p in target.glob(pattern) if not p.name.endswith("-shaded.jar")]
     classpath = (target / "runtime-classpath.txt").read_text(encoding="utf-8").strip()
     expected = {}
     uncovered = []
     for entry in classpath.split(os.pathsep):
         dependency = Path(entry).resolve()
-        if dependency.is_relative_to(ROOT) and dependency.parent.name == "target":
+        if dependency.is_relative_to(root) and dependency.parent.name == "target":
             continue  # Reactor output
         relative = dependency.relative_to(repository).parent.as_posix()
         if relative.startswith(("org/openjfx/", "com/dabi/habitv/")):
             continue  # Separate platform modules and internal dependencies
         with ZipFile(dependency) as source:
             names = [name for name in source.namelist()
-                     if DOCUMENT.match(name.split("/")[-1]) and not name.endswith(".class")]
+                     if DOCUMENT.search(name.split("/")[-1]) and not name.endswith(".class")]
             if not names:
                 uncovered.append(dependency.name)
             for name in names:
