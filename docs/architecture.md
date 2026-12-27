@@ -85,7 +85,14 @@ Category watch and naming: [`configuration.md`](configuration.md).
 Runtime updates pull plugin JARs (and optional tool zips) from the HTTPS
 static repository:
 
-`https://mika3578.github.io/habitv-repo/repository/`
+`https://mika3578.github.io/habitv-repo/runtime/4.3/`
+
+Runtime distributions are isolated by framework major and minor version.
+Plugin versions advance independently. A plugin manifest row can carry an
+eighth field with the build parent's major and minor version, such as
+`4.3`. Both publishers read the parent from the JAR's embedded Maven POM.
+An explicit line must match the running framework. Legacy rows without it
+retain the version filter. Snapshot eligibility is checked separately.
 
 Updates require a SHA-256 checksum in the manifest for every plugin
 and tool (hex, optionally prefixed with `sha256:`). Missing digests, including

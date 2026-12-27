@@ -40,7 +40,7 @@ public interface FrameworkConf {
 	String UPDATE_AUTORISE_SNAPSHOT_PROPERTY = "habitv.update.autoriseSnapshot";
 
 	/** Target static repository base when updates are explicitly enabled. */
-	String UPDATE_URL = "https://mika3578.github.io/habitv-repo/repository/";
+	String UPDATE_URL = "https://mika3578.github.io/habitv-repo/runtime/4.3/";
 
 	/** Update manifest file at the repository root (pipe-delimited entries). */
 	String UPDATE_MANIFEST_FILE = "habitv-update-manifest.properties";

@@ -62,6 +62,23 @@ public class FindArtifactUtilsTest {
 	}
 
 	@Test
+	public void manifestUsesBuildLineForIndependentlyVersionedPlugin() {
+		addManifest("plugin|com.dabi.habitv|youtube|4.2.1-SNAPSHOT|jar|current.jar|digest|4.3\n"
+				+ "plugin|com.dabi.habitv|youtube|4.3.9-SNAPSHOT|jar|other.jar|digest|4.30");
+		final ArtifactVersion version = FindArtifactUtils.findLastVersionUrl(GROUP_ID, ARTIFACT_ID,
+				"4.3.3-SNAPSHOT", true, "jar");
+		assertNotNull(version);
+		assertTrue(version.getUrl().endsWith("/current.jar"));
+		assertEquals("4.2.1-SNAPSHOT", version.getVersion());
+	}
+
+	@Test
+	public void explicitBuildLineDoesNotEnableSnapshots() {
+		addManifest("plugin|com.dabi.habitv|youtube|4.2.1-SNAPSHOT|jar|current.jar|digest|4.3");
+		assertNull(FindArtifactUtils.findLastVersionUrl(GROUP_ID, ARTIFACT_ID, "4.3.3", false, "jar"));
+	}
+
+	@Test
 	public void resolvesTimestampedSnapshotJarFromManifestWithoutReconstruction() {
 		addManifest("plugin|com.dabi.habitv|youtube|4.1.0-SNAPSHOT|jar|com/dabi/habitv/youtube/4.1.0-SNAPSHOT/"
 				+ TIMESTAMPED_JAR);

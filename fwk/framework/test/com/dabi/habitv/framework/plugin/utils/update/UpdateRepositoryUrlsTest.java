@@ -48,7 +48,7 @@ public class UpdateRepositoryUrlsTest {
 
 	@Test
 	public void normalizeBaseUrlPreservesCanonicalHttpsRuntimeBase() {
-		assertEquals("https://mika3578.github.io/habitv-repo/repository",
+		assertEquals("https://mika3578.github.io/habitv-repo/runtime/4.3",
 				UpdateRepositoryUrls.normalizeBaseUrl(FrameworkConf.UPDATE_URL));
 	}
 

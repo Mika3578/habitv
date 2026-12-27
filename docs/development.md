@@ -82,7 +82,14 @@ java -jar habitv.jar "https://www.youtube.com/watch?v=jNQXAC9IVRw"
 Disable plugin-JAR update checks: `-Dhabitv.update.enabled=false`.
 Tool plugins may still run their own binary updater after that.
 Update base (HTTPS):
-`https://mika3578.github.io/habitv-repo/repository/`.
+`https://mika3578.github.io/habitv-repo/runtime/4.3/`.
+
+Stage a runtime update in a fresh directory. Copy the reviewed plugin
+JARs at the relative paths in the manifest, tool archives, `plugins.txt`
+and `habitv-update-manifest.properties` to the matching runtime directory.
+Check every digest and verify the framework line against the embedded POM
+before publication. Keep the existing Maven repository and earlier runtime
+directories intact. Test the published URL with the matching client.
 
 Local publish to a `habitv-repo` checkout uses Maven profiles
 `static-repo-deploy` / `static-repo-publish` (`file://` only). Staging

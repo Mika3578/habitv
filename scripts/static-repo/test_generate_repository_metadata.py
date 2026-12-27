@@ -9,6 +9,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import zipfile
 
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -76,6 +77,19 @@ class GenerateRepositoryMetadataChecksumTest(unittest.TestCase):
         os.makedirs(os.path.dirname(path))
         with open(path, "wb") as handle:
             handle.write(content)
+
+    def test_manifest_reports_framework_line_from_packaged_plugin(self):
+        root = os.path.join(self.repo_root, "com", "dabi", "habitv", "sample", "4.1.0-SNAPSHOT")
+        os.makedirs(root)
+        with zipfile.ZipFile(os.path.join(root, "sample-4.1.0-SNAPSHOT.jar"), "w") as jar:
+            jar.writestr("META-INF/maven/com.dabi.habitv/sample/pom.xml",
+                         '<project xmlns="http://maven.apache.org/POM/4.0.0"><parent>'
+                         '<groupId>com.dabi.habitv</groupId><artifactId>parent</artifactId>'
+                         '<version>4.3.3-SNAPSHOT</version></parent></project>')
+        entries = [line for line in build_manifest_lines(self.repo_root, ["sample"])
+                   if line.startswith("plugin|")]
+        self.assertEqual(1, len(entries))
+        self.assertEqual("4.3", entries[0].split("|")[7])
 
     def test_manifest_lines_carry_sha256_of_artifact_bytes(self):
         jar_bytes = b"plugin jar bytes"

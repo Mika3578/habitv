@@ -222,11 +222,17 @@ public class FindArtifactUtils {
 			if (!matchesExtension(entry, extension)) {
 				continue;
 			}
+			// A plugin's own version advances independently of its build parent.
+			final boolean explicitLine = kind == ArtifactKind.PLUGIN && entry.getFrameworkLine() != null;
+			if (explicitLine && !entry.getFrameworkLine().equals(versionMaj)) {
+				continue;
+			}
+			final String versionFilter = explicitLine ? null : versionMaj;
 			if (entry.getVersion() != null && entry.getVersion().contains("SNAPSHOT")
-					&& (versionMaj == null || entry.getVersion().startsWith(versionMaj))) {
+					&& (versionFilter == null || entry.getVersion().startsWith(versionFilter))) {
 				snapshotEntryFound = true;
 			}
-			if (!isVersionEligible(entry.getVersion(), versionMaj, autoriseSnapshot)) {
+			if (!isVersionEligible(entry.getVersion(), versionFilter, autoriseSnapshot)) {
 				continue;
 			}
 			versions.add(entry.getVersion());
@@ -237,7 +243,7 @@ public class FindArtifactUtils {
 			}
 			entriesForVersion.add(entry);
 		}
-		final String version = findLastVersion(versionMaj, versions, autoriseSnapshot);
+		final String version = findLastVersion(null, versions, autoriseSnapshot);
 		if (version == null) {
 			if (!autoriseSnapshot && snapshotEntryFound && kind == ArtifactKind.PLUGIN) {
 				LOG.warn(SNAPSHOT_DISABLED_MESSAGE);

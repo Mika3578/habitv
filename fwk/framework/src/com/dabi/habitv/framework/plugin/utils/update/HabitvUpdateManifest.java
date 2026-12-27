@@ -18,7 +18,7 @@ import com.dabi.habitv.framework.plugin.utils.RetrieverUtils;
  * Parses {@value FrameworkConf#UPDATE_MANIFEST_FILE} from the static repository.
  * <p>
  * Each non-comment line uses pipe-separated fields:
- * {@code type|groupId|artifactId|version|packaging|relativeUrl[|checksum]}
+ * {@code type|groupId|artifactId|version|packaging|relativeUrl[|checksum[|frameworkLine]]}
  * <p>
  * The {@code checksum} field is a SHA-256 hex digest of the artifact
  * bytes (optionally prefixed with {@code sha256:}). Legacy entries remain
@@ -40,9 +40,15 @@ public final class HabitvUpdateManifest {
 		private final String packaging;
 		private final String relativeUrl;
 		private final String checksum;
+		private final String frameworkLine;
 
 		public Entry(final ArtifactKind kind, final String groupId, final String artifactId, final String version,
 				final String packaging, final String relativeUrl, final String checksum) {
+			this(kind, groupId, artifactId, version, packaging, relativeUrl, checksum, null);
+		}
+
+		private Entry(final ArtifactKind kind, final String groupId, final String artifactId, final String version,
+				final String packaging, final String relativeUrl, final String checksum, final String frameworkLine) {
 			this.kind = kind;
 			this.groupId = groupId;
 			this.artifactId = artifactId;
@@ -50,6 +56,11 @@ public final class HabitvUpdateManifest {
 			this.packaging = packaging;
 			this.relativeUrl = relativeUrl;
 			this.checksum = checksum;
+			this.frameworkLine = frameworkLine;
+		}
+
+		public String getFrameworkLine() {
+			return frameworkLine;
 		}
 
 		public ArtifactKind getKind() {
@@ -203,7 +214,8 @@ public final class HabitvUpdateManifest {
 		}
 		final ArtifactKind kind = parseKind(parts[0]);
 		final String checksum = parts.length > 6 ? parts[6] : null;
-		return new Entry(kind, parts[1], parts[2], parts[3], parts[4], parts[5], checksum);
+		return new Entry(kind, parts[1], parts[2], parts[3], parts[4], parts[5], checksum,
+				parts.length > 7 ? parts[7] : null);
 	}
 
 	private static String normalizeLine(final String line) {
