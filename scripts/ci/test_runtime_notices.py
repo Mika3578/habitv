@@ -22,11 +22,13 @@ class RuntimeNoticeTest(unittest.TestCase):
             with ZipFile(dep, "w") as source:
                 source.writestr("META-INF/LICENSE", b"primary")
                 source.writestr(path, b"additional")
+                source.writestr("META-INF/Licenses/legal.txt", b"nested")
             (target / "runtime-classpath.txt").write_text(str(dep), encoding="utf-8")
             for case in ("missing", "changed", "stale", "valid"):
                 with self.subTest(case=case):
                     with ZipFile(target / "demo.jar", "w") as jar:
                         jar.writestr(prefix + "META-INF/LICENSE", b"primary")
+                        jar.writestr(prefix + "META-INF/Licenses/legal.txt", b"nested")
                         if case != "missing":
                             jar.writestr(prefix + path, b"wrong" if case == "changed" else b"additional")
                         if case == "stale":

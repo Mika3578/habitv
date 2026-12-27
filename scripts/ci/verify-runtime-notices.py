@@ -26,7 +26,7 @@ def verify(module, pattern, repository, root=ROOT):
             continue  # Separate platform modules and internal dependencies
         with ZipFile(dependency) as source:
             names = [name for name in source.namelist()
-                     if DOCUMENT.search(name.split("/")[-1]) and not name.endswith(".class")]
+                     if DOCUMENT.search(name) and not name.endswith(("/", ".class"))]
             if not names:
                 uncovered.append(dependency.name)
             for name in names:

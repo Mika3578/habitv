@@ -44,6 +44,26 @@
 				</plugin>
 				<plugin>
 					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-antrun-plugin</artifactId>
+					<version>3.2.0</version>
+					<executions>
+						<execution>
+							<id>reset-runtime-notices</id>
+							<phase>none</phase>
+							<goals>
+								<goal>run</goal>
+							</goals>
+							<configuration>
+								<target>
+									<delete dir="${project.build.outputDirectory}/META-INF/third-party"/>
+									<delete dir="${project.build.directory}/runtime-notice-markers"/>
+								</target>
+							</configuration>
+						</execution>
+					</executions>
+				</plugin>
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
 					<artifactId>maven-dependency-plugin</artifactId>
 					<version>3.11.0</version>
 					<executions>
@@ -57,9 +77,10 @@
 							<configuration>
 								<includeScope>runtime</includeScope>
 								<excludeGroupIds>com.dabi.habitv,org.openjfx</excludeGroupIds>
-								<includes>**/*LICENSE*,**/*LICENCE*,**/*NOTICE*,**/*COPYRIGHT*,**/*COPYING*,**/*THIRD-PARTY*,**/*license*,**/*licence*,**/*notice*,**/*copyright*,**/*copying*,**/*third-party*</includes>
+								<includes>%regex[(?i).*(license|licence|notice|copyright|copying|third.party).*]</includes>
 								<excludes>**/*.class</excludes>
 								<useRepositoryLayout>true</useRepositoryLayout>
+								<markersDirectory>${project.build.directory}/runtime-notice-markers</markersDirectory>
 								<outputDirectory>${project.build.outputDirectory}/META-INF/third-party</outputDirectory>
 							</configuration>
 						</execution>
