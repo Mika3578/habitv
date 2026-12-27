@@ -315,7 +315,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		}
 		downloadSelectedButton.setDisable(actionableSelectedCount == 0);
 		clearSelectionButton.setDisable(selectedCount == 0);
-		selectAllEpisodesButton.setDisable(itemCount == 0 || selectedCount == itemCount);
+		selectAllEpisodesButton.setDisable(selectedCount == itemCount || !hasActionableItem());
 	}
 
 	/** Explains why the manual download buttons are disabled (disabled controls show no tooltip). */
@@ -796,6 +796,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		obsEp.addAll(Arrays.asList(new EpisodeDTO(null, "Chargement...", "")));
 
 		episodeTableView.setItems(obsEp);
+		updateDownloadSelectionUi();
 		final Set<String> resolvedDownloads = getController().getManager()
 				.findDownloadedEpisodes(category);
 		downloadedEpisodes = resolvedDownloads == null ? java.util.Collections
