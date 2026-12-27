@@ -51,8 +51,22 @@ jobs:
           mount_dir="$(mktemp -d)"
           hdiutil verify "${images[0]}"
           hdiutil attach -nobrowse -readonly -mountpoint "$mount_dir" "${images[0]}"
-          trap 'hdiutil detach "$mount_dir"' EXIT
-          contents="$mount_dir/habiTv.app/Contents"
+          detach_image() {
+            local attempt
+            for attempt in 1 2 3 4 5; do
+              if hdiutil detach "$mount_dir"; then
+                return 0
+              fi
+              sleep 2
+            done
+            return 1
+          }
+          trap detach_image EXIT
+          app_dir="$(mktemp -d)"
+          ditto "$mount_dir/habiTv.app" "$app_dir/habiTv.app"
+          detach_image
+          trap - EXIT
+          contents="$app_dir/habiTv.app/Contents"
           launcher="$contents/MacOS/habiTv"
           test -x "$launcher"
           grep -E '^JAVA_VERSION="21([.+-][^"]+)?"$' "$contents/runtime/Contents/Home/release"
