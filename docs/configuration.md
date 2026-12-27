@@ -11,7 +11,12 @@ Habitv directory when no local config is present):
 | `plugins/` | Runtime plugin JARs |
 
 Top-level `<channel><name>` values must match the plugin id (see bundled
-`application/consoleView/grabconfig.xml` sample).
+`application/core/xsd/grab-config.xml` sample).
+
+Before switching from an older checkout, back up any custom
+`application/consoleView/grabconfig.xml` and `application/core/configuration.xml`
+outside the checkout. These runtime paths are now ignored. Restore personal
+settings only in the intended local profile.
 
 Samples/schema: `application/core/xsd/`. Preserve existing user files;
 do not change defaults silently or delete media files/indexes.

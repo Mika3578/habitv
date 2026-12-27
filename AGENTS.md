@@ -20,14 +20,14 @@ Human guide: [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Local Workspace & Handoff (`_local/`)
 
-- All runtime runs, generated XML (`configuration.xml`, `grabconfig.xml`), binaries, and test media **must** stay in `_local/test_env/` (gitignored). Never write outputs to `application/core/`, `plugins/**/bin/`, or repo root.
-- **Before a task**: Read `_local/03_suivi_dev.md` (and `docs/architecture.md` or `docs/providers.md` when relevant).
-- **After a task**: Update `_local/03_suivi_dev.md` (check off items, refresh `[done/total - XX%]`, update active plugin status, add a dated entry to **Handoff Journal**). Keep only the **5 most recent** sessions; archive older ones to `_local/99_archives_sessions.md`.
+- For manual runs, keep generated XML (`configuration.xml`, `grabconfig.xml`), binaries, and test media in `_local/test_env/` (gitignored). Keep manual output separate from Maven build and test outputs. PR evidence belongs in `agent_space/` (gitignored).
+- **Before a task**: Read `_local/03_suivi_dev.md` if present (and `docs/architecture.md` or `docs/providers.md` when relevant).
+- **After a task**: If the local journal exists, update `_local/03_suivi_dev.md` (check off items, refresh `[done/total - XX%]`, update active plugin status, add a dated entry to **Handoff Journal**). Keep only the **5 most recent** sessions; archive older ones to `_local/99_archives_sessions.md`.
 
 ## Hard Constraints
 
 - **Git & PRs**: Never commit directly to `develop`, `main`, or `master`. Target `develop` for PRs. Use short, generic **English** for all committed code, comments, docs, and git text.
-- **Security & Scope**: Public, user-authorized workflows only ([`docs/providers.md`](docs/providers.md)). Never commit secrets, tokens, or machine paths. Never re-enable legacy hosts (`dabiboo.free.fr`, `ftpperso.free.fr`). Never delete user media/configs outside `_local/`.
+- **Security & Scope**: Public, user-authorized workflows only ([`docs/providers.md`](docs/providers.md)). Never commit secrets, tokens, or machine paths. Never re-enable legacy hosts (`dabiboo.free.fr`, `ftpperso.free.fr`). Never delete user media, indexes or configs, including files under `_local/`.
 - **Testing**: Prefer offline fixtures in-repo; run live provider tests only with `-Plive-provider-tests`.
 
 ## Routing (Load on Demand)
