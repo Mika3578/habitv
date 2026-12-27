@@ -188,7 +188,18 @@ public class ViewController implements CoreSubscriber {
 	}
 
 	public void reDoExport() {
-		getManager().reDoExport();
+		runQueueAction(() -> getManager().reDoExport());
+	}
+
+	private void runQueueAction(Runnable action) {
+		com.dabi.habitv.tray.utils.FxBackgroundRunner.start(() -> {
+			try {
+				action.run();
+			} catch (Exception e) {
+				LOG.error("Queue action failed", e);
+				Platform.runLater(() -> Popin.error(e.getMessage()));
+			}
+		});
 	}
 
 	public boolean hasExportToResume() {
@@ -324,12 +335,7 @@ public class ViewController implements CoreSubscriber {
 	}
 
 	public void restart(EpisodeDTO episode, boolean exportOnly) {
-		try {
-			getManager().restart(episode, exportOnly);
-		} catch (Exception e) {
-			LOG.error("", e);
-			Popin.error(e.getMessage());
-		}
+		runQueueAction(() -> getManager().restart(episode, exportOnly));
 	}
 
 	public Collection<EpisodeDTO> findEpisodeByCategory(CategoryDTO category) {
@@ -385,11 +391,6 @@ public class ViewController implements CoreSubscriber {
 	}
 
 	public void cancel(EpisodeDTO episode) {
-		try {
-			getManager().cancel(episode);
-		} catch (Exception e) {
-			LOG.error("", e);
-			Popin.error(e.getMessage());
-		}
+		runQueueAction(() -> getManager().cancel(episode));
 	}
 }

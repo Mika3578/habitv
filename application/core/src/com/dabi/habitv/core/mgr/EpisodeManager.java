@@ -370,8 +370,12 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 	public synchronized TaskAdResult addRetreiveTask(final RetrieveTask retreiveTask) {
 		final EpisodeDTO episode = retreiveTask.getEpisode();
 		final EpisodeIdentity identity = EpisodeIdentity.fromEpisode(episode);
-		if (!retreiveTask.exportOnly()) {
-			restorePaused(episode);
+		restorePaused(episode);
+		DownloadWork held = paused.get(identity);
+		if (held != null && ("unverified".equals(held.pauseInfo())
+				|| (held.exportPath() != null && !matchesPausedExport(identity, episode, held))
+				|| (retreiveTask.exportOnly() && held.exportPath() == null))) {
+			return new TaskAdResult(TaskState.ALREADY_ADD);
 		}
 		// Provider searches can outlive a transfer. Recheck history under the
 		// same lock that releases and acquires queue reservations.
@@ -391,11 +395,11 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 
 		final boolean wasPaused = paused.containsKey(identity);
 		final DownloadWork previous = wasPaused ? paused.remove(identity) : failedWork.remove(identity);
-		if (previous != null) {
-			retreiveTask.resume(previous);
-		}
 		boolean submitted = false;
 		try {
+			if (previous != null) {
+				retreiveTask.resume(previous);
+			}
 			retreiveTask.setListener(new TaskListener() {
 
 				@Override
@@ -627,7 +631,7 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 				return false;
 			}
 			String target = MediaNamingService.resolveOutputPath(downloader.getDownloadOutput(), episode);
-			work = checkpoints.load(identity, target);
+			work = checkpoints.load(identity, target, exporter.getExporterList());
 		} catch (java.io.IOException | RuntimeException e) {
 			LOG.warn("Cannot verify paused files. Automatic download suppressed.");
 			work = DownloadWork.unverified();
@@ -635,6 +639,16 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		paused.put(identity, work);
 		retreivePublisher.addNews(new RetreiveEvent(episode, EpisodeStateEnum.STOPPED, work.pauseInfo()));
 		return true;
+	}
+
+	private boolean matchesPausedExport(EpisodeIdentity identity, EpisodeDTO episode, DownloadWork work) {
+		try {
+			String target = MediaNamingService.resolveOutputPath(downloader.getDownloadOutput(), episode);
+			return work.exportPath().equals(checkpoints.load(identity, target, exporter.getExporterList()).exportPath());
+		} catch (java.io.IOException | RuntimeException e) {
+			LOG.warn("Cannot verify paused export. Retry suppressed.");
+			return false;
+		}
 	}
 
 	private void forgetCheckpoint(EpisodeIdentity identity) {
@@ -741,7 +755,12 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 			return;
 		}
 		try {
-			checkpoints.save(identity, work);
+			if (work.exportPath() == null) {
+				checkpoints.save(identity, work);
+			} else {
+				String target = MediaNamingService.resolveOutputPath(downloader.getDownloadOutput(), episode);
+				checkpoints.save(identity, work, target, exporter.getExporterList());
+			}
 		} catch (java.io.IOException e) {
 			LOG.warn("Could not save pause for next launch", e);
 			retreivePublisher.addNews(new RetreiveEvent(episode, EpisodeStateEnum.STOPPED, e, "pause-save-failed"));

@@ -1425,9 +1425,6 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 					}
 				}
 				if (episodeTableView != null) {
-					if (event.getState() == EpisodeStateEnum.INDEXED && episodeFilter != null) {
-						filterEpisodeListView(episodeFilter.getText());
-					}
 					episodeTableView.refresh();
 				}
 			}

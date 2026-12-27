@@ -9,6 +9,9 @@ import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.List;
+
+import com.dabi.habitv.api.plugin.dto.ExportDTO;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -49,7 +52,18 @@ public final class PausedTransfers {
 	}
 
 	public void save(EpisodeIdentity episode, DownloadWork work) throws IOException {
+		save(episode, work, null, List.of());
+	}
+
+	public void save(EpisodeIdentity episode, DownloadWork work, String target, List<ExportDTO> plan) throws IOException {
 		DownloadWork.Checkpoint state = work.checkpoint();
+		if (state.export() != null) {
+			if (target == null) {
+				throw new IOException("Missing export target");
+			}
+			state = new DownloadWork.Checkpoint(digest(target), "export", digest(plan), null,
+					false, false, null, 0, 0, state.export());
+		}
 		Path path = file(episode);
 		Files.createDirectories(directory);
 		Path temp = Files.createTempFile(directory, "pause-", ".pending");
@@ -67,11 +81,33 @@ public final class PausedTransfers {
 	}
 
 	public DownloadWork load(EpisodeIdentity episode, String target) throws IOException {
+		return load(episode, target, List.of());
+	}
+
+	public DownloadWork load(EpisodeIdentity episode, String target, List<ExportDTO> plan) throws IOException {
 		Path path = file(episode);
 		if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.size(path) > 4096) {
 			throw new IOException("Invalid pause record");
 		}
-		return DownloadWork.restore(target, JSON.readValue(Files.readAllBytes(path), DownloadWork.Checkpoint.class));
+		var state = JSON.readValue(Files.readAllBytes(path), DownloadWork.Checkpoint.class);
+		if (state.export() != null || "export".equals(state.token())) {
+			if (!"export".equals(state.token()) || state.export() == null || state.export().isEmpty()
+					|| !digest(target).equals(state.target()) || !digest(plan).equals(state.settings())) {
+				throw new IOException("Export destination or steps changed");
+			}
+			for (int depth = 0; depth < state.export().size(); depth++) {
+				Integer index = state.export().get(depth);
+				// The last cursor may point just past the final completed command.
+				if (index == null || index < 0 || plan == null || index > plan.size()
+						|| (index == plan.size() && depth + 1 < state.export().size())) {
+					throw new IOException("Invalid export position");
+				}
+				if (depth + 1 < state.export().size()) {
+					plan = plan.get(index).getExporter();
+				}
+			}
+		}
+		return DownloadWork.restore(target, state);
 	}
 
 	public void forget(EpisodeIdentity episode) throws IOException {

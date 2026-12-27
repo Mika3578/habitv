@@ -84,9 +84,24 @@ public class DownloadWorkTest {
 		assertNotNull(store.load(identity, target()));
 		store.save(identity, DownloadWork.unverified());
 		assertEquals("unverified", store.load(identity, target()).pauseInfo());
-		work.exportAt(List.of(1, 2));
-		store.save(identity, work);
-		assertEquals(List.of(1, 2), store.load(identity, target()).exportPath());
+	}
+
+	@Test
+	public void restoredExportRequiresOriginalDestinationPlanAndValidCursor() throws Exception {
+		var identity = new EpisodeIdentity("provider", "category", "id", "title");
+		var store = new PausedTransfers(temp.getRoot().getPath());
+		var leaf = new com.dabi.habitv.api.plugin.dto.ExportDTO(null, null, "copy", null, null, "private", List.of());
+		var plan = List.of(new com.dabi.habitv.api.plugin.dto.ExportDTO(null, null, "parent", null, null, null, List.of(leaf)));
+		work.exportAt(List.of(0, 0));
+		store.save(identity, work, target(), plan);
+		assertEquals(List.of(0, 0), store.load(identity, target(), plan).exportPath());
+		assertThrows(IOException.class, () -> store.load(identity, target() + ".other", plan));
+		assertThrows(IOException.class, () -> store.load(identity, target(), List.of(leaf)));
+		for (var cursor : List.of(List.<Integer>of(), List.of(-1), List.of(2), List.of(1, 0))) {
+			work.exportAt(cursor);
+			store.save(identity, work, target(), plan);
+			assertThrows(IOException.class, () -> store.load(identity, target(), plan));
+		}
 	}
 
 	@Test
