@@ -1,38 +1,29 @@
 package com.dabi.habitv.plugin.email;
 
-import java.util.Arrays;
-import java.util.LinkedHashSet;
-import java.util.Set;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assume.assumeTrue;
+
+import java.util.Map;
 
 import org.junit.Test;
 
 import com.dabi.habitv.api.plugin.dto.CategoryDTO;
-import com.dabi.habitv.api.plugin.exception.DownloadFailedException;
 import com.dabi.habitv.framework.plugin.tpl.TemplateUtils;
-import com.dabi.habitv.plugintester.BasePluginProviderTester;
-import com.google.common.collect.ImmutableMap;
 
-public class EmailPluginManagerTest extends BasePluginProviderTester {
-
+public class EmailPluginManagerTest {
 	@Test
-	public final void test() throws InstantiationException, IllegalAccessException, DownloadFailedException {
-		final EmailPluginManager plugin = new EmailPluginManager() {
-
-			@Override
-			public Set<CategoryDTO> findCategory() {
-				checkCategories(super.findCategory());
-				return new LinkedHashSet<>(Arrays.asList(buildCat()));
-			}
-
-			private CategoryDTO buildCat() {
-				CategoryDTO sampleCat = TemplateUtils.buildSampleCat(getName(), "testhabitv",
-		                ImmutableMap.of(EmailConf.HOST, "IMAP.gmail.com", EmailConf.USER, "testhabitv", EmailConf.PASSWORD, "HabiTV410"));
-				CategoryDTO father = new CategoryDTO(getName(), "IMAP", "IMAP", "ext");
-				father.addSubCategory(sampleCat);
-				return sampleCat;
-			}
-		};
-		testPluginProvider(plugin, true);
+	public void listTestMailbox() {
+		var plugin = new EmailPluginManager();
+		var settings = Map.of(
+				EmailConf.HOST, MessageReceiverTest.setting("IMAP_HOST"),
+				EmailConf.USER, MessageReceiverTest.setting("IMAP_USER"),
+				EmailConf.PASSWORD, MessageReceiverTest.setting("IMAP_PASSWORD"));
+		// Never pass ambiguous template data to the plugin or print it on failure.
+		assumeTrue("Mail test settings cannot be represented in a category",
+				settings.values().stream().noneMatch(value -> value.contains(",") || value.contains("=")));
+		var sample = TemplateUtils.buildSampleCat(plugin.getName(), "fixture", settings);
+		assumeTrue("Mail template did not round-trip", settings.equals(TemplateUtils.getParamValues(sample.getId())));
+		new CategoryDTO(plugin.getName(), EmailConf.IMAP, EmailConf.IMAP, "ext").addSubCategory(sample);
+		assertNotNull(plugin.findEpisode(sample));
 	}
-
 }

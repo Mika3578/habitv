@@ -17,26 +17,19 @@ import javax.mail.Multipart;
 import javax.mail.Part;
 import javax.mail.Session;
 import javax.mail.Store;
-import javax.mail.URLName;
 import javax.mail.internet.ContentType;
 import javax.mail.internet.ParseException;
 
-import org.apache.log4j.Logger;
-
 import com.dabi.habitv.api.plugin.exception.TechnicalException;
 import com.google.common.base.Joiner;
-import com.sun.mail.pop3.POP3SSLStore;
 
 public class Pop3MessageReceiver implements MessageReceiver {
-
-	private final Logger logguer = Logger.getLogger(this.getClass().getName());
 
 	private String host;
 	private String port;
 	private String username;
 	private String password;
 
-	private Session session = null;
 	private Store store = null;
 	private Folder folder;
 
@@ -50,20 +43,11 @@ public class Pop3MessageReceiver implements MessageReceiver {
 
 	public void connect() throws MessagingException {
 
-		String SSL_FACTORY = "javax.net.ssl.SSLSocketFactory";
-
-		Properties pop3Props = new Properties();
-
-		pop3Props.setProperty("mail.pop3.socketFactory.class", SSL_FACTORY);
-		pop3Props.setProperty("mail.pop3.socketFactory.fallback", "false");
-		pop3Props.setProperty("mail.pop3.port", port);
-		pop3Props.setProperty("mail.pop3.socketFactory.port", port);
-
-		URLName url = new URLName("pop3", host, Integer.valueOf(port), "", username, password);
-
-		session = Session.getInstance(pop3Props, null);
-		store = new POP3SSLStore(session, url);
-		store.connect();
+		Properties props = new Properties();
+		props.setProperty("mail.pop3s.ssl.protocols", "TLSv1.3 TLSv1.2");
+		props.setProperty("mail.pop3s.ssl.checkserveridentity", "true");
+		store = Session.getInstance(props, null).getStore("pop3s");
+		store.connect(host, Integer.parseInt(port), username, password);
 	}
 
 	public void openFolder(String folderName) throws MessagingException {
@@ -77,7 +61,7 @@ public class Pop3MessageReceiver implements MessageReceiver {
 			throw new TechnicalException("Invalid folder");
 		}
 
-		folder.open(Folder.READ_WRITE);
+		folder.open(Folder.READ_ONLY);
 	}
 
 	public void closeFolder() throws MessagingException {
@@ -105,9 +89,18 @@ public class Pop3MessageReceiver implements MessageReceiver {
 			throw new TechnicalException(e);
 		} finally {
 			try {
-				closeFolder();
-				disconnect();
-			} catch (MessagingException e) {
+				if (folder != null && folder.isOpen()) {
+					closeFolder();
+				}
+			} catch (MessagingException ignored) {
+				// Still close the store if the folder failed to close.
+			}
+			try {
+				if (store != null) {
+					disconnect();
+				}
+			} catch (MessagingException ignored) {
+				// Preserve the original failure.
 			}
 		}
 	}
@@ -124,8 +117,6 @@ public class Pop3MessageReceiver implements MessageReceiver {
 		folder.fetch(msgs, fp);
 
 		for (int i = 0; i < msgs.length; i++) {
-			logguer.debug("--------------------------");
-			logguer.debug("MESSAGE #" + (i + 1) + ":");
 			messages.add(dumpPart(msgs[i]));
 		}
 		return messages;
@@ -140,10 +131,9 @@ public class Pop3MessageReceiver implements MessageReceiver {
 		String ct = p.getContentType();
 		try {
 			String contentType = (new ContentType(ct)).toString();
-			logguer.debug("CONTENT-TYPE: " + contentType);
 			message.put(EmailConf.CONTENT_TYPE, contentType);
-		} catch (ParseException pex) {
-			logguer.debug("BAD CONTENT-TYPE: " + ct);
+		} catch (ParseException ignored) {
+			// Omit malformed content types without logging message headers.
 		}
 
 		/*
@@ -151,15 +141,9 @@ public class Pop3MessageReceiver implements MessageReceiver {
 		 * actual content data until we need it.
 		 */
 		if (p.isMimeType("text/plain")) {
-			logguer.debug("This is plain text");
-			logguer.debug("---------------------------");
 			String content = (String) p.getContent();
-			logguer.debug(content);
 			message.put(EmailConf.CONTENT, content);
 		} else {
-
-			// just a separator
-			logguer.debug("---------------------------");
 			message.put(EmailConf.CONTENT, EmailUtils.readMultipart((Multipart) p.getContent()));
 		}
 
@@ -171,32 +155,23 @@ public class Pop3MessageReceiver implements MessageReceiver {
 	}
 
 	private void dumpEnvelope(Message m, Map<String, String> message) throws MessagingException {
-		logguer.debug(" ");
 		Address[] a;
 		// FROM
 		if ((a = m.getFrom()) != null) {
-			for (int j = 0; j < a.length; j++) {
-				logguer.debug("FROM: " + a[j].toString());
-			}
 			message.put(EmailConf.FROM, Joiner.on(",").join(a));
 		}
 
 		// TO
 		if ((a = m.getRecipients(Message.RecipientType.TO)) != null) {
-			for (int j = 0; j < a.length; j++) {
-				logguer.debug("TO: " + a[j].toString());
-			}
 			message.put(EmailConf.TO, Joiner.on(",").join(a));
 		}
 
 		// SUBJECT
-		logguer.debug("SUBJECT: " + m.getSubject());
 		message.put(EmailConf.SUBJECT, m.getSubject());
 
 		// DATE
 		Date d = m.getSentDate();
 		String dateStr = d != null ? d.toString() : "UNKNOWN";
-		logguer.debug("SendDate: " + dateStr);
 		message.put(EmailConf.DATE, dateStr);
 
 	}

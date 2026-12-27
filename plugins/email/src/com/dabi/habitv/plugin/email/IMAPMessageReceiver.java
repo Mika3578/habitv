@@ -36,10 +36,12 @@ public class IMAPMessageReceiver implements MessageReceiver {
 		IMAPFolder folder = null;
 		Store store = null;
 		try {
-			Properties props = System.getProperties();
-			props.setProperty("mail.store.protocol", "imaps");
+			Properties props = new Properties(System.getProperties());
+			props.setProperty("mail.imaps.ssl.protocols", "TLSv1.3 TLSv1.2");
+			props.setProperty("mail.imaps.ssl.checkserveridentity", "true");
+			props.setProperty("mail.debug", "false");
 
-			Session session = Session.getDefaultInstance(props, null);
+			Session session = Session.getInstance(props, null);
 
 			store = session.getStore("imaps");
 			store.connect(host, username, password);
@@ -49,7 +51,7 @@ public class IMAPMessageReceiver implements MessageReceiver {
 			                                                // account
 
 			if (!folder.isOpen()) {
-				folder.open(Folder.READ_WRITE);
+				folder.open(Folder.READ_ONLY);
 			}
 			Message[] messages = folder.getMessages();
 			List<Map<String, String>> messageList = new ArrayList<>();
@@ -75,7 +77,7 @@ public class IMAPMessageReceiver implements MessageReceiver {
 		} finally {
 			if (folder != null && folder.isOpen()) {
 				try {
-					folder.close(true);
+					folder.close(false);
 				} catch (MessagingException e) {
 				}
 			}
