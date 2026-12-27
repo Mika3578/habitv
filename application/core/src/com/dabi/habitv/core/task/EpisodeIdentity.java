@@ -90,6 +90,10 @@ public final class EpisodeIdentity {
 		return hash;
 	}
 
+	boolean hasEpisodeId() {
+		return hasText(episodeId);
+	}
+
 	private static boolean hasText(final String value) {
 		return value != null && !value.isEmpty();
 	}

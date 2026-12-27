@@ -46,8 +46,8 @@ public final class PausedTransfers {
 		if (Files.isSymbolicLink(directory)) {
 			throw new IOException("Invalid pause directory");
 		}
-		String id = episode.getEpisodeId();
-		String name = id == null || id.isBlank() ? episode.getEpisodeName() : null;
+		String id = episode.hasEpisodeId() ? episode.getEpisodeId() : null;
+		String name = id == null ? episode.getEpisodeName() : null;
 		return directory.resolve(digest(new String[]{episode.getPlugin(), episode.getCategoryId(), id, name}) + ".json");
 	}
 

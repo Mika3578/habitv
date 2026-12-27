@@ -84,6 +84,19 @@ public class DownloadWorkTest {
 	}
 
 	@Test
+	public void pauseLookupMatchesQueueIdentity() throws Exception {
+		var store = new PausedTransfers(temp.getRoot().getPath());
+		var spaces = new EpisodeIdentity("provider", "category", " ", "old");
+		store.save(spaces, work);
+		assertTrue(store.contains(new EpisodeIdentity("provider", "category", " ", "renamed")));
+		assertFalse(store.contains(new EpisodeIdentity("provider", "other", " ", "old")));
+		assertFalse(store.contains(new EpisodeIdentity("other", "category", " ", "old")));
+		store.save(new EpisodeIdentity("provider", "category", null, "title"), work);
+		assertTrue(store.contains(new EpisodeIdentity("provider", "category", "", "title")));
+		assertFalse(store.contains(new EpisodeIdentity("provider", "category", "", "other")));
+	}
+
+	@Test
 	public void queuedPauseRemainsOnHoldWithoutFiles() throws Exception {
 		var identity = new EpisodeIdentity("provider", "category", "id", "title");
 		var store = new PausedTransfers(temp.getRoot().getPath());
