@@ -83,13 +83,16 @@ public class EpisodeManagerRetrieveTest {
 
 	@Test
 	public void restartRecognizesCompletedIdentityAfterDisplayNamesChange() {
-		var before = episode("provider", "saved-id", "original title");
+		var before = episode("provider", "saved-id", "original | title");
 		var dir = directory.getRoot().getAbsolutePath();
 		new DownloadedDAO(before.getCategory(), dir).addDownloadedFiles(false, before);
 		manager.forceEnd();
 		setUp();
 		var renamed = new EpisodeDTO(new CategoryDTO("provider", "renamed", "category-id", "mp4"),
 				"new title", "saved-id");
+		var index = new DownloadedDAO(renamed.getCategory(), dir);
+		assertTrue(DownloadedDAO.containsEpisode(index.findDownloadedFiles(), renamed));
+		assertTrue(index.isIndexCreated());
 		assertEquals(EnqueueSkipReason.ALREADY_DOWNLOADED, manager.enqueueEpisodesForDownload(List.of(renamed))
 				.getResults().getFirst().getSkipReason());
 	}
@@ -254,6 +257,7 @@ public class EpisodeManagerRetrieveTest {
 			assertAdded(task);
 			await(task.started);
 			manager.setDownloaded(item);
+			assertTrue(events.contains(EpisodeStateEnum.INDEXED));
 		} finally {
 			task.finish.release();
 		}

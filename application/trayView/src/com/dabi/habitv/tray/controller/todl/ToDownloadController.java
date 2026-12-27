@@ -1420,7 +1420,8 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		Platform.runLater(new Runnable() {
 			@Override
 			public void run() {
-				if (event.getState() == EpisodeStateEnum.DOWNLOADED
+				if (event.getState() == EpisodeStateEnum.INDEXED
+						|| event.getState() == EpisodeStateEnum.DOWNLOADED
 						|| event.getState() == EpisodeStateEnum.READY) {
 					if (downloadedEpisodes != null) {
 						final String episodeKey = DownloadedDAO

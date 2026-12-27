@@ -112,7 +112,14 @@ public class DownloadedDAO {
 			for (File file : others) {
 				if (file.isFile() && !java.nio.file.Files.isSymbolicLink(file.toPath())
 						&& !file.equals(new File(getFileIndex())) && !file.equals(new File(getManualFileIndex()))) {
-					readFile(file.getPath()).stream().filter(key -> key.startsWith(scope)).forEach(dlFiles::add);
+					for (String key : readFile(file.getPath())) {
+						if (key.startsWith(scope)) {
+							dlFiles.add(key);
+							if (file.getName().endsWith(suffix + ".index")) {
+								indexExist = true;
+							}
+						}
+					}
 				}
 			}
 		}
@@ -120,10 +127,11 @@ public class DownloadedDAO {
 		Set<String> identities = new LinkedHashSet<>();
 		for (String key : dlFiles) {
 			if (key.startsWith(scope)) {
-				// Ambiguous legacy delimiters can only be matched by exact key.
-				String[] fields = key.split("[|]", -1);
-				if (fields.length == 5 && !fields[3].isBlank()) {
-					identities.add(stableKey(fields[1], fields[2], fields[3]));
+				// The title is the remaining suffix and may itself contain pipes.
+				int delimiter = key.indexOf('|', scope.length());
+				if (delimiter > scope.length()) {
+					identities.add(stableKey(normalize(category.getPlugin()), normalize(category.getId()),
+							key.substring(scope.length(), delimiter)));
 				}
 			}
 		}
@@ -155,7 +163,7 @@ public class DownloadedDAO {
 			return true;
 		}
 		String id = normalize(episode.getId());
-		return !id.isBlank() && downloadedEntries.contains(stableKey(normalize(episode.getCategory().getPlugin()),
+		return !id.isBlank() && !id.contains("|") && downloadedEntries.contains(stableKey(normalize(episode.getCategory().getPlugin()),
 				normalize(episode.getCategory().getId()), id));
 	}
 

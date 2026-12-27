@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 public enum EpisodeStateEnum {
+	INDEXED,
 	BUILD_INDEX, TO_DOWNLOAD, DOWNLOAD_STARTING, DOWNLOADED, READY, DOWNLOAD_FAILED, EXPORT_STARTING, EXPORT_FAILED, FAILED, TO_EXPORT, STOPPED, TO_MANY_FAILED, DISCARDED;
 
 	public static final Set<EpisodeStateEnum> IN_PROGRESS = new HashSet<>(

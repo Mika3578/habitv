@@ -555,6 +555,7 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		cancelAndDiscard(episode);
 		final DownloadedDAO dlDAO = new DownloadedDAO(episode.getCategory(), downloader.getIndexDir());
 		dlDAO.addDownloadedFiles(true, episode);
+		getRetreivePublisher().addNews(new RetreiveEvent(episode, EpisodeStateEnum.INDEXED));
 	}
 
 	public void restart(EpisodeDTO episode, boolean exportOnly) {
