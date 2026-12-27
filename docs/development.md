@@ -62,8 +62,10 @@ java -jar habiTv-4.3.3-SNAPSHOT.jar
 
 `HabitvLauncher` starts the GUI when JavaFX is already available. Otherwise
 it relaunches with JavaFX modules from the current JDK, or from a `javafx/`
-directory next to the JAR (`javafx-*.jar`). If neither source is present, it
-stops with `JavaFX runtime is missing.`
+directory next to the JAR that contains the complete platform-matching
+OpenJFX set (`javafx-base`, `javafx-graphics`, `javafx-controls`, and
+`javafx-fxml`). If neither source is present, it stops with
+`JavaFX runtime is missing.`
 
 `mvn -B -ntp -pl application/trayView javafx:run` is an alternative during
 development. Native installers from `-P linux-jpackage` / `-P windows-jpackage`
