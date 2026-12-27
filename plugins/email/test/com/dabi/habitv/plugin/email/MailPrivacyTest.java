@@ -19,6 +19,17 @@ import com.dabi.habitv.api.plugin.exception.TechnicalException;
 
 public class MailPrivacyTest {
 	@Test
+	public void conversionDiagnosticKeepsLocationWithoutMailData() {
+		var original = new IllegalArgumentException("private subject", new Exception("private body"));
+		original.addSuppressed(new Exception("private sender"));
+		var diagnostic = EmailPluginManager.safeDiagnostic(original);
+		assertEquals(original.getClass().getName(), diagnostic.getMessage());
+		org.junit.Assert.assertArrayEquals(original.getStackTrace(), diagnostic.getStackTrace());
+		org.junit.Assert.assertNull(diagnostic.getCause());
+		assertEquals(0, diagnostic.getSuppressed().length);
+	}
+
+	@Test
 	public void templates() {
 		var categories = new EmailPluginManager().findCategory();
 		assertEquals(Set.of(EmailConf.IMAP, EmailConf.POP),
