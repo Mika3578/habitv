@@ -1,38 +1,35 @@
 package com.dabi.habitv.plugin.email;
 
-import java.util.Arrays;
-import java.util.LinkedHashSet;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.junit.Test;
 
 import com.dabi.habitv.api.plugin.dto.CategoryDTO;
-import com.dabi.habitv.api.plugin.exception.DownloadFailedException;
 import com.dabi.habitv.framework.plugin.tpl.TemplateUtils;
-import com.dabi.habitv.plugintester.BasePluginProviderTester;
-import com.google.common.collect.ImmutableMap;
 
-public class EmailPluginManagerTest extends BasePluginProviderTester {
-
+public class EmailPluginManagerTest {
 	@Test
-	public final void test() throws InstantiationException, IllegalAccessException, DownloadFailedException {
-		final EmailPluginManager plugin = new EmailPluginManager() {
-
-			@Override
-			public Set<CategoryDTO> findCategory() {
-				checkCategories(super.findCategory());
-				return new LinkedHashSet<>(Arrays.asList(buildCat()));
-			}
-
-			private CategoryDTO buildCat() {
-				CategoryDTO sampleCat = TemplateUtils.buildSampleCat(getName(), "testhabitv",
-		                ImmutableMap.of(EmailConf.HOST, "IMAP.gmail.com", EmailConf.USER, "testhabitv", EmailConf.PASSWORD, "HabiTV410"));
-				CategoryDTO father = new CategoryDTO(getName(), "IMAP", "IMAP", "ext");
-				father.addSubCategory(sampleCat);
-				return sampleCat;
-			}
-		};
-		testPluginProvider(plugin, true);
+	public void templates() {
+		var categories = new EmailPluginManager().findCategory();
+		assertEquals(Set.of(EmailConf.IMAP, EmailConf.POP),
+				categories.stream().map(CategoryDTO::getName).collect(Collectors.toSet()));
+		assertTrue(categories.stream().allMatch(CategoryDTO::isTemplate));
 	}
 
+	@Test
+	public void listTestMailbox() {
+		var plugin = new EmailPluginManager();
+		var sample = TemplateUtils.buildSampleCat(plugin.getName(), "fixture", Map.of(
+				EmailConf.HOST, MessageReceiverTest.setting("IMAP_HOST"),
+				EmailConf.USER, MessageReceiverTest.setting("IMAP_USER"),
+				EmailConf.PASSWORD, MessageReceiverTest.setting("IMAP_PASSWORD")));
+		new CategoryDTO(plugin.getName(), EmailConf.IMAP, EmailConf.IMAP, "ext").addSubCategory(sample);
+		assertNotNull(plugin.findEpisode(sample));
+	}
 }

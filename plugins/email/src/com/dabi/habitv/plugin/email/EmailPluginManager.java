@@ -42,7 +42,7 @@ public class EmailPluginManager extends BasePluginWithProxy implements PluginPro
 					episodes.add(episode);
 				}
 			} catch (Exception e) {
-				getLog().error("failed to convert message to episode : " + message, e);
+				getLog().warn("Could not convert a mail message to an episode");
 			}
 		}
 		return episodes;
