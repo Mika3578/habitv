@@ -9,6 +9,7 @@ disable-model-invocation: true
 # Investigate bug
 
 One bug, minimal context. Do not turn this into a repo-wide audit.
+Policy: [`AGENTS.md`](../../../AGENTS.md).
 
 ## Workflow
 
@@ -25,8 +26,5 @@ One bug, minimal context. Do not turn this into a repo-wide audit.
 
 ## Notes
 
-- Stay on the Java 8 baseline unless the bug is inside an explicit migration.
-- Prefer offline fixtures for provider issues; see
-  [provider-diagnostics](../provider-diagnostics/SKILL.md) when listing or
-  retrieval is involved.
-- Policy: [`AGENTS.md`](../../../AGENTS.md).
+- Put temporary repro artifacts under `_local/test_env/` (never commit).
+- Provider listing/retrieval: [provider-diagnostics](../provider-diagnostics/SKILL.md).
