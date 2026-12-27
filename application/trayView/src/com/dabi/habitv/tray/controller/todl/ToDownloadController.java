@@ -592,8 +592,9 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 			public void handle(KeyEvent event) {
 				if (event.getCode() == KeyCode.SPACE) {
 					TreeItem<CategoryDTO> selectedItem = toDLTree2.getSelectionModel().getSelectedItem();
-					CategoryTreeItem CategoryTreeItem = (CategoryTreeItem) selectedItem;
-					CategoryTreeItem.setSelected(!CategoryTreeItem.isSelected());
+					if (selectedItem instanceof CategoryTreeItem item) {
+						item.setSelected(!item.isSelected());
+					}
 				}
 			}
 		});
