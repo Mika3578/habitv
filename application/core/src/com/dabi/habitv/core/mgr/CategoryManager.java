@@ -1,10 +1,11 @@
 package com.dabi.habitv.core.mgr;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 
 import org.apache.log4j.Logger;
 
@@ -49,7 +50,7 @@ public class CategoryManager extends AbstractManager {
 
 	public Map<String, CategoryDTO> findCategory(List<String> pluginList) {
 		final Map<String, CategoryDTO> channel2Categories = new HashMap<>();
-		final List<SearchCategoryTask> taskList = new ArrayList<>();
+		final Map<String, SearchCategoryTask> tasks = new LinkedHashMap<>();
 		// search is parallelized, the final result will be build with the
 		// future result
 		Collection<PluginProviderInterface> providerPlugins = getProviderPluginHolder()
@@ -62,31 +63,28 @@ public class CategoryManager extends AbstractManager {
 				final SearchCategoryTask searchCategoryTask = new SearchCategoryTask(
 						provider.getName(), provider, searchCategoryPublisher);
 				searchCategoryMgr.addTask(provider, searchCategoryTask);
-				taskList.add(searchCategoryTask);
+				tasks.put(provider.getName(), searchCategoryTask);
 			}
 		}
-		SearchCategoryResult searchCategoryResult;
-		for (final SearchCategoryTask searchTask : taskList) {
+		for (final Map.Entry<String, SearchCategoryTask> entry : tasks.entrySet()) {
+			SearchCategoryResult result = null;
 			try {
-				searchCategoryResult = searchTask.getResult();
-
-				CategoryDTO categoryPlugin = new CategoryDTO(
-						searchCategoryResult.getChannel(),
-						searchCategoryResult.getCategoryList());
-				categoryPlugin.setState(searchCategoryResult.isSuccess() ? null
-						: StatusEnum.FAILED);
-
-				channel2Categories.put(categoryPlugin.getId(), categoryPlugin);
-			} catch (final TechnicalException e) {
+				result = entry.getValue().getResult();
+			} catch (TechnicalException | CancellationException e) {
+				if (e.getCause() instanceof InterruptedException) {
+					Thread.currentThread().interrupt();
+				}
 				searchCategoryPublisher.addNews(new SearchCategoryEvent(
-						SearchCategoryStateEnum.ERROR,
-						HabitTvConf.GRABCONFIG_XML_FILE));
-				// throw new TechnicalException(e);
-				// if one plugin failed keep generating the grabconfig file
-				LOG.error(
-						"one plugin failed, keep generating the grabconfig file",
-						e);
+						SearchCategoryStateEnum.ERROR, HabitTvConf.GRABCONFIG_XML_FILE));
+				LOG.error("Category refresh failed for " + entry.getKey(), e);
 			}
+			// A cancelled or unsubmitted task is not a removed provider.
+			if (result == null) {
+				result = new SearchCategoryResult(entry.getKey());
+			}
+			final CategoryDTO plugin = new CategoryDTO(result.getChannel(), result.getCategoryList());
+			plugin.setState(result.isSuccess() ? null : StatusEnum.FAILED);
+			channel2Categories.put(plugin.getId(), plugin);
 		}
 		searchCategoryPublisher.addNews(new SearchCategoryEvent(
 				SearchCategoryStateEnum.ALL_DONE));
