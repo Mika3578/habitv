@@ -25,7 +25,7 @@ Required `develop` checks are `validate-java21`,
 schedule or `workflow_dispatch`) are **diagnostic** (`continue-on-error`).
 JDKs below 21 cannot compile the reactor (`--release 21`).
 
-Prerequisites: JDK 21, Maven 3.6+, Git.
+Prerequisites: JDK 21, Maven 3.9+, Git.
 Default reactor includes Linux and Windows packaging modules.
 `build/static-repo-publisher` is profile-only.
 

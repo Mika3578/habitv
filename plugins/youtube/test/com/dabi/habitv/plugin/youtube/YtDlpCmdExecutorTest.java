@@ -60,4 +60,34 @@ public class YtDlpCmdExecutorTest {
 		assertTrue(executor.snapshot().isIndeterminate());
 		assertEquals(DownloadStage.MERGING, executor.snapshot().getStage());
 	}
+
+	@Test
+	public void resumeProgressUsesCheckpointUntilFallback() {
+		TestableExecutor executor = new TestableExecutor();
+		executor.resumeFrom(4, 1024);
+		executor.parseProgress("[hlsnative] Total fragments: 10");
+		assertEquals("resume:4", executor.snapshot().getDetail());
+		assertEquals(0.4, executor.snapshot().getProgressRatio(), 0.0001);
+		executor.parseProgress("[download] Unable to resume");
+		assertEquals("restart", executor.snapshot().getDetail());
+		assertNull(executor.snapshot().getProgressRatio());
+		assertEquals(Long.valueOf(0), executor.snapshot().getDownloadedBytes());
+	}
+
+	@Test
+	public void resumeRespectsCommandOptions() {
+		assertTrue(new TestableExecutor().usesPartFiles());
+		assertTrue(!new YtDlpCmdExecutor("", "yt-dlp --no-part").usesPartFiles());
+		assertTrue(new YtDlpCmdExecutor("", "yt-dlp --no-part --part").usesPartFiles());
+		assertTrue(!new YtDlpCmdExecutor("", "yt-dlp --no-continue").allowsResume());
+	}
+
+	@Test
+	public void splitResumeOverridesNoPartOnlyOnRequest() {
+		var executor = new YtDlpCmdExecutor("", "yt-dlp --no-part");
+		assertEquals("yt-dlp --no-part", executor.commandForLaunch());
+		assertTrue(executor.enablePartFilesForResume());
+		assertTrue(executor.usesPartFiles());
+		assertEquals("yt-dlp --no-part --part", executor.commandForLaunch());
+	}
 }
