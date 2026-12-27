@@ -47,6 +47,22 @@
 					<artifactId>maven-dependency-plugin</artifactId>
 					<version>3.11.0</version>
 					<executions>
+						<!-- Shaded JARs opt in to retaining notices before duplicate paths are merged. -->
+						<execution>
+							<id>runtime-notices</id>
+							<phase>none</phase>
+							<goals>
+								<goal>unpack-dependencies</goal>
+							</goals>
+							<configuration>
+								<includeScope>runtime</includeScope>
+								<excludeGroupIds>com.dabi.habitv,org.openjfx</excludeGroupIds>
+								<includes>**/LICENSE*,**/NOTICE*,**/COPYING*,**/COPYRIGHT*,**/LICENCE*,**/license*,**/notice*</includes>
+								<excludes>**/*.class</excludes>
+								<useRepositoryLayout>true</useRepositoryLayout>
+								<outputDirectory>${project.build.outputDirectory}/META-INF/third-party</outputDirectory>
+							</configuration>
+						</execution>
 						<execution>
 							<id>copy-main-jar</id>
 							<phase>package</phase>

@@ -276,6 +276,28 @@ Global News (#227) and 6play (#233) individually.
    [#344](https://github.com/Mika3578/habitv/issues/344). A tag or GitHub
    Release requires separate maintainer authorization.
 
+## Runtime notice check
+
+Build both shaded JARs from a clean checkout and export their runtime classpaths.
+
+```sh
+mvn -B -ntp -pl application/habiTv -am clean package dependency:build-classpath -Dmdep.outputFile=target/runtime-classpath.txt -DincludeScope=runtime
+python3 scripts/ci/verify-runtime-notices.py
+```
+
+With a custom Maven repository, pass its directory to the verifier with
+`--repository`. Use Python 3.9 or later.
+
+The application and console JARs retain dependency documents under
+`META-INF/third-party/` in Maven repository layout. The verifier compares
+the paths and bytes with the original runtime JARs. Missing, stale or
+changed documents fail the check. Review every dependency reported without
+an embedded notice separately. Record the results in #343 before tagging.
+
+The check covers documents supplied in the shaded dependencies. Review
+the project license, separately shipped JavaFX modules, bundled Java
+runtime, plugins, tools and artwork independently.
+
 ## Known leftovers
 
 - Email plugin tests and sample `config.xml` still contain illustrative

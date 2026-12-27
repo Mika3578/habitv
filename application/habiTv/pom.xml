@@ -33,6 +33,24 @@
 		<plugins>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-dependency-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>copy-main-jar</id>
+						<phase>none</phase>
+					</execution>
+					<execution>
+						<id>copy-javafx-modules</id>
+						<phase>none</phase>
+					</execution>
+					<execution>
+						<id>runtime-notices</id>
+						<phase>prepare-package</phase>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-shade-plugin</artifactId>
 				<version>3.6.2</version>
 				<executions>
