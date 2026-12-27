@@ -189,6 +189,11 @@ https://docs.sourcery.ai/reviews/configure/ and
      `protect-develop`) before squash-merge.
 4. Squash-merge into `develop` when checks and review policy are satisfied.
 
+Merges to protected branches, ruleset imports, secrets, and security-sensitive
+Actions settings require explicit maintainer authorization. Agents can
+prepare Draft PRs and validate changes. See
+[`modernization.md`](modernization.md#agent-autonomy-boundaries).
+
 ## Editor (Cursor / VS Code)
 
 Shared workspace files live under `.vscode/` (`settings.json`,
