@@ -19,11 +19,12 @@ public class UpdateChecksumTest {
 	public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
 	@Test
-	public void blankChecksumIsBestEffortMatch() throws Exception {
+	public void missingChecksumCannotMatch() throws Exception {
 		final Path file = temporaryFolder.newFile("artifact.bin").toPath();
 		Files.write(file, "payload".getBytes(StandardCharsets.UTF_8));
-		assertTrue(UpdateChecksum.matches(file, null));
-		assertTrue(UpdateChecksum.matches(file, "   "));
+		assertFalse(UpdateChecksum.matches(file, null));
+		assertFalse(UpdateChecksum.matches(file, "   "));
+		assertFalse(UpdateChecksum.matches(file, "sha256:"));
 		assertNull(UpdateChecksum.normalizeExpected(null));
 		assertNull(UpdateChecksum.normalizeExpected("sha256:"));
 	}
