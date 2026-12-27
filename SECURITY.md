@@ -44,7 +44,7 @@ are remediated.
 | `ftp-deploy` | FTP deployment with embedded credentials | 🟠 Migration planned (`legacy-url-migration`) |
 | `legacy-update-pull` | Runtime plugin updater URL | ✅ Default is HTTPS `https://mika3578.github.io/habitv-repo/repository/` (`FrameworkConf.UPDATE_URL`). Disable with `-Dhabitv.update.enabled=false`. |
 | — | Mail test accounts | Use disposable, explicitly configured test accounts. Rotate any credentials from earlier revisions. |
-| — | Console sample configuration | Sample export commands were removed. Before using a local copy, remove the old export commands or replace every embedded credential. Rotate any credentials that were active. |
+| — | Console sample configuration | Sample export commands were removed. Remove all legacy export commands before using an older copy. They can delete downloads, run local scripts and transfer files. Rotate any credentials that were active. |
 
 If your security report concerns one of these already-tracked items,
 please reference the risk slug in your advisory.
