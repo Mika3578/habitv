@@ -790,19 +790,28 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 	}
 
 	private void fillEpisodeList(final CategoryDTO category) {
+		// Invalidate older callbacks even if the local download index cannot be read.
+		final int loadGeneration = ++episodeLoadGeneration;
 		currentEpisodes = null;
+		downloadedEpisodes = new java.util.HashSet<>();
 		updateMetadataColumnsVisibility();
 		ObservableList<EpisodeDTO> obsEp = FXCollections.observableArrayList();
 		obsEp.addAll(Arrays.asList(new EpisodeDTO(null, "Chargement...", "")));
 
 		episodeTableView.setItems(obsEp);
 		updateDownloadSelectionUi();
-		final Set<String> resolvedDownloads = getController().getManager()
-				.findDownloadedEpisodes(category);
-		downloadedEpisodes = resolvedDownloads == null ? java.util.Collections
-				.<String> emptySet() : resolvedDownloads;
+		try {
+			final Set<String> resolvedDownloads = getController().getManager()
+					.findDownloadedEpisodes(category);
+			if (resolvedDownloads != null) {
+				downloadedEpisodes.addAll(resolvedDownloads);
+			}
+		} catch (RuntimeException failure) {
+			emptyEpisodeList();
+			episodeTableView.setPlaceholder(new Label("Impossible de lire l’historique des téléchargements."));
+			throw failure;
+		}
 
-		final int loadGeneration = ++episodeLoadGeneration;
 		new Thread(new Runnable() {
 
 			@Override
