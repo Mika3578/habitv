@@ -82,6 +82,30 @@ public class EpisodeManagerRetrieveTest {
 	}
 
 	@Test
+	public void restartRecognizesCompletedIdentityAfterDisplayNamesChange() {
+		var before = episode("provider", "saved-id", "original title");
+		var dir = directory.getRoot().getAbsolutePath();
+		new DownloadedDAO(before.getCategory(), dir).addDownloadedFiles(false, before);
+		manager.forceEnd();
+		setUp();
+		var renamed = new EpisodeDTO(new CategoryDTO("provider", "renamed", "category-id", "mp4"),
+				"new title", "saved-id");
+		assertEquals(EnqueueSkipReason.ALREADY_DOWNLOADED, manager.enqueueEpisodesForDownload(List.of(renamed))
+				.getResults().getFirst().getSkipReason());
+	}
+
+	@Test
+	public void automaticReservationRechecksHistoryAfterProviderLookup() {
+		var item = episode("provider", "saved-id", "new title");
+		var dao = new DownloadedDAO(item.getCategory(), directory.getRoot().getAbsolutePath());
+		assertTrue(dao.findDownloadedFiles().isEmpty());
+		var pending = new RetrieveTask(item, manager.getRetreivePublisher(), manager, null, null, null, dao, false);
+		new DownloadedDAO(item.getCategory(), directory.getRoot().getAbsolutePath())
+				.addDownloadedFiles(false, episode("provider", "saved-id", "old title"));
+		assertEquals(TaskState.ALREADY_ADD, manager.addRetreiveTask(pending).getState());
+	}
+
+	@Test
 	public void admitsIdenticalIdsFromDifferentProviders() throws Exception {
 		assertBothAdmitted(episode("first", "id", "title"), episode("second", "id", "title"));
 	}

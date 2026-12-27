@@ -367,6 +367,12 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 	public synchronized TaskAdResult addRetreiveTask(final RetrieveTask retreiveTask) {
 		final EpisodeDTO episode = retreiveTask.getEpisode();
 		final EpisodeIdentity identity = EpisodeIdentity.fromEpisode(episode);
+		// Provider searches can outlive a transfer. Recheck history under the
+		// same lock that releases and acquires queue reservations.
+		if (!retreiveTask.isManual() && !retreiveTask.exportOnly()
+				&& isAlreadyDownloaded(episode, new HashMap<>())) {
+			return new TaskAdResult(TaskState.ALREADY_ADD);
+		}
 		if ((!retreiveTask.isManual() && paused.containsKey(identity))
 				|| runningRetreiveTasks.putIfAbsent(identity, retreiveTask) != null) {
 			return new TaskAdResult(TaskState.ALREADY_ADD);
