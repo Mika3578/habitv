@@ -1,7 +1,6 @@
 package com.dabi.habitv.core.task;
 
 import java.io.File;
-import java.io.FilenameFilter;
 import java.io.IOException;
 import java.nio.file.Files;
 
@@ -23,11 +22,10 @@ import com.dabi.habitv.core.event.RetreiveEvent;
 import com.dabi.habitv.core.metadata.MediaNamingService;
 import com.dabi.habitv.framework.FrameworkConf;
 import com.dabi.habitv.framework.plugin.utils.DownloadFailureDiagnostics;
+import com.dabi.habitv.framework.plugin.utils.DownloadOutputResolver;
 import com.dabi.habitv.framework.plugin.utils.DownloadUtils;
 
 public class DownloadTask extends AbstractEpisodeTask {
-
-	private static final String TMP = ".tmp";
 
 	private final PluginProviderInterface provider;
 
@@ -38,6 +36,16 @@ public class DownloadTask extends AbstractEpisodeTask {
 	private final DownloadedDAO downloadedDAO;
 
 	private boolean manual;
+
+	private DownloadWork work = new DownloadWork();
+	private ProcessHolder holder;
+
+	void setWork(DownloadWork work) {
+		this.work = work;
+	}
+
+	private File outputFile;
+	private File finished;
 
 	public DownloadTask(final EpisodeDTO episode,
 			final PluginProviderInterface provider,
@@ -59,12 +67,13 @@ public class DownloadTask extends AbstractEpisodeTask {
 
 	@Override
 	protected void failed(final Throwable e) {
+		captureInterruptedWork();
 		final String providerName = provider == null ? "unknown" : provider.getName();
 		LOG.error(DownloadFailureDiagnostics.formatLogLine(getEpisode(), providerName, e));
 		if (LOG.isDebugEnabled()) {
 			LOG.debug("Download failure detail for " + getEpisode(), e);
 		}
-		if (e instanceof ExecutorStoppedException) {
+		if (e instanceof ExecutorStoppedException || isCanceled()) {
 			publisher.addNews(new RetreiveEvent(getEpisode(),
 					EpisodeStateEnum.STOPPED, e, "download"));
 		} else {
@@ -75,8 +84,26 @@ public class DownloadTask extends AbstractEpisodeTask {
 
 	@Override
 	protected void ended() {
+		if (finished != null) {
+			try {
+				Files.move(finished.toPath(), outputFile.toPath());
+			} catch (IOException e) {
+				throw new TechnicalException(e);
+			}
+		}
 		LOG.info("Download of " + getEpisode() + " done");
 		downloadedDAO.addDownloadedFiles(manual, getEpisode());
+		work.exportAt(java.util.List.of(0));
+		try {
+			work.publishSubtitles();
+		} catch (IOException | SecurityException e) {
+			LOG.warn("Subtitle retained at its work path", e);
+		}
+		try {
+			work.cleanupAfterSuccess();
+		} catch (IOException | SecurityException e) {
+			LOG.warn("Could not clean up previous download attempt", e);
+		}
 		publisher.addNews(new RetreiveEvent(getEpisode(),
 				EpisodeStateEnum.DOWNLOADED));
 	}
@@ -88,64 +115,53 @@ public class DownloadTask extends AbstractEpisodeTask {
 
 	@Override
 	protected void canceled() {
+		captureInterruptedWork();
 		LOG.info("Cancel of " + getEpisode() + " done");
-		publisher.addNews(new RetreiveEvent(getEpisode(),
-				EpisodeStateEnum.STOPPED));
+	}
+
+	private void captureInterruptedWork() {
+		if (holder != null && work.exportPath() == null) {
+			try {
+				work.capture(holder);
+			} catch (IOException e) {
+				LOG.warn("Could not validate interrupted transfer", e);
+			}
+		}
 	}
 
 	@Override
 	protected Object doCall() throws DownloadFailedException {
 		final String outputFilename = MediaNamingService.resolveOutputPath(
 				downloaders.getDownloadOutput(), getEpisode());
-		final String outputTmpFileName = outputFilename + TMP;
-		// delete to prevent resuming since most of the download can't resume
-		final File outputFile = new File(outputFilename);
+		outputFile = new File(outputFilename);
 		// create download dir if doesn't exist (nested MEDIA_SERVER paths need mkdirs)
 		if (outputFile.getParentFile() != null
 				&& !outputFile.getParentFile().exists()) {
 			outputFile.getParentFile().mkdirs();
 		}
 		if (outputFile.exists()) {
-			if (!outputFile.delete()) {
-				throw new TechnicalException("can't delete file "
-						+ outputFile.getAbsolutePath());
-			}
+			throw new TechnicalException("Download destination already exists: " + outputFile);
 		}
-		download(outputTmpFileName);
-		File file = new File(outputTmpFileName);
-		if (!file.exists()) {
-			file = findFileWithoutExtension(outputFilename);
+		if (isCanceled()) {
+			return null;
 		}
+		final String outputTmpFileName;
 		try {
-			Files.move(file.toPath(), new File(outputFilename).toPath());
+			outputTmpFileName = work.prepare(outputFilename, buildDownloadParam(outputFilename).getParams());
 		} catch (IOException e) {
 			throw new TechnicalException(e);
+		}
+		download(outputTmpFileName);
+		if (!isCanceled()) {
+			finished = DownloadOutputResolver.resolveActualDownloadOutput(outputTmpFileName);
+			if (finished == null || Files.exists(java.nio.file.Path.of(outputTmpFileName + ".ytdl"))) {
+				throw new TechnicalException("Download output missing");
+			}
 		}
 		return null;
 	}
 
-	static File findFileWithoutExtension(String outputFilename) {
-		int lastIndexOfSlash = outputFilename.lastIndexOf("/");
-		String folder = outputFilename.substring(
-				0,
-				lastIndexOfSlash > 0 ? lastIndexOfSlash : outputFilename
-						.lastIndexOf("\\"));
-		File dir = new File(folder);
-
-		String fileNameNoFolder = outputFilename.replace(folder, "");
-		String fileName = fileNameNoFolder.substring(1,fileNameNoFolder.length());
-		final String outputFilenameNoExtension = fileName.substring(0,
-				fileName.lastIndexOf("."));
-
-		File[] matchingFiles = dir.listFiles(new FilenameFilter() {
-			public boolean accept(File dir, String fileName) {
-				return fileName.contains(outputFilenameNoExtension) && (fileName.contains(TMP) || fileName.contains(".mp3"));
-			}
-		});
-		return matchingFiles.length < 1 ? null : matchingFiles[0];
-	}
-
-	private ProcessHolder download(final String outputTmpFileName)
+	private void download(final String outputTmpFileName)
 			throws DownloadFailedException {
 		final DownloadParamDTO downloadParam = buildDownloadParam(outputTmpFileName);
 
@@ -156,12 +172,14 @@ public class DownloadTask extends AbstractEpisodeTask {
 			downloader = DownloadUtils
 					.getDownloader(downloadParam, downloaders);
 		}
-		ProcessHolder downloadProcessHolder = downloader.download(
-				downloadParam, downloaders);
-		publisher.addNews(new RetreiveEvent(getEpisode(),
-				EpisodeStateEnum.DOWNLOAD_STARTING, downloadProcessHolder));
-		downloadProcessHolder.start();
-		return downloadProcessHolder;
+		holder = downloader.download(downloadParam, downloaders);
+		try {
+			work.configure(holder);
+		} catch (IOException e) {
+			throw new TechnicalException(e);
+		}
+		runProcess(holder, () -> publisher.addNews(new RetreiveEvent(getEpisode(),
+				EpisodeStateEnum.DOWNLOAD_STARTING, holder)));
 	}
 
 	private DownloadParamDTO buildDownloadParam(final String outputTmpFileName) {

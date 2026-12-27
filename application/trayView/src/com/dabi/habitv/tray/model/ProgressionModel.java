@@ -2,11 +2,10 @@ package com.dabi.habitv.tray.model;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
-import java.util.Iterator;
-import java.util.Set;
-import java.util.TreeSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
+import com.dabi.habitv.core.task.EpisodeIdentity;
 import com.dabi.habitv.api.plugin.dto.EpisodeDTO;
 import com.dabi.habitv.api.plugin.holder.ProcessHolder;
 import com.dabi.habitv.core.event.EpisodeStateEnum;
@@ -14,39 +13,39 @@ import com.dabi.habitv.core.event.EpisodeStateEnum;
 public class ProgressionModel {
 
 	private static final int MAX_SIZE = 100;
-	private final Set<ActionProgress> episodeName2ActionProgress = Collections
-			.synchronizedSortedSet(new TreeSet<ActionProgress>());
+	private final Map<EpisodeIdentity, ActionProgress> actions = new LinkedHashMap<>();
 
 	public synchronized void updateActionProgress(final EpisodeDTO episode,
 			final EpisodeStateEnum state, final String info,
 			final ProcessHolder processHolder) {
+		if (state == EpisodeStateEnum.DISCARDED) {
+			actions.remove(EpisodeIdentity.fromEpisode(episode));
+			return;
+		}
 		ActionProgress actionInProgress = getAction(episode);
 		if (actionInProgress == null) {
 			actionInProgress = new ActionProgress(episode, state, info,
 					processHolder);
-			episodeName2ActionProgress.add(actionInProgress);
-			if (episodeName2ActionProgress.size() > MAX_SIZE) {
+			actions.put(actionInProgress.getIdentity(), actionInProgress);
+			if (actions.size() > MAX_SIZE) {
 				clear();
 			}
 		} else {
+			actionInProgress.updateEpisode(episode);
 			actionInProgress.setState(state);
 			actionInProgress.setProcessHolder(processHolder);
 			actionInProgress.setInfo(info);
 		}
 	}
 
-	public ActionProgress getAction(final EpisodeDTO episode) {
-		ActionProgress ret = null;
-		for (final ActionProgress actionProgress : getEpisodeName2ActionProgress()) {
-			if (actionProgress.getEpisode().equals(episode)) {
-				ret = actionProgress;
-			}
-		}
-		return ret;
+	public synchronized ActionProgress getAction(final EpisodeDTO episode) {
+		return actions.get(EpisodeIdentity.fromEpisode(episode));
 	}
 
-	public Collection<ActionProgress> getEpisodeName2ActionProgress() {
-		return new ArrayList<>(episodeName2ActionProgress);
+	public synchronized Collection<ActionProgress> getEpisodeName2ActionProgress() {
+		final var snapshot = new ArrayList<>(actions.values());
+		snapshot.sort(null);
+		return snapshot;
 	}
 
 	public boolean isAllActionDone() {
@@ -65,16 +64,15 @@ public class ProgressionModel {
 		return state != null && state.isDone();
 	}
 
-	public void clear() {
-		final Iterator<ActionProgress> it = episodeName2ActionProgress
-				.iterator();
-		ActionProgress actionProgress;
-		while (it.hasNext()) {
-			actionProgress = it.next();
-			if (isActionDone(actionProgress)) {
-				it.remove();
-			}
+	public synchronized boolean removeInactive(ActionProgress row) {
+		if (actions.get(row.getIdentity()) != row || row.getState().isInProgress()) {
+			return false;
 		}
+		actions.remove(row.getIdentity());
+		return true;
 	}
 
+	public synchronized void clear() {
+		actions.values().removeIf(row -> row.getState() == EpisodeStateEnum.READY);
+	}
 }

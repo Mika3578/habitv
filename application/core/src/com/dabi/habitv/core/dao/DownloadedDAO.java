@@ -102,7 +102,46 @@ public class DownloadedDAO {
 		dlFiles.addAll(readFile(getLegacyFileIndex()));
 		dlFiles.addAll(readFile(getManualFileIndex()));
 		dlFiles.addAll(readFile(getLegacyManualFileIndex()));
+		// A category can be renamed while retaining the same provider ID.
+		// Only import scoped keys, never bare titles from a different index.
+		final String scope = EPISODE_KEY_PREFIX + normalize(category.getPlugin()) + "|" + normalize(category.getId()) + "|";
+		final String suffix = "_" + Integer.toHexString((category.getPlugin() + "|" + category.getId()).hashCode());
+		final File[] others = new File(indexDir).listFiles((dir, name) ->
+				name.endsWith(suffix + ".index") || name.endsWith(suffix + "_manual.index"));
+		if (others != null) {
+			for (File file : others) {
+				if (file.isFile() && !java.nio.file.Files.isSymbolicLink(file.toPath())
+						&& !file.equals(new File(getFileIndex())) && !file.equals(new File(getManualFileIndex()))) {
+					for (String key : readFile(file.getPath())) {
+						if (key.startsWith(scope) || key.startsWith(stableKey(normalize(category.getPlugin()),
+								normalize(category.getId()), ""))) {
+							dlFiles.add(key);
+							if (file.getName().endsWith(suffix + ".index")) {
+								indexExist = true;
+							}
+						}
+					}
+				}
+			}
+		}
+		// Keep the historical on-disk format readable by older clients.
+		Set<String> identities = new LinkedHashSet<>();
+		for (String key : dlFiles) {
+			if (key.startsWith(scope)) {
+				// Ambiguous pre-existing records are safe only for exact matching.
+				int delimiter = key.indexOf('|', scope.length());
+				if (delimiter > scope.length() && delimiter == key.lastIndexOf('|')) {
+					identities.add(stableKey(normalize(category.getPlugin()), normalize(category.getId()),
+							key.substring(scope.length(), delimiter)));
+				}
+			}
+		}
+		dlFiles.addAll(identities);
 		return dlFiles;
+	}
+
+	private static String stableKey(String plugin, String categoryId, String id) {
+		return "episode-id|" + plugin + "|" + categoryId + "|" + id;
 	}
 
 	public static String buildEpisodeKey(final EpisodeDTO episode) {
@@ -118,8 +157,15 @@ public class DownloadedDAO {
 	public static boolean containsEpisode(final Set<String> downloadedEntries,
 			final EpisodeDTO episode) {
 		final String episodeKey = buildEpisodeKey(episode);
-		return episodeKey != null && downloadedEntries != null
-				&& downloadedEntries.contains(episodeKey);
+		if (episodeKey == null || downloadedEntries == null) {
+			return false;
+		}
+		if (downloadedEntries.contains(episodeKey)) {
+			return true;
+		}
+		String id = normalize(episode.getId());
+		return !id.isBlank() && downloadedEntries.contains(stableKey(normalize(episode.getCategory().getPlugin()),
+				normalize(episode.getCategory().getId()), id));
 	}
 
 	public static boolean containsEpisodeOrLegacyName(
@@ -193,6 +239,9 @@ public class DownloadedDAO {
 				writer.println(toAdd);
 			}
 			writer.close();
+			if (writer.checkError()) {
+				throw new TechnicalException("Unable to persist episode history");
+			}
 		} catch (final IOException e) {
 			throw new TechnicalException(e);
 		}
@@ -205,6 +254,11 @@ public class DownloadedDAO {
 			final String episodeKey = buildEpisodeKey(episodeDTO);
 			if (episodeKey != null) {
 				toAddList.add(episodeKey);
+				// Retain the old record and add an unambiguous ID for delimited fields.
+				String id = normalize(episodeDTO.getId());
+				if (!id.isBlank() && (id.contains("|") || normalize(episodeDTO.getName()).contains("|"))) {
+					toAddList.add(stableKey(normalize(category.getPlugin()), normalize(category.getId()), id));
+				}
 			}
 		}
 		return toAddList;
