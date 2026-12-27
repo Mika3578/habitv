@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.function.Predicate;
 
 import com.dabi.habitv.api.plugin.dto.CategoryDTO;
+import com.dabi.habitv.api.plugin.dto.StatusEnum;
 
 /**
  * Skips pure grouping levels of the category tree (for example a single
@@ -49,7 +50,9 @@ final class CategoryTreeCompaction {
 
 	private static boolean isGroupingOnly(final CategoryDTO category,
 			final Predicate<CategoryDTO> hidden) {
-		return !category.isDownloadable() && !category.isTemplate()
+		// Keep the row available for unfreezing or clearing a selection.
+		return category.getState() != StatusEnum.USER && !category.isSelected()
+				&& !category.isDownloadable() && !category.isTemplate()
 				&& !visibleCategories(category.getSubCategories(), hidden).isEmpty();
 	}
 }

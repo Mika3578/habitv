@@ -12,6 +12,7 @@ import java.util.function.Predicate;
 import org.junit.Test;
 
 import com.dabi.habitv.api.plugin.dto.CategoryDTO;
+import com.dabi.habitv.api.plugin.dto.StatusEnum;
 
 public class CategoryTreeCompactionTest {
 
@@ -62,6 +63,19 @@ public class CategoryTreeCompactionTest {
 		template.setTemplate(true);
 		assertEquals(Collections.singletonList(template), CategoryTreeCompaction
 				.compactedChildren(Collections.singleton(template), NONE_HIDDEN));
+	}
+
+	@Test
+	public void keepsFrozenAndSelectedGroupsAccessible() {
+		CategoryDTO group = group("Group", leaf("Child"));
+		group.setState(StatusEnum.USER);
+		assertEquals(List.of(group), CategoryTreeCompaction.compactedChildren(List.of(group), NONE_HIDDEN));
+		group.setState(StatusEnum.EXIST);
+		group.setSelected(true);
+		assertEquals(List.of(group), CategoryTreeCompaction.compactedChildren(List.of(group), NONE_HIDDEN));
+		group.setSelected(false);
+		assertEquals(List.copyOf(group.getSubCategories()),
+				CategoryTreeCompaction.compactedChildren(List.of(group), NONE_HIDDEN));
 	}
 
 	@Test
