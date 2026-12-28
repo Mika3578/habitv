@@ -22,6 +22,7 @@ import org.apache.log4j.Logger;
 
 import com.dabi.habitv.api.plugin.api.PluginBaseInterface;
 import com.dabi.habitv.api.plugin.api.PluginClassLoaderInterface;
+import com.dabi.habitv.framework.plugin.utils.AlphanumComparator;
 
 class PluginsLoader {
 
@@ -43,7 +44,8 @@ class PluginsLoader {
 	PluginsLoader(final File[] files) {
 		this.files = files == null ? new ArrayList<>() : new ArrayList<>(Arrays.asList(files));
 		// Try canonical names first so failed installs still have a versioned fallback.
-		this.files.sort(Comparator.comparing(file -> VERSIONED.matcher(file.getName()).matches()));
+		this.files.sort(Comparator.comparing((File file) -> VERSIONED.matcher(file.getName()).matches())
+				.thenComparing(File::getName, AlphanumComparator.INSTANCE.reversed()));
 		this.loadFailures = new ArrayList<>();
 	}
 
@@ -53,7 +55,9 @@ class PluginsLoader {
 		final Set<File> loaded = new HashSet<>();
 		for (final File file : files) {
 			final Matcher versioned = VERSIONED.matcher(file.getName());
-			if (versioned.matches() && loaded.contains(new File(file.getParentFile(), versioned.group(1) + JAR_EXTENSION))) {
+			final File canonical = versioned.matches()
+					? new File(file.getParentFile(), versioned.group(1) + JAR_EXTENSION) : file;
+			if (loaded.contains(canonical)) {
 				continue;
 			}
 			if (!file.exists()) {
@@ -67,7 +71,7 @@ class PluginsLoader {
 			final int before = tmpPlugins.size();
 			instantiate(candidates, tmpPlugins);
 			if (tmpPlugins.size() > before) {
-				loaded.add(file);
+				loaded.add(canonical);
 			}
 		}
 		logAggregatedFailures();
@@ -79,14 +83,14 @@ class PluginsLoader {
 			final String pluginClassName = plugin.getClassPluginProvider().getName();
 			try {
 				final PluginBaseInterface pluginProviderInterface = plugin
-						.getClassPluginProvider().newInstance();
+						.getClassPluginProvider().getDeclaredConstructor().newInstance();
 				if (PluginClassLoaderInterface.class
 						.isInstance(pluginProviderInterface)) {
 					((PluginClassLoaderInterface) pluginProviderInterface)
 							.setClassLoader(plugin.getClassLoaders());
 				}
 				tmpPlugins.add(pluginProviderInterface);
-			} catch (InstantiationException | IllegalAccessException e) {
+			} catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
 				recordFailure("Failed to instantiate plugin class " + pluginClassName, e);
 			}
 		}

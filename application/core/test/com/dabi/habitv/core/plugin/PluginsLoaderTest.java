@@ -18,6 +18,8 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import com.dabi.habitv.api.plugin.api.PluginBaseInterface;
+import com.dabi.habitv.api.plugin.api.PluginExporterInterface;
+import com.dabi.habitv.api.plugin.holder.ProcessHolder;
 import com.dabi.habitv.core.plugin.fixture.DummyConfiguredScriptHelper;
 import com.dabi.habitv.core.plugin.fixture.DummyExporterPlugin;
 import com.dabi.habitv.framework.plugin.utils.ConfiguredScriptCmdExecutor;
@@ -27,11 +29,42 @@ public class PluginsLoaderTest {
 	@Rule
 	public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
+	public static class OlderExporter implements PluginExporterInterface {
+		@Override
+		public String getName() {
+			return "older";
+		}
+
+		@Override
+		public ProcessHolder export(final String command, final String args) {
+			throw new UnsupportedOperationException();
+		}
+	}
+
+	public static final class BrokenExporter extends OlderExporter {
+		public BrokenExporter() {
+			throw new IllegalStateException("constructor failed");
+		}
+	}
+
+	@Test
+	public void newestWorkingFallbackWinsAfterConstructorFailure() throws Exception {
+		final File broken = writeClassJar("sample.jar", BrokenExporter.class);
+		final File old = writeClassJar("sample-4.1.9.jar", OlderExporter.class);
+		final File latest = writeFixturePluginJar("sample-4.1.10.jar");
+		for (File[] files : List.of(new File[] { broken, old, latest }, new File[] { latest, old, broken },
+				new File[] { old, latest }, new File[] { latest, old })) {
+			final List<PluginBaseInterface> plugins = new PluginsLoader(files).loadAllPlugins();
+			assertEquals(1, plugins.size());
+			assertEquals(DummyExporterPlugin.NAME, plugins.get(0).getName());
+		}
+	}
+
 	@Test
 	public void canonicalPluginTakesPriorityInEitherDirectoryOrder() throws Exception {
 		final File canonical = writeFixturePluginJar("sample.jar");
-		final File old = writeFixturePluginJar("sample-4.1.0-SNAPSHOT.jar");
-		final File dated = writeFixturePluginJar("sample-4.1.0-20260530.144853-2.jar");
+		final File old = writeClassJar("sample-4.1.0-SNAPSHOT.jar", OlderExporter.class);
+		final File dated = writeClassJar("sample-4.1.0-20260530.144853-2.jar", OlderExporter.class);
 		for (File[] files : List.of(new File[] { canonical, old, dated }, new File[] { dated, old, canonical })) {
 			final List<PluginBaseInterface> plugins = new PluginsLoader(files).loadAllPlugins();
 			assertEquals(1, plugins.size());

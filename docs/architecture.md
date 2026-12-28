@@ -100,6 +100,8 @@ Plugin updates replace only the requested JARs after verification. Local
 plugins absent from the list remain installed, including legacy providers.
 When both forms exist, a successfully loaded plugin such as `youtube.jar`
 takes priority over versioned copies such as `youtube-4.1.jar`.
+If it fails to load, versioned copies are tried in descending alphanumeric
+order until one provides a working plugin.
 Remove retired plugins manually once their replacements are working.
 
 Updates require a SHA-256 checksum in the manifest for every plugin
