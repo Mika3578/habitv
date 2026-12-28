@@ -1,13 +1,11 @@
 package com.dabi.habitv.core.updater;
 
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.util.jar.Attributes;
 import java.util.jar.JarFile;
-import java.util.jar.JarInputStream;
 import java.util.jar.Manifest;
 
 import org.apache.log4j.Logger;
@@ -36,12 +34,16 @@ public class JarUpdater extends Updater {
 
 	@Override
 	protected String getCurrentVersion(final File currentFile) {
-		try (JarInputStream jarStream = new JarInputStream(new FileInputStream(currentFile));) {
-			final Manifest mf = jarStream.getManifest();
-			return (String) mf.getMainAttributes().get(Attributes.Name.IMPLEMENTATION_VERSION);
+		try (JarFile jar = new JarFile(currentFile)) {
+			return installedVersion(jar);
 		} catch (final IOException e) {
 			throw new TechnicalException(e);
 		}
+	}
+
+	private static String installedVersion(JarFile jar) throws IOException {
+		Manifest manifest = jar.getManifest();
+		return manifest == null ? null : manifest.getMainAttributes().getValue(Attributes.Name.IMPLEMENTATION_VERSION);
 	}
 
 	@Override
@@ -66,9 +68,7 @@ public class JarUpdater extends Updater {
 		}
 		for (File file : candidates) {
 			try (JarFile jar = new JarFile(file)) {
-				Manifest manifest = jar.getManifest();
-				if (manifest != null && !shouldUpdate(manifest.getMainAttributes()
-						.getValue(Attributes.Name.IMPLEMENTATION_VERSION), artifactVersion.getVersion())) {
+				if (!shouldUpdate(installedVersion(jar), artifactVersion.getVersion())) {
 					return false;
 				}
 			} catch (IOException e) {

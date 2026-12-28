@@ -109,11 +109,12 @@ public abstract class Updater {
 	}
 
 	protected final boolean shouldUpdate(String current, String offered) {
-		if (current == null) {
-			return true;
-		}
 		if (!"jar".equalsIgnoreCase(getServerExtension())) {
-			return current.contains("-SNAPSHOT") || AlphanumComparator.INSTANCE.compare(current, offered) < 0;
+			return current == null || current.contains("-SNAPSHOT") || AlphanumComparator.INSTANCE.compare(current, offered) < 0;
+		}
+		if (current == null || current.isBlank()) {
+			LOG.warn("Keeping installed plugin with unknown version.");
+			return false;
 		}
 		// Refresh the same snapshot, but never replace a release with its snapshot.
 		String installedBase = current.replaceFirst("-SNAPSHOT$", "");

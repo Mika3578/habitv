@@ -193,6 +193,77 @@ public class UpdateManagerPathIntegrationTest {
 		byte[] previous = brokenCanonical ? Files.readAllBytes(canonical) : null;
 		byte[] original = Files.readAllBytes(root.resolve(name));
 		Files.writeString(root.resolve("youtube-9.0.0.jar"), "broken");
+		offerYoutubeUpdate(root);
+		assertEquals(expected || brokenCanonical, Files.exists(canonical));
+		if (brokenCanonical) {
+			org.junit.Assert.assertArrayEquals(previous, Files.readAllBytes(canonical));
+		}
+		org.junit.Assert.assertArrayEquals(original, Files.readAllBytes(root.resolve(name)));
+		if (expected) {
+			assertEquals("verified", Files.readString(canonical));
+		}
+	}
+
+	@Test
+	public void versionedPluginWithUnknownVersionIsNotShadowed() throws Exception {
+		checkVersionedPlugin("youtube-4.1.10.jar", "", false);
+	}
+
+	@Test
+	public void canonicalPluginWithUnknownVersionIsPreserved() throws Exception {
+		Path root = temporaryFolder.newFolder("plugins").toPath();
+		Path current = root.resolve("youtube.jar");
+		writePluginManifest(current, "");
+		byte[] original = Files.readAllBytes(current);
+		offerYoutubeUpdate(root);
+		org.junit.Assert.assertArrayEquals(original, Files.readAllBytes(current));
+	}
+
+	@Test
+	public void canonicalPluginWithoutManifestIsPreserved() throws Exception {
+		Path root = temporaryFolder.newFolder("plugins").toPath();
+		Path current = root.resolve("youtube.jar");
+		try (var jar = new java.util.jar.JarOutputStream(Files.newOutputStream(current))) {
+			jar.putNextEntry(new java.util.jar.JarEntry("resource.txt"));
+		}
+		byte[] original = Files.readAllBytes(current);
+		offerYoutubeUpdate(root);
+		org.junit.Assert.assertArrayEquals(original, Files.readAllBytes(current));
+	}
+
+	@Test
+	public void canonicalPluginWithLateManifestCanBeUpgraded() throws Exception {
+		Path root = temporaryFolder.newFolder("plugins").toPath();
+		Path current = root.resolve("youtube.jar");
+		writeLateManifest(current, "4.1.8");
+		offerYoutubeUpdate(root);
+		org.junit.Assert.assertArrayEquals("verified".getBytes(StandardCharsets.UTF_8), Files.readAllBytes(current));
+	}
+
+	@Test
+	public void canonicalPluginWithNewerLateManifestIsPreserved() throws Exception {
+		Path root = temporaryFolder.newFolder("plugins").toPath();
+		Path current = root.resolve("youtube.jar");
+		writeLateManifest(current, "4.1.10");
+		byte[] original = Files.readAllBytes(current);
+		offerYoutubeUpdate(root);
+		org.junit.Assert.assertArrayEquals(original, Files.readAllBytes(current));
+	}
+
+	private static void writeLateManifest(Path target, String version) throws IOException {
+		try (var jar = new java.util.jar.JarOutputStream(Files.newOutputStream(target))) {
+			jar.putNextEntry(new java.util.jar.JarEntry("resource.txt"));
+			jar.closeEntry();
+			jar.putNextEntry(new java.util.jar.JarEntry(java.util.jar.JarFile.MANIFEST_NAME));
+			var manifest = new java.util.jar.Manifest();
+			manifest.getMainAttributes().putValue("Manifest-Version", "1.0");
+			manifest.getMainAttributes().putValue("Implementation-Version", version);
+			manifest.write(jar);
+			jar.closeEntry();
+		}
+	}
+
+	private void offerYoutubeUpdate(Path root) throws Exception {
 		String payload = "verified";
 		String hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
 				.digest(payload.getBytes(StandardCharsets.UTF_8)));
@@ -201,14 +272,6 @@ public class UpdateManagerPathIntegrationTest {
 				"plugin|com.dabi.habitv|youtube|4.1.9-SNAPSHOT|jar|offer.jar|sha256:" + hash + "|4.3\n");
 		responses.put("/repository/offer.jar", payload);
 		new UpdateManager(root.toString(), true).process();
-		assertEquals(expected || brokenCanonical, Files.exists(canonical));
-		if (brokenCanonical) {
-			org.junit.Assert.assertArrayEquals(previous, Files.readAllBytes(canonical));
-		}
-		org.junit.Assert.assertArrayEquals(original, Files.readAllBytes(root.resolve(name)));
-		if (expected) {
-			assertEquals(payload, Files.readString(root.resolve("youtube.jar")));
-		}
 	}
 
 	private static void restoreProperty(final String key, final String previousValue) {
