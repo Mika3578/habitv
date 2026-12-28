@@ -192,8 +192,12 @@ function Build-ManifestLines {
             $toolName = $_.Name
             Get-ChildItem -Path $_.FullName -Directory | ForEach-Object {
                 $version = $_.Name
-                $zip = Get-ChildItem -Path $_.FullName -Filter "*.zip" -File | Select-Object -First 1
-                if ($null -ne $zip) {
+                $archives = @(Get-ChildItem -LiteralPath $_.FullName -Filter "*.zip" -Force -File)
+                if ($archives.Count -gt 1) {
+                    throw "Multiple tool archives for $toolName $version."
+                }
+                if ($archives.Count -eq 1) {
+                    $zip = $archives[0]
                     $relative = "tools/$toolName/$version/$($zip.Name)" -replace '\\', '/'
                     $checksum = Get-Sha256Checksum -Path $zip.FullName
                     $lines.Add("tool|com.dabi.habitv|$toolName|$version|zip|$relative|$checksum")
@@ -256,7 +260,6 @@ function Publish-ToolZip {
     }
     $version = $Config["version"]
     $destDir = Join-PathSegments $RepositoryRoot @("tools", $ArtifactId, $version)
-    New-Item -Path $destDir -ItemType Directory -Force | Out-Null
     $zipPath = Join-Path $destDir "$ArtifactId.zip"
     if (Test-Path -LiteralPath $zipPath) {
         $manifest = Join-Path $RepositoryRoot "habitv-update-manifest.properties"
@@ -298,6 +301,7 @@ function Publish-ToolZip {
         }
 
         # Build beside the destination so the final move cannot cross filesystems.
+        New-Item -Path $destDir -ItemType Directory -Force | Out-Null
         $staged = Join-Path $destDir ([System.IO.Path]::GetRandomFileName() + ".tmp")
         Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
         $archive = [System.IO.Compression.ZipFile]::Open($staged, [System.IO.Compression.ZipArchiveMode]::Create)
@@ -368,8 +372,8 @@ else {
     Write-Host "Skipping tool downloads (-SkipToolDownloads)."
 }
 
-Write-PluginsTxt -RepositoryRoot $repositoryRootOs -PluginIds $pluginIds
 Write-Manifest -RepositoryRoot $repositoryRootOs -PluginIds $pluginIds
+Write-PluginsTxt -RepositoryRoot $repositoryRootOs -PluginIds $pluginIds
 Write-AllIndexHtml -RepositoryRoot $repositoryRootOs
 
 Write-Host "Done. Repository root: $repositoryRoot"

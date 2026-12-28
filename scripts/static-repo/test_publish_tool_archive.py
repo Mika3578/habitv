@@ -18,7 +18,7 @@ SHELLS = [s for s in ("powershell.exe", "pwsh") if shutil.which(s)]
 
 @unittest.skipUnless(SHELLS, "PowerShell required")
 class ToolArchiveTest(unittest.TestCase):
-    def exercise(self, shell, race):
+    def exercise(self, shell, scenario):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             script = root / "scripts" / "static-repo" / SCRIPT.name
@@ -35,7 +35,11 @@ class ToolArchiveTest(unittest.TestCase):
             class Handler(BaseHTTPRequestHandler):
                 def do_GET(self):
                     requests.append(self.path)
-                    if race:
+                    if scenario == "missing":
+                        self.send_error(404)
+                        return
+                    if scenario == "race":
+                        dest.parent.mkdir(parents=True, exist_ok=True)
                         dest.write_bytes(b"concurrent publication")
                     self.send_response(200)
                     self.end_headers()
@@ -62,7 +66,13 @@ class ToolArchiveTest(unittest.TestCase):
                 thread = threading.Thread(target=server.serve_forever, daemon=True)
                 thread.start()
                 try:
-                    if race:
+                    if scenario == "missing":
+                        result = publish()
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(requests, ["/example.exe"])
+                        self.assertFalse(dest.parent.exists())
+                        self.assertNotIn("tool|", manifest.read_text())
+                    elif scenario == "race":
                         manifest.write_bytes(b"previous metadata")
                         result = publish()
                         self.assertEqual(requests, ["/example.exe"])
@@ -82,6 +92,12 @@ class ToolArchiveTest(unittest.TestCase):
                         self.assertEqual(result.returncode, 0, result.stderr)
                         self.assertEqual(dest.read_bytes(), original)
                         self.assertEqual(requests, ["/example.exe"])
+                        backup = dest.with_name("0-backup.zip")
+                        backup.write_bytes(b"unrelated archive")
+                        self.assertNotEqual(publish().returncode, 0)
+                        self.assertEqual(manifest.read_bytes(), metadata)
+                        self.assertEqual(backup.read_bytes(), b"unrelated archive")
+                        backup.unlink()
                         dest.write_bytes(b"unexpected change")
                         self.assertNotEqual(publish().returncode, 0)
                         self.assertEqual(dest.read_bytes(), b"unexpected change")
@@ -91,15 +107,20 @@ class ToolArchiveTest(unittest.TestCase):
                     server.shutdown()
                     thread.join()
 
+    def test_missing_optional_download(self):
+        for shell in SHELLS:
+            with self.subTest(shell=shell):
+                self.exercise(shell, "missing")
+
     def test_existing_archive(self):
         for shell in SHELLS:
             with self.subTest(shell=shell):
-                self.exercise(shell, False)
+                self.exercise(shell, "existing")
 
     def test_concurrent_publication(self):
         for shell in SHELLS:
             with self.subTest(shell=shell):
-                self.exercise(shell, True)
+                self.exercise(shell, "race")
 
 
 if __name__ == "__main__":
