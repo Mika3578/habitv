@@ -70,8 +70,12 @@ class ValidateManifestFreshnessTest(unittest.TestCase):
                 self.write_manifest([line + suffix])
                 self.assertNotEqual(0, self.run_validator())
                 self.assertIn("Framework line mismatch", self.last_stderr)
-        self.write_manifest([line + "|4.3"])
+        self.write_manifest([line.replace(digest, "SHA256: " + digest.upper()) + "|4.3"])
         self.assertEqual(0, self.run_validator())
+        for suffix in ("", "|4.3"):
+            self.write_manifest([line.replace("|sample|", "|other|") + suffix])
+            self.assertNotEqual(0, self.run_validator())
+            self.assertIn("Unverified plugin", self.last_stderr)
         same_line = line.replace("|4.1.1|", "|4.3-SNAPSHOT|")
         self.write_manifest([same_line])
         self.assertEqual(0, self.run_validator())
@@ -97,7 +101,7 @@ class ValidateManifestFreshnessTest(unittest.TestCase):
         )
         self.assertEqual(0, self.run_validator())
 
-    def test_accepts_prefixed_checksum_and_framework_line(self):
+    def test_rejects_explicit_framework_without_descriptor(self):
         self.write_jar(
             "com/dabi/habitv/sample/4.1.0-SNAPSHOT/sample-4.1.0-20260530.144853-2.jar"
         )
@@ -109,7 +113,8 @@ class ValidateManifestFreshnessTest(unittest.TestCase):
                 + hashlib.sha256(b"jar").hexdigest().upper() + "|4.3",
             ]
         )
-        self.assertEqual(0, self.run_validator())
+        self.assertNotEqual(0, self.run_validator())
+        self.assertIn("Unverified plugin", self.last_stderr)
 
     def test_rejects_missing_or_invalid_checksums_for_plugins_and_tools(self):
         for kind, extension in (("plugin", "jar"), ("tool", "zip")):

@@ -58,12 +58,16 @@ def newest_jar_in_directory(version_dir):
     return max(jars, key=build_sort_key)
 
 
-def framework_line(path, artifact_id):
+def framework_line(path, artifact_id, *, verify_identity=False):
     pom = "META-INF/maven/com.dabi.habitv/{}/pom.xml".format(artifact_id)
     if not zipfile.is_zipfile(path):
         return None
     with zipfile.ZipFile(path) as jar:
         if pom not in jar.namelist():
+            if verify_identity and any(re.fullmatch(
+                    r"META-INF/maven/com[.]dabi[.]habitv/[^/]+/pom[.]xml", name
+            ) for name in jar.namelist()):
+                raise ValueError("Plugin descriptor does not match the manifest")
             return None
         project = ET.fromstring(jar.read(pom))
     parent = project.find("{*}parent")
@@ -186,12 +190,18 @@ def validate_manifest_entries(repository_root, entries, errors):
             continue
 
         try:
-            expected = framework_line(target_path, entry["artifactId"])
+            expected = framework_line(target_path, entry["artifactId"], verify_identity=True)
+        except ValueError:
+            fail(errors, "Unverified plugin identity on manifest line {}".format(entry["line"]))
+            continue
         except (OSError, zipfile.BadZipFile, ET.ParseError):
             fail(errors, "Unreadable plugin descriptor on manifest line {}".format(entry["line"]))
             continue
         # Older manifests use the plugin version when no framework line is set.
         declared = entry["frameworkLine"]
+        if declared is not None and not expected:
+            fail(errors, "Unverified plugin framework on manifest line {}".format(entry["line"]))
+            continue
         if expected and declared is None:
             version = entry["version"]
             if version == expected or version.startswith((expected + ".", expected + "-")):
