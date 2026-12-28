@@ -87,13 +87,26 @@ public abstract class Updater {
 		final File currentFile = currentPath.toFile();
 		if (currentFile.exists()) {
 			final String currentVersion = getCurrentVersion(currentFile);
-			if (currentVersion == null || currentVersion.contains("-SNAPSHOT")
-					|| AlphanumComparator.INSTANCE.compare(currentVersion, artifactNewVersion.getVersion()) < 0) {
+			if (shouldUpdate(currentVersion, artifactNewVersion.getVersion())) {
 				updateFile(artifactNewVersion, currentPath, trustedRoot);
 			}
 		} else {
 			updateFile(artifactNewVersion, currentPath, trustedRoot);
 		}
+	}
+
+	private boolean shouldUpdate(String current, String offered) {
+		if (current == null) {
+			return true;
+		}
+		if (!"jar".equalsIgnoreCase(getServerExtension())) {
+			return current.contains("-SNAPSHOT") || AlphanumComparator.INSTANCE.compare(current, offered) < 0;
+		}
+		// Refresh the same snapshot, but never replace a release with its snapshot.
+		String installedBase = current.replaceFirst("-SNAPSHOT$", "");
+		String offeredBase = offered.replaceFirst("-SNAPSHOT$", "");
+		int order = AlphanumComparator.INSTANCE.compare(installedBase, offeredBase);
+		return order < 0 || (order == 0 && current.endsWith("-SNAPSHOT"));
 	}
 
 	protected abstract void onChecking(String fileToUpdate);

@@ -141,6 +141,50 @@ public class UpdaterChecksumTest {
 		assertFalse(Files.exists(root.toPath().resolve(ARTIFACT_ID + ".jar.tmp")));
 	}
 
+	@Test
+	public void newerSnapshotSurvivesOlderSnapshot() throws Exception {
+		checkPluginUpdate("4.1.10-SNAPSHOT", "4.1.9-SNAPSHOT", false);
+	}
+
+	@Test
+	public void newerSnapshotSurvivesOlderRelease() throws Exception {
+		checkPluginUpdate("4.1.1-SNAPSHOT", "4.1.0", false);
+	}
+
+	@Test
+	public void releaseSurvivesSnapshotOfSameVersion() throws Exception {
+		checkPluginUpdate("4.1.0", "4.1.0-SNAPSHOT", false);
+	}
+
+	@Test
+	public void snapshotCanRefreshAtSameVersion() throws Exception {
+		checkPluginUpdate("4.1.0-SNAPSHOT", "4.1.0-SNAPSHOT", true);
+	}
+
+	@Test
+	public void releaseReplacesMatchingSnapshot() throws Exception {
+		checkPluginUpdate("4.1.0-SNAPSHOT", "4.1.0", true);
+	}
+
+	@Test
+	public void newerSnapshotCanReplaceRelease() throws Exception {
+		checkPluginUpdate("4.1.9", "4.1.10-SNAPSHOT", true);
+	}
+
+	private void checkPluginUpdate(String installed, String offered, boolean expected) throws Exception {
+		responses.put("/repository/habitv-update-manifest.properties",
+				"plugin|" + GROUP_ID + "|" + ARTIFACT_ID + "|" + offered + "|jar|offer.jar|"
+						+ sha256Of(DOWNLOAD_PAYLOAD) + "\n");
+		responses.put("/repository/offer.jar", DOWNLOAD_PAYLOAD);
+		File root = temporaryFolder.newFolder("plugins");
+		Path current = Files.writeString(root.toPath().resolve(ARTIFACT_ID + ".jar"), "local");
+		RecordingUpdater updater = new RecordingUpdater(root.getAbsolutePath(), installed);
+		updater.update(ARTIFACT_ID);
+		assertEquals(expected ? DOWNLOAD_PAYLOAD : "local", Files.readString(current));
+		assertEquals(expected ? 1 : 0, updater.getUpdateDoneCount());
+		assertEquals(0, updater.getUpdateErrorCount());
+	}
+
 	private void addManifestEntry(final String checksum) {
 		final StringBuilder line = new StringBuilder();
 		line.append("plugin|").append(GROUP_ID).append('|').append(ARTIFACT_ID).append('|')
@@ -167,8 +211,15 @@ public class UpdaterChecksumTest {
 		private int updateDoneCount;
 		private int updateErrorCount;
 
+		private final String installed;
+
 		RecordingUpdater(final String folderToUpdate) {
+			this(folderToUpdate, "4.0.0");
+		}
+
+		RecordingUpdater(final String folderToUpdate, final String installed) {
 			super(folderToUpdate, GROUP_ID, "4.1.0-SNAPSHOT", true);
+			this.installed = installed;
 		}
 
 		int getUpdateDoneCount() {
@@ -190,7 +241,7 @@ public class UpdaterChecksumTest {
 
 		@Override
 		protected String getCurrentVersion(final File currentFile) {
-			return "4.0.0";
+			return installed;
 		}
 
 		@Override
