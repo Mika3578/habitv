@@ -6,10 +6,6 @@ name: Linux jpackage artifacts
 on:
   push:
     branches: [test/linux-installed]
-  pull_request:
-    branches:
-      - develop
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -36,10 +32,10 @@ jobs:
           java-version: "21"
 
       - name: Install jpackage Linux prerequisites
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq fakeroot
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fakeroot xvfb xauth libgtk-3-0
 
       - name: Build Linux installer (linux-jpackage profile)
-        run: mvn -B -ntp -pl application/habiTv-linux,plugins/curl -am -P linux-jpackage package
+        run: xvfb-run -a mvn -B -ntp -pl application/habiTv-linux,plugins/curl -am -P linux-jpackage package
 
       - name: Upload installer output
         uses: actions/upload-artifact@v7
