@@ -205,6 +205,27 @@ public class UpdateManagerPathIntegrationTest {
 	}
 
 	@Test
+	public void versionedSymlinkIsNotShadowedByCanonicalDownload() throws Exception {
+		Path root = temporaryFolder.newFolder("plugins").toPath();
+		Path target = temporaryFolder.newFile("external.jar").toPath();
+		writePluginManifest(target, "4.1.10");
+		byte[] original = Files.readAllBytes(target);
+		Path link = root.resolve("youtube-4.1.10.jar");
+		try {
+			Files.createSymbolicLink(link, target.toAbsolutePath());
+		} catch (java.nio.file.FileSystemException e) {
+			if (!File.separator.equals("\\")) {
+				throw e;
+			}
+			org.junit.Assume.assumeNoException("Windows requires permission to create symbolic links", e);
+		}
+		offerYoutubeUpdate(root);
+		assertFalse(Files.exists(root.resolve("youtube.jar")));
+		assertTrue(Files.isSymbolicLink(link));
+		org.junit.Assert.assertArrayEquals(original, Files.readAllBytes(target));
+	}
+
+	@Test
 	public void versionedPluginWithUnknownVersionIsNotShadowed() throws Exception {
 		checkVersionedPlugin("youtube-4.1.10.jar", "", false);
 	}

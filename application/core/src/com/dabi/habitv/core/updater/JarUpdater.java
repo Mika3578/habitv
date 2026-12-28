@@ -60,13 +60,20 @@ public class JarUpdater extends Updater {
 	protected boolean performUpdate(final File current, final ArtifactVersion artifactVersion) {
 		// Even a readable canonical JAR can fail to instantiate. Protect its active fallback.
 		File[] candidates = current.getParentFile().listFiles(file ->
-				!file.equals(current) && PluginJarNames.canonicalFile(file).equals(current)
-						&& Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS));
+				!file.equals(current) && PluginJarNames.canonicalFile(file).equals(current));
 		if (candidates == null) {
 			LOG.warn("Cannot inspect installed plugin versions. Skipping update.");
 			return false;
 		}
 		for (File file : candidates) {
+			// The loader can use a linked plugin. Never shadow it or follow its target here.
+			if (Files.isSymbolicLink(file.toPath())) {
+				LOG.warn("Keeping linked versioned plugin.");
+				return false;
+			}
+			if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+				continue;
+			}
 			try (JarFile jar = new JarFile(file)) {
 				if (!shouldUpdate(installedVersion(jar), artifactVersion.getVersion())) {
 					return false;
