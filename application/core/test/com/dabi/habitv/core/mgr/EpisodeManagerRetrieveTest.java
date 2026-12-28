@@ -734,7 +734,15 @@ public class EpisodeManagerRetrieveTest {
 		assertEquals(Map.of(), retryCounts());
 		assertTrue(manager.hasExportToResume());
 		// A different export plan must not inherit the interrupted step.
+		var rejected = new java.util.concurrent.LinkedBlockingQueue<String>();
+		manager.getRetreivePublisher().attach(event -> {
+			if (event.getState() == EpisodeStateEnum.STOPPED) {
+				rejected.add(String.valueOf(event.getOperation()));
+			}
+		});
 		assertEquals(TaskState.ALREADY_ADD, manager.addRetreiveTask(new HeldRetrieve(item, false)).getState());
+		assertEquals("export-mismatch", rejected.poll(2, TimeUnit.SECONDS));
+		assertTrue(manager.hasExportToResume());
 		var retry = new HeldRetrieve(item, false, exporter);
 		retry.finish.release();
 		assertAdded(retry);

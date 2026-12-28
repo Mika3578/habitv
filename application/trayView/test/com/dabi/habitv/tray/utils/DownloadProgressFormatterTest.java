@@ -83,6 +83,8 @@ public class DownloadProgressFormatterTest {
 	@Test
 	public void distinguishesPauseFromRestart() {
 		assertEquals("En pause", DownloadProgressFormatter.pauseLabel(""));
+		assertEquals("En pause · Vérifier la destination et les étapes d’export avant de reprendre",
+				DownloadProgressFormatter.pauseLabel("export-mismatch"));
 		assertEquals("En pause · 4 frag.", DownloadProgressFormatter.pauseLabel("fragments:4"));
 		assertEquals("En pause · reprise à zéro", DownloadProgressFormatter.pauseLabel("restart"));
 	}

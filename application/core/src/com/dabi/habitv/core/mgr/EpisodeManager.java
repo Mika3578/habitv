@@ -374,7 +374,8 @@ public final class EpisodeManager extends AbstractManager implements TaskAdder {
 		DownloadWork held = paused.get(identity);
 		if (held != null && held.exportPath() != null && (retreiveTask.isManual() || retreiveTask.exportOnly())
 				&& !matchesPausedExport(retreiveTask, held)) {
-			retreivePublisher.addNews(new RetreiveEvent(episode, EpisodeStateEnum.STOPPED, "unverified"));
+			// The held export remains valid. Allow a retry after the plan or destination is corrected.
+			retreivePublisher.addNews(new RetreiveEvent(episode, EpisodeStateEnum.STOPPED, "export-mismatch"));
 			return new TaskAdResult(TaskState.ALREADY_ADD);
 		}
 		if (held != null && ("unverified".equals(held.pauseInfo())
