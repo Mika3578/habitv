@@ -56,6 +56,18 @@
 					<plugin>
 						<groupId>org.codehaus.mojo</groupId>
 						<artifactId>exec-maven-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>jpackage-installer</id>
+								<configuration>
+									<arguments combine.children="append">
+										<!-- Preserve jpackage defaults and keep each module's notices as regular files. -->
+										<argument>--jlink-options</argument>
+										<argument>--strip-native-commands --strip-debug --no-man-pages --no-header-files --disable-plugin dedup-legal-notices</argument>
+									</arguments>
+								</configuration>
+							</execution>
+						</executions>
 					</plugin>
 				</plugins>
 			</build>
