@@ -158,31 +158,6 @@ function Get-Sha256Checksum {
     return "sha256:" + $hash.ToLowerInvariant()
 }
 
-function Read-ToolChecksums {
-    param([string]$RepositoryRoot)
-
-    $checksums = @{}
-    $manifest = Join-Path $RepositoryRoot "habitv-update-manifest.properties"
-    if (Test-Path -LiteralPath $manifest) {
-        foreach ($line in Get-Content -LiteralPath $manifest) {
-            if (-not $line.StartsWith("tool|")) { continue }
-            $fields = $line.Split('|')
-            if ($fields.Length -ne 7) { throw "Invalid tool manifest entry." }
-            $name = $fields[2]
-            $version = $fields[3]
-            $key = "$name/$version"
-            $digest = $fields[6] -replace '^sha256:', ''
-            if ($fields[1] -cne "com.dabi.habitv" -or $fields[4] -cne "zip" -or
-                $fields[5] -cne "tools/$key/$name.zip" -or $digest -notmatch '^[0-9a-f]{64}$' -or
-                $checksums.ContainsKey($key)) {
-                throw "Invalid or duplicate tool manifest entry: $key"
-            }
-            $checksums[$key] = "sha256:$digest"
-        }
-    }
-    return $checksums
-}
-
 function Build-ManifestLines {
     param([string]$RepositoryRoot, [string[]]$PluginIds, [hashtable]$ToolChecksums)
 
@@ -256,6 +231,31 @@ function Write-Manifest {
     $lines = Build-ManifestLines -RepositoryRoot $RepositoryRoot -PluginIds $pluginIds -ToolChecksums $ToolChecksums
     Write-Utf8NoBomLines -Path $path -Lines $lines
     Write-Host "Wrote $path ($($lines.Count) lines)"
+}
+
+function Read-ToolChecksums {
+    param([string]$RepositoryRoot)
+
+    $checksums = @{}
+    $manifest = Join-Path $RepositoryRoot "habitv-update-manifest.properties"
+    if (Test-Path -LiteralPath $manifest) {
+        foreach ($line in Get-Content -LiteralPath $manifest) {
+            if (-not $line.StartsWith("tool|")) { continue }
+            $fields = $line.Split('|')
+            if ($fields.Length -ne 7) { throw "Invalid tool manifest entry." }
+            $name = $fields[2]
+            $version = $fields[3]
+            $key = "$name/$version"
+            $digest = $fields[6] -replace '^sha256:', ''
+            if ($fields[1] -cne "com.dabi.habitv" -or $fields[4] -cne "zip" -or
+                $fields[5] -cne "tools/$key/$name.zip" -or $digest -notmatch '^[0-9a-f]{64}$' -or
+                $checksums.ContainsKey($key)) {
+                throw "Invalid or duplicate tool manifest entry: $key"
+            }
+            $checksums[$key] = "sha256:$digest"
+        }
+    }
+    return $checksums
 }
 
 function Read-ToolSourceProperties {
