@@ -339,9 +339,9 @@ root and jpeg_fx.md and mesa3d.md under `modules/javafx.graphics/src/main/legal`
 When changing OpenJFX, review the legal files of every shipped module.
 Replace the versioned directory under `application/habiTv/notices/openjfx`,
 update the source reference and move or remove the version-specific
-whitespace rule in `.gitattributes`. Synchronize the parent version, the
-GUI POM file list, the verifier's OpenJFX version, module set and SHA-256
-values, and the test fixture. Verify both rebuilt JARs and check the
+whitespace rule in `.gitattributes`. Synchronize the root POM's
+`<openjfx.version>` property, the GUI POM file list, the verifier's OpenJFX
+version, module set and SHA-256 values, and the test fixture. Verify both rebuilt JARs and check the
 installed packages. The classpath check distinguishes module descriptors
 from Maven placeholders. It does not inspect the installed JavaFX binaries.
 

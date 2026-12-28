@@ -99,15 +99,25 @@ class RuntimeNoticeTest(unittest.TestCase):
             classpath = target / "runtime-classpath.txt"
             paths = sorted(documents.iterdir())
             self.assertEqual(len(paths), 5)
-            for case in ("valid", "missing", "altered", "missing-module", "no-platform"):
+            for case in ("valid", "missing", "altered", "missing-module", "no-platform",
+                         "wrong-version", "stale-version"):
                 with self.subTest(case=case):
                     entries = list(dependencies)
                     if case == "missing-module":
                         entries = entries[:-2]
                     if case == "no-platform":
                         entries.pop()
+                    if case == "wrong-version":
+                        other = repo / "org/openjfx/javafx-base/21.0.12/javafx-base-21.0.12-linux.jar"
+                        other.parent.mkdir(parents=True)
+                        with ZipFile(other, "w") as source:
+                            source.writestr("module-info.class", b"module")
+                        # Keep all expected modules so only the version check can reject the extra JAR.
+                        entries.append(str(other))
                     classpath.write_text(os.pathsep.join(entries), encoding="utf-8")
                     with ZipFile(target / "app.jar", "w") as jar:
+                        if case == "stale-version":
+                            jar.writestr("META-INF/third-party/openjfx/21.0.12/LICENSE", b"old")
                         for path in paths:
                             if case == "missing" and path.name == "jpeg_fx.md":
                                 continue
@@ -118,7 +128,15 @@ class RuntimeNoticeTest(unittest.TestCase):
                     if case == "valid":
                         verify("habiTv", "app.jar", repo, root)
                     else:
-                        with self.assertRaisesRegex(ValueError, "changed document|missing or stale|OpenJFX"):
+                        reason = {
+                            "wrong-version": "Unexpected OpenJFX dependency",
+                            "stale-version": "missing or stale notices",
+                            "missing": "missing or stale notices",
+                            "altered": "changed document",
+                            "missing-module": "Missing OpenJFX modules",
+                            "no-platform": "Missing OpenJFX modules",
+                        }[case]
+                        with self.assertRaisesRegex(ValueError, reason):
                             verify("habiTv", "app.jar", repo, root)
 
     def test_prefixed_license(self):
