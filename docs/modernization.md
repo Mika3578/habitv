@@ -305,6 +305,14 @@ under `application/notices`. Update the matching `SUPPLEMENTAL` coordinate key
 Run the regression tests and verify both rebuilt JARs. Remove obsolete
 documents and mappings when a dependency leaves the runtime.
 
+The JSpecify, Error Prone and J2ObjC annotation JARs also omit their license
+files. Their versioned notices collect the distinct copyright lines from
+the matching Maven sources and link to the corresponding upstream commits.
+The Apache 2.0 text matches JSpecify's LICENSE, Error Prone's COPYING and
+the first license in J2ObjC's LICENSE. Only the J2ObjC annotations are
+included from that repository. Refresh these documents and the matching
+verifier and test coordinates when upgrading the annotations.
+
 The check covers documents supplied in the shaded dependencies. Review
 the project license, separately shipped JavaFX modules, bundled Java
 runtime, plugins, tools and artwork independently.

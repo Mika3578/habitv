@@ -1,5 +1,6 @@
 """Regression checks for the runtime notice verifier."""
 
+import os
 from pathlib import Path
 import runpy
 import tempfile
@@ -36,6 +37,42 @@ class RuntimeNoticeTest(unittest.TestCase):
                         verify("demo", "demo.jar", repo, root)
                     else:
                         with self.assertRaisesRegex(ValueError, "changed document|missing or stale"):
+                            verify("demo", "demo.jar", repo, root)
+
+    def test_annotation_notices(self):
+        verify = runpy.run_path(str(Path(__file__).with_name("verify-runtime-notices.py")))["verify"]
+        coordinates = (
+            "org/jspecify/jspecify/1.0.1",
+            "com/google/errorprone/error_prone_annotations/2.52.0",
+            "com/google/j2objc/j2objc-annotations/3.1",
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            repo = root / "repo"
+            target = root / "application/demo/target"
+            target.mkdir(parents=True)
+            dependencies = []
+            resources = {}
+            for coordinate in coordinates:
+                dep = repo / coordinate / "annotations.jar"
+                dep.parent.mkdir(parents=True)
+                with ZipFile(dep, "w") as source:
+                    source.writestr("Example.class", b"code")
+                dependencies.append(str(dep))
+                documents = Path(__file__).resolve().parents[2] / "application/notices" / coordinate
+                for name in ("NOTICE.md", "LICENSE.md"):
+                    resources[f"META-INF/third-party/{coordinate}/{name}"] = (documents / name).read_bytes()
+            (target / "runtime-classpath.txt").write_text(os.pathsep.join(dependencies), encoding="utf-8")
+            for omitted in (None, *resources):
+                with self.subTest(omitted=omitted):
+                    with ZipFile(target / "demo.jar", "w") as jar:
+                        for path, data in resources.items():
+                            if path != omitted:
+                                jar.writestr(path, data)
+                    if omitted is None:
+                        verify("demo", "demo.jar", repo, root)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "missing or stale"):
                             verify("demo", "demo.jar", repo, root)
 
     def test_prefixed_license(self):
