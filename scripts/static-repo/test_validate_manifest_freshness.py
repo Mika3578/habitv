@@ -112,6 +112,7 @@ class ValidateManifestFreshnessTest(unittest.TestCase):
     def test_rejects_empty_manifest(self):
         self.write_manifest(["# no artifacts"])
         self.assertNotEqual(0, self.run_validator())
+        self.assertIn("Manifest contains no artifacts", self.last_stderr)
 
     def test_rejects_invalid_artifact_paths(self):
         self.write_jar("tools/sample.zip")

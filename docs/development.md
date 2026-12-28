@@ -128,8 +128,12 @@ The Python fallback and PowerShell with `-SkipToolDownloads` are metadata-only
 modes. They compute new checksums without comparing prior digests. Use them
 only with independently reviewed files.
 
-Before publication, run
-`python scripts/static-repo/validate_manifest_freshness.py <staging-root>`.
+Before publication, run the validator from the repository root with the
+staging directory as its argument.
+
+- Linux and macOS use `python3 scripts/static-repo/validate_manifest_freshness.py <staging-root>`.
+- Windows uses `py -3 scripts/static-repo/validate_manifest_freshness.py <staging-root>`.
+
 The validator checks the newest JAR in each listed version directory and
 compares every listed JAR and tool ZIP to its required SHA-256 digest.
 It rejects empty manifests. A matching digest confirms consistency with the
