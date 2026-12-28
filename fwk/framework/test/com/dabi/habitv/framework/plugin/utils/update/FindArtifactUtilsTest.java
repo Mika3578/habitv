@@ -45,7 +45,6 @@ public class FindArtifactUtilsTest {
 		server = new LocalTestHttpServer(responses);
 		final String baseUrl = "http://127.0.0.1:" + server.getPort() + "/repository/";
 		System.setProperty(FrameworkConf.UPDATE_URL_PROPERTY, baseUrl);
-		FindArtifactUtils.clearManifestCache();
 	}
 
 	@After
@@ -55,7 +54,6 @@ public class FindArtifactUtilsTest {
 		} else {
 			System.setProperty(FrameworkConf.UPDATE_URL_PROPERTY, previousUpdateUrl);
 		}
-		FindArtifactUtils.clearManifestCache();
 		if (server != null) {
 			server.stop();
 		}

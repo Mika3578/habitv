@@ -36,10 +36,6 @@ public class FindArtifactUtils {
 	private static final String SNAPSHOT_DISABLED_MESSAGE =
 			"Skipping SNAPSHOT plugin artifact because snapshot updates are disabled. Enable -Dhabitv.update.autoriseSnapshot=true for development bootstrap.";
 
-	private static volatile HabitvUpdateManifest cachedManifest;
-
-	private static volatile boolean manifestLookupAttempted;
-
 	public static class ArtifactVersion {
 		public enum ResolutionSource {
 			MANIFEST, MAVEN_METADATA, DIRECTORY_LISTING
@@ -100,12 +96,17 @@ public class FindArtifactUtils {
 
 	public static ArtifactVersion findLastVersionUrl(final String groupId, final String artifactId, final String coreVersion,
 			final boolean autoriseSnapshot, String extension) {
+		return findLastVersionUrl(groupId, artifactId, coreVersion, autoriseSnapshot, extension,
+				HabitvUpdateManifest.loadFromRepository());
+	}
+
+	static ArtifactVersion findLastVersionUrl(final String groupId, final String artifactId, final String coreVersion,
+			final boolean autoriseSnapshot, String extension, final HabitvUpdateManifest manifest) {
 		extension = normalizeExtension(extension);
 		LOG.info("Resolving artifact update for " + artifactId + " (extension=" + extension + ")");
 		final String versionMaj = getVersionMaj(coreVersion);
 		final ArtifactKind kind = "zip".equalsIgnoreCase(extension) ? ArtifactKind.TOOL : ArtifactKind.PLUGIN;
 
-		final HabitvUpdateManifest manifest = getManifest();
 		final List<Entry> matches = manifest.findEntries(groupId, artifactId, kind);
 		final ArtifactVersion fromManifest = findLastVersionFromManifest(manifest, matches, versionMaj,
 				autoriseSnapshot, extension, kind);
@@ -138,23 +139,6 @@ public class FindArtifactUtils {
 		}
 		lastVersion.setArtifactId(artifactId);
 		return lastVersion;
-	}
-
-	static void clearManifestCache() {
-		cachedManifest = null;
-		manifestLookupAttempted = false;
-	}
-
-	private static HabitvUpdateManifest getManifest() {
-		if (!manifestLookupAttempted) {
-			synchronized (FindArtifactUtils.class) {
-				if (!manifestLookupAttempted) {
-					cachedManifest = HabitvUpdateManifest.loadFromRepository();
-					manifestLookupAttempted = true;
-				}
-			}
-		}
-		return cachedManifest != null ? cachedManifest : HabitvUpdateManifest.empty();
 	}
 
 	static String extractSnapshotValueFromMetadata(final String metadataContent, final String extension) {

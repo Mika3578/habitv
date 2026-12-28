@@ -102,6 +102,11 @@ When both forms exist, a successfully loaded plugin such as `youtube.jar`
 takes priority over versioned copies such as `youtube-4.1.jar`.
 If it fails to load, versioned copies are tried in descending alphanumeric
 order until one provides a working plugin.
+Each update run looks up its own manifest. A failed lookup can be retried
+on the next run. Before creating a canonical file, the updater checks the
+Implementation-Version of matching versioned JARs. It skips older plugin
+versions and keeps a release over its matching snapshot. A snapshot can
+refresh at the same version or advance to the corresponding release.
 Remove retired plugins manually once their replacements are working.
 
 Updates require a SHA-256 checksum in the manifest for every plugin

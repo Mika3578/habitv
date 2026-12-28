@@ -15,8 +15,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.apache.log4j.Logger;
 
@@ -36,15 +34,12 @@ class PluginsLoader {
 
 	private final List<File> files;
 
-	private static final Pattern VERSIONED = Pattern.compile(
-			"^(.+?)-[0-9]+(?:\\.[0-9]+)+(?:-SNAPSHOT|-[0-9]{8}\\.[0-9]{6}-[0-9]+)?\\.jar$");
-
 	private final List<String> loadFailures;
 
 	PluginsLoader(final File[] files) {
 		this.files = files == null ? new ArrayList<>() : new ArrayList<>(Arrays.asList(files));
 		// Try canonical names first so failed installs still have a versioned fallback.
-		this.files.sort(Comparator.comparing((File file) -> VERSIONED.matcher(file.getName()).matches())
+		this.files.sort(Comparator.comparing((File file) -> PluginJarNames.isVersioned(file))
 				.thenComparing(File::getName, AlphanumComparator.INSTANCE.reversed()));
 		this.loadFailures = new ArrayList<>();
 	}
@@ -54,9 +49,7 @@ class PluginsLoader {
 		final List<PluginBaseInterface> tmpPlugins = new ArrayList<>();
 		final Set<File> loaded = new HashSet<>();
 		for (final File file : files) {
-			final Matcher versioned = VERSIONED.matcher(file.getName());
-			final File canonical = versioned.matches()
-					? new File(file.getParentFile(), versioned.group(1) + JAR_EXTENSION) : file;
+			final File canonical = PluginJarNames.canonicalFile(file);
 			if (loaded.contains(canonical)) {
 				continue;
 			}

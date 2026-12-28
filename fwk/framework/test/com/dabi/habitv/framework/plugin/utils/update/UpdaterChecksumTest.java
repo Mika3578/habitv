@@ -48,7 +48,6 @@ public class UpdaterChecksumTest {
 		server = new LocalTestHttpServer(responses);
 		System.setProperty(FrameworkConf.UPDATE_URL_PROPERTY,
 				"http://127.0.0.1:" + server.getPort() + "/repository/");
-		FindArtifactUtils.clearManifestCache();
 	}
 
 	@After
@@ -58,10 +57,22 @@ public class UpdaterChecksumTest {
 		} else {
 			System.setProperty(FrameworkConf.UPDATE_URL_PROPERTY, previousUpdateUrl);
 		}
-		FindArtifactUtils.clearManifestCache();
 		if (server != null) {
 			server.stop();
 		}
+	}
+
+	@Test
+	public void nextUpdateRetriesAfterManifestWasUnavailable() throws Exception {
+		File root = temporaryFolder.newFolder("plugins");
+		RecordingUpdater updater = new RecordingUpdater(root.getAbsolutePath());
+		updater.update(ARTIFACT_ID);
+		assertEquals(0, updater.getUpdateDoneCount());
+		addManifestEntry(sha256Of(DOWNLOAD_PAYLOAD));
+		responses.put("/repository/" + RELATIVE_JAR, DOWNLOAD_PAYLOAD);
+		updater.update(ARTIFACT_ID);
+		assertEquals(1, updater.getUpdateDoneCount());
+		assertEquals(DOWNLOAD_PAYLOAD, Files.readString(root.toPath().resolve(ARTIFACT_ID + ".jar")));
 	}
 
 	@Test

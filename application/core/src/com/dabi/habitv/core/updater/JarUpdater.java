@@ -3,7 +3,10 @@ package com.dabi.habitv.core.updater;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.util.jar.Attributes;
+import java.util.jar.JarFile;
 import java.util.jar.JarInputStream;
 import java.util.jar.Manifest;
 
@@ -13,6 +16,7 @@ import com.dabi.habitv.api.plugin.exception.TechnicalException;
 import com.dabi.habitv.api.plugin.pub.Publisher;
 import com.dabi.habitv.core.event.UpdatePluginEvent;
 import com.dabi.habitv.core.event.UpdatePluginStateEnum;
+import com.dabi.habitv.core.plugin.PluginJarNames;
 import com.dabi.habitv.framework.plugin.utils.update.FindArtifactUtils.ArtifactVersion;
 import com.dabi.habitv.framework.plugin.utils.update.Updater;
 
@@ -52,6 +56,28 @@ public class JarUpdater extends Updater {
 
 	@Override
 	protected boolean performUpdate(final File current, final ArtifactVersion artifactVersion) {
+		if (current.exists()) {
+			return true;
+		}
+		// A newly installed canonical name would take priority over every versioned JAR.
+		File[] candidates = current.getParentFile().listFiles(file ->
+				PluginJarNames.canonicalFile(file).equals(current)
+						&& Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS));
+		if (candidates == null) {
+			LOG.warn("Cannot inspect installed plugin versions. Skipping update.");
+			return false;
+		}
+		for (File file : candidates) {
+			try (JarFile jar = new JarFile(file)) {
+				Manifest manifest = jar.getManifest();
+				if (manifest != null && !shouldUpdate(manifest.getMainAttributes()
+						.getValue(Attributes.Name.IMPLEMENTATION_VERSION), artifactVersion.getVersion())) {
+					return false;
+				}
+			} catch (IOException e) {
+				LOG.warn("Ignoring unreadable versioned plugin during update check.");
+			}
+		}
 		return true;
 	}
 

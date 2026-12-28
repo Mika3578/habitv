@@ -53,9 +53,11 @@ public abstract class Updater {
 			}
 		}
 
+		// Share a manifest within one update only. Retry failed lookups on the next run.
+		final ManifestLookup lookup = new ManifestLookup();
 		for (final String fileToUpdate : filesToUpdate) {
 			try {
-				updateFile(currentFolder, fileToUpdate);
+				updateFile(currentFolder, fileToUpdate, lookup);
 			} catch (final InvalidUpdatePathException e) {
 				LOG.warn("Skipping unsafe update entry for artifactId="
 						+ UpdatePathValidator.sanitizeForLog(fileToUpdate) + " under root "
@@ -69,14 +71,25 @@ public abstract class Updater {
 
 	protected abstract boolean deleteFiles();
 
-	private void updateFile(final File currentFolder, final String fileToUpdate) {
+	private static final class ManifestLookup {
+		private HabitvUpdateManifest manifest;
+
+		HabitvUpdateManifest get() {
+			if (manifest == null) {
+				manifest = HabitvUpdateManifest.loadFromRepository();
+			}
+			return manifest;
+		}
+	}
+
+	private void updateFile(final File currentFolder, final String fileToUpdate, ManifestLookup lookup) {
 		onChecking(fileToUpdate);
 		final Path trustedRoot = UpdatePathValidator.normalizeTrustedRoot(currentFolder);
 		final Path currentPath = UpdatePathValidator.resolveArtifactFile(currentFolder, fileToUpdate, getLocalExtension());
 		LOG.info("Resolving update artifact: artifactId=" + UpdatePathValidator.sanitizeForLog(fileToUpdate)
 				+ ", extension=" + getLocalExtension());
 		final ArtifactVersion artifactNewVersion = FindArtifactUtils.findLastVersionUrl(groupId, fileToUpdate, coreVersion,
-				autoriseSnapshot, getServerExtension());
+				autoriseSnapshot, getServerExtension(), lookup.get());
 		if (artifactNewVersion == null) {
 			LOG.warn("Skipping artifact " + UpdatePathValidator.sanitizeForLog(fileToUpdate)
 					+ " because no downloadable URL could be resolved.");
@@ -95,7 +108,7 @@ public abstract class Updater {
 		}
 	}
 
-	private boolean shouldUpdate(String current, String offered) {
+	protected final boolean shouldUpdate(String current, String offered) {
 		if (current == null) {
 			return true;
 		}

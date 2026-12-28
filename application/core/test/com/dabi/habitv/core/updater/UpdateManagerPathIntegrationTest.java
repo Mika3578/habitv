@@ -149,6 +149,46 @@ public class UpdateManagerPathIntegrationTest {
 		assertFalse(Files.exists(pluginDir.toPath().resolve("escape.jar")));
 	}
 
+	@Test
+	public void newerVersionedPluginIsNotShadowedByOlderCanonicalDownload() throws Exception {
+		checkVersionedPlugin("youtube-4.1.10-SNAPSHOT.jar", "4.1.10-SNAPSHOT", false);
+	}
+
+	@Test
+	public void newerTimestampedPluginIsNotShadowedByOlderCanonicalDownload() throws Exception {
+		checkVersionedPlugin("youtube-4.1.10-20260101.100000-1.jar", "4.1.10-SNAPSHOT", false);
+	}
+
+	@Test
+	public void olderVersionedPluginCanStillBeUpdated() throws Exception {
+		checkVersionedPlugin("youtube-4.1.8-SNAPSHOT.jar", "4.1.8-SNAPSHOT", true);
+	}
+
+	private void checkVersionedPlugin(String name, String version, boolean expected) throws Exception {
+		Path root = temporaryFolder.newFolder("plugins").toPath();
+		var manifest = new java.util.jar.Manifest();
+		manifest.getMainAttributes().putValue("Manifest-Version", "1.0");
+		manifest.getMainAttributes().putValue("Implementation-Version", version);
+		try (var jar = new java.util.jar.JarOutputStream(Files.newOutputStream(root.resolve(name)), manifest)) {
+			jar.finish();
+		}
+		byte[] original = Files.readAllBytes(root.resolve(name));
+		Files.writeString(root.resolve("youtube-9.0.0.jar"), "broken");
+		String payload = "verified";
+		String hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+				.digest(payload.getBytes(StandardCharsets.UTF_8)));
+		responses.put("/repository/plugins.txt", "youtube\n");
+		responses.put("/repository/habitv-update-manifest.properties",
+				"plugin|com.dabi.habitv|youtube|4.1.9-SNAPSHOT|jar|offer.jar|sha256:" + hash + "|4.3\n");
+		responses.put("/repository/offer.jar", payload);
+		new UpdateManager(root.toString(), true).process();
+		assertEquals(expected, Files.exists(root.resolve("youtube.jar")));
+		org.junit.Assert.assertArrayEquals(original, Files.readAllBytes(root.resolve(name)));
+		if (expected) {
+			assertEquals(payload, Files.readString(root.resolve("youtube.jar")));
+		}
+	}
+
 	private static void restoreProperty(final String key, final String previousValue) {
 		if (previousValue == null) {
 			System.clearProperty(key);
