@@ -19,9 +19,9 @@ in the `application` reactor.
 | **Next runtime target** | **Java 25** (after 21 soaks) — [`modernization.md`](modernization.md) |
 | `maven.compiler.release` | `21` |
 
-Required `develop` checks are `validate-java21`,
-`deterministic-tests-java21`, `compile-and-package-java21`,
-`dependency-review`. Jobs `compatibility-java*` (and broader sweeps on
+The [check matrix](#required-vs-diagnostic-checks) lists the required
+`develop` contexts and the Java 21 workers that feed them.
+Jobs `compatibility-java*` (and broader sweeps on
 schedule or `workflow_dispatch`) are **diagnostic** (`continue-on-error`).
 JDKs below 21 cannot compile the reactor (`--release 21`).
 
@@ -161,12 +161,13 @@ Ruleset JSON payloads (admin): `docs/github-rulesets/`.
 
 | Kind | GitHub context / job | Notes |
 |------|----------------------|--------|
-| Required (stable aggregates) | `validate`, `deterministic-tests`, `compile-and-package` | Fixed names; each `needs` the current baseline worker (`*-java21`) |
-| Required (baseline workers) | `validate-java21`, `deterministic-tests-java21`, `compile-and-package-java21` | Must pass before merge to `develop` |
-| Required (other) | `dependency-review`, `Validate Version Bump Consistency` | Unchanged |
-| Aggregate (optional ruleset) | `habitv-ci-gate` | Rollup of the three stable aggregates |
-| Diagnostic | `compatibility-java17`, `compatibility-java21`, … | `continue-on-error`; not a supported runtime |
-| Diagnostic | `validate-macos`, `full-test-suite` | Signal only |
+| Required (stable aggregates) | `validate`, `deterministic-tests`, `compile-and-package` | Each depends on a Java 21 worker |
+| Required (rollup) | `habitv-ci-gate` | Combines the three stable aggregates |
+| Required (dependencies and versions) | `dependency-review`, `Validate Version Bump Consistency`, `Run Versioning Unit Tests` | Dependency and version policy |
+| Required (policy and analysis) | `agent-policy`, `agent-policy (windows)`, `Analyze Java` | Agent policy and CodeQL |
+| Baseline workers | `validate-java21`, `deterministic-tests-java21`, `compile-and-package-java21` | Failures block their respective aggregates |
+| Diagnostic | `compatibility-java21`, `compatibility-java25` | Java 25 only on scheduled and manual runs |
+| Diagnostic | `validate-windows`, `validate-macos`, `full-test-suite` | Signal only |
 | Organization | Snyk, optional review bots | Policy outside the repo; Dependabot JAXB majors via dedicated PRs |
 
 Ruleset transition (add/remove order, merge-ref / strict up-to-date notes):

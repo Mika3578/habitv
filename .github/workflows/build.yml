@@ -1,9 +1,7 @@
 name: build
 
-# Conservative baseline CI for the restart from master.
-# Intentionally validate-only (no compile, no tests) so this workflow
-# stays a narrow baseline check.
-# Subsequent PRs (`maven-reactor`, `java8-baseline`) will widen this workflow.
+# Narrow Windows validate-only workflow retained for master.
+# develop Windows coverage lives in ci-maven.yml (validate-windows).
 
 on:
   push:

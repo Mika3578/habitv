@@ -113,8 +113,28 @@ jobs:
         with:
           name: compile-and-package-java21-artifacts
 
-  # Cross-platform validate signal (non-required, diagnostic). Mirrors the
-  # Windows signal in build.yml so macOS regressions surface on develop PRs.
+  # Diagnostic Windows and macOS checks on the supported Java baseline.
+  validate-windows:
+    name: validate-windows
+    needs: validate-java21
+    if: github.event_name != 'schedule'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Temurin JDK 21
+        uses: ./.github/actions/setup-build-jdk
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Maven validate (Windows, Java 21)
+        run: mvn -B -ntp -DskipTests validate
+
   validate-macos:
     name: validate-macos
     needs: validate-java21

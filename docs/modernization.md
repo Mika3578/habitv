@@ -94,7 +94,7 @@ but Release PR merges stay maintainer-only.
 | Concern | Status | Where |
 |---------|--------|-------|
 | Required Java 21 CI: validate, deterministic test subset, package | Present | [`ci-maven.yml`](../.github/workflows/ci-maven.yml) |
-| JDK compatibility matrix, macOS validation on develop and Windows validation on master | Present (diagnostic) | `ci-maven.yml`, `build.yml` |
+| JDK compatibility matrix, macOS and Windows validation on develop, Windows validation on master | Present (diagnostic) | `ci-maven.yml`, `build.yml` |
 | Maven dependency cache in CI | Present (`setup-java` `cache: maven` in the shared JDK action) | [`.github/actions/setup-build-jdk`](../.github/actions/setup-build-jdk/action.yml) |
 | Static analysis | CodeQL + SonarCloud + Snyk | `codeql.yml`, SonarCloud, Snyk checks |
 | SBOM + OSV scan | Diagnostic: aggregate CycloneDX SBOM (artifact) scanned by OSV-Scanner, SARIF to code scanning; weekly and on `develop` POM changes | [`sbom.yml`](../.github/workflows/sbom.yml) |
