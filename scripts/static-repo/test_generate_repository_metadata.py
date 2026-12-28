@@ -73,7 +73,7 @@ class GenerateRepositoryMetadataChecksumTest(unittest.TestCase):
 
     def write_file(self, segments, content):
         path = os.path.join(self.repo_root, *segments)
-        os.makedirs(os.path.dirname(path))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as handle:
             handle.write(content)
 
@@ -100,6 +100,17 @@ class GenerateRepositoryMetadataChecksumTest(unittest.TestCase):
             ],
             entries,
         )
+
+    def test_lone_backup_is_not_a_release(self):
+        self.write_file(["tools", "example", "1.0", "0-backup.zip"], b"backup")
+        with self.assertRaisesRegex(ValueError, "Unexpected archive name"):
+            build_manifest_lines(self.repo_root, [])
+
+    def test_ambiguous_tool_archives(self):
+        self.write_file(["tools", "example", "1.0", "example.zip"], b"release")
+        self.write_file(["tools", "example", "1.0", "0-backup.zip"], b"backup")
+        with self.assertRaisesRegex(ValueError, "Multiple tool archives"):
+            build_manifest_lines(self.repo_root, [])
 
 
 if __name__ == "__main__":

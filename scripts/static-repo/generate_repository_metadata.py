@@ -81,9 +81,17 @@ def build_manifest_lines(repository_root, plugin_ids):
                 version_dir = os.path.join(tool_dir, version)
                 if not os.path.isdir(version_dir):
                     continue
-                zips = [name for name in os.listdir(version_dir) if name.endswith(".zip")]
+                zips = [
+                    name for name in os.listdir(version_dir)
+                    if name.lower().endswith(".zip")
+                    and os.path.isfile(os.path.join(version_dir, name))
+                ]
+                if len(zips) > 1:
+                    raise ValueError("Multiple tool archives in " + version_dir)
                 if not zips:
                     continue
+                if zips[0] != tool_name + ".zip":
+                    raise ValueError("Unexpected archive name in " + version_dir)
                 relative = "tools/{}/{}/{}".format(tool_name, version, zips[0])
                 lines.append(
                     manifest_line(
@@ -165,8 +173,8 @@ def main():
     repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
     plugins_pom = os.path.join(repo_root, "plugins", "pom.xml")
     plugin_ids = read_plugin_ids(plugins_pom)
-    write_plugins_txt(repository_root, plugin_ids)
     write_manifest(repository_root, plugin_ids)
+    write_plugins_txt(repository_root, plugin_ids)
     write_all_index_html(repository_root)
 
 

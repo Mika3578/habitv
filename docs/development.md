@@ -118,6 +118,16 @@ path: `habitv.static.repo.path` (default
 point at the local `habitv-repo` checkout. This is maintainer publish
 only — runtime clients still use the HTTPS URL above.
 
+The PowerShell publisher checks each retained tool ZIP against the prior
+manifest, including skipped tools, old versions and paths named `latest`. To stage
+a changed tool, use a fresh directory, check the executable and publish
+under a new path. Both generators expect a single ZIP named
+`<tool>.zip` per tool version. A conflicting archive stops publication before metadata
+is rewritten. Discard incomplete staging directories after a failure.
+The Python fallback and PowerShell with `-SkipToolDownloads` are metadata-only
+modes. They compute new checksums without comparing prior digests. Use them
+only with independently reviewed files.
+
 ## Versioning
 
 Parent SNAPSHOT on `develop` is stable between releases. Ordinary PRs
