@@ -306,8 +306,15 @@ The Apache 2.0 text matches JSpecify's LICENSE, Error Prone's COPYING and
 the first license in J2ObjC's LICENSE. Only the J2ObjC annotations are
 included from that repository.
 
-When upgrading istack, JSpecify, Error Prone annotations or J2ObjC annotations,
-make these changes together.
+ROME 1.0 omits the license declaration from its POM. The 117 Java files
+in its Maven source archive match the Debian 1.0 upstream archive after
+line ending normalization. The Debian 1.0-6 copyright file identifies the
+upstream license as Apache 2.0. The versioned ROME notice links to both
+source packages. The empty Guava ListenableFuture artifact contributes
+Maven metadata and inherits its license from guava-parent 26.0-android.
+
+When upgrading any dependency listed in `SUPPLEMENTAL`, make these changes
+together.
 
 1. Replace the versioned directory under `application/notices` with documents
    verified against the new release. Preserve upstream bytes and refresh
@@ -319,7 +326,7 @@ make these changes together.
    istack version change, move the version-specific `LICENSE.md` whitespace
    rule in `.gitattributes` to the new path or remove it if the new upstream
    file has no trailing whitespace. Remove the rule when retiring istack.
-   Keep the shared byte-preservation rule for all four libraries.
+   Keep the shared byte-preservation rule for all supplemental documents.
 4. Run the regression tests and verify both rebuilt JARs. Remove obsolete
    documents and mappings when a dependency leaves the runtime.
 
