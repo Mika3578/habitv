@@ -1,6 +1,7 @@
-# Copy to habitv-repo/repository/habitv-update-manifest.properties after deploy.
-# type|groupId|artifactId|version|packaging|relativeUrl|checksum(optional)
+# Generate this file from the reviewed artifacts in the staging directory.
+# type|groupId|artifactId|version|packaging|relativeUrl|checksum
+# Replace <digest> with the SHA-256 digest of the actual file (64 hex digits).
 #
-# plugin|com.dabi.habitv|6play|4.1.0-SNAPSHOT|jar|com/dabi/habitv/6play/4.1.0-SNAPSHOT/6play-4.1.0-SNAPSHOT.jar
-# tool|com.dabi.habitv|ffmpeg|3.0|zip|tools/ffmpeg/3.0/ffmpeg.zip
-# tool|com.dabi.habitv|yt-dlp|latest|zip|tools/yt-dlp/latest/yt-dlp.zip
+# plugin|com.dabi.habitv|6play|4.1.0-SNAPSHOT|jar|com/dabi/habitv/6play/4.1.0-SNAPSHOT/6play-4.1.0-SNAPSHOT.jar|sha256:<digest>
+# tool|com.dabi.habitv|ffmpeg|3.0|zip|tools/ffmpeg/3.0/ffmpeg.zip|sha256:<digest>
+# tool|com.dabi.habitv|yt-dlp|latest|zip|tools/yt-dlp/latest/yt-dlp.zip|sha256:<digest>
