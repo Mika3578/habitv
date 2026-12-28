@@ -19,6 +19,8 @@
 !plugins/plugin-tester/src/**/*.properties
 !plugins/curl/src/**/*.java
 !plugins/curl/src/**/*.properties
+!application/notices/**/LICENSE.md
+!application/notices/**/NOTICE.md
 !application/core/conf/log4j.properties
 !application/core/xsd/*.xsd
 !docker/console/configuration.xml
