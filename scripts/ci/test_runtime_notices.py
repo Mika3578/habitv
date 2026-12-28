@@ -77,6 +77,68 @@ class RuntimeNoticeTest(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "missing or stale"):
                             verify("demo", "demo.jar", repo, root)
 
+    def test_openjfx_notices(self):
+        verify = runpy.run_path(str(Path(__file__).with_name("verify-runtime-notices.py")))["verify"]
+        version = "21.0.13.1"
+        documents = Path(__file__).resolve().parents[2] / "application/habiTv/notices/openjfx" / version
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            repo = root / "repo"
+            target = root / "application/habiTv/target"
+            target.mkdir(parents=True)
+            dependencies = []
+            for module in ("base", "graphics", "controls", "fxml"):
+                folder = repo / "org/openjfx" / f"javafx-{module}" / version
+                folder.mkdir(parents=True)
+                for suffix in ("", "-linux"):
+                    dep = folder / f"javafx-{module}-{version}{suffix}.jar"
+                    with ZipFile(dep, "w") as source:
+                        if suffix:
+                            source.writestr("module-info.class", b"module")
+                    dependencies.append(str(dep))
+            classpath = target / "runtime-classpath.txt"
+            paths = sorted(documents.iterdir())
+            self.assertEqual(len(paths), 5)
+            for case in ("valid", "missing", "altered", "missing-module", "no-platform",
+                         "wrong-version", "stale-version"):
+                with self.subTest(case=case):
+                    entries = list(dependencies)
+                    if case == "missing-module":
+                        entries = entries[:-2]
+                    if case == "no-platform":
+                        entries.pop()
+                    if case == "wrong-version":
+                        other = repo / "org/openjfx/javafx-base/21.0.12/javafx-base-21.0.12-linux.jar"
+                        other.parent.mkdir(parents=True)
+                        with ZipFile(other, "w") as source:
+                            source.writestr("module-info.class", b"module")
+                        # Keep all expected modules so only the version check can reject the extra JAR.
+                        entries.append(str(other))
+                    classpath.write_text(os.pathsep.join(entries), encoding="utf-8")
+                    with ZipFile(target / "app.jar", "w") as jar:
+                        if case == "stale-version":
+                            jar.writestr("META-INF/third-party/openjfx/21.0.12/LICENSE", b"old")
+                        for path in paths:
+                            if case == "missing" and path.name == "jpeg_fx.md":
+                                continue
+                            data = path.read_bytes()
+                            if case == "altered" and path.name == "LICENSE":
+                                data += b"modified"
+                            jar.writestr(f"META-INF/third-party/openjfx/{version}/{path.name}", data)
+                    if case == "valid":
+                        verify("habiTv", "app.jar", repo, root)
+                    else:
+                        reason = {
+                            "wrong-version": "Unexpected OpenJFX dependency",
+                            "stale-version": "missing or stale notices",
+                            "missing": "missing or stale notices",
+                            "altered": "changed document",
+                            "missing-module": "Missing OpenJFX modules",
+                            "no-platform": "Missing OpenJFX modules",
+                        }[case]
+                        with self.assertRaisesRegex(ValueError, reason):
+                            verify("habiTv", "app.jar", repo, root)
+
     def test_prefixed_license(self):
         verify = runpy.run_path(str(Path(__file__).with_name("verify-runtime-notices.py")))["verify"]
         with tempfile.TemporaryDirectory() as directory:

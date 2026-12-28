@@ -330,9 +330,23 @@ together.
 4. Run the regression tests and verify both rebuilt JARs. Remove obsolete
    documents and mappings when a dependency leaves the runtime.
 
-The check covers documents supplied in the shaded dependencies. Review
-the project license, separately shipped JavaFX modules, bundled Java
-runtime, plugins, tools and artwork independently.
+The graphical JAR carries five documents for the separate OpenJFX modules
+under `META-INF/third-party/openjfx/21.0.13.1/`. The console does not use
+OpenJFX. The [21.0.13.1+1 source tree](https://github.com/openjdk/jfx21u/tree/5497f2f46abff58bea405b310fb6c9670686709e)
+provides LICENSE, ADDITIONAL_LICENSE_INFO and ASSEMBLY_EXCEPTION at its
+root and jpeg_fx.md and mesa3d.md under `modules/javafx.graphics/src/main/legal`.
+
+When changing OpenJFX, review the legal files of every shipped module.
+Replace the versioned directory under `application/habiTv/notices/openjfx`,
+update the source reference and move or remove the version-specific
+whitespace rule in `.gitattributes`. Synchronize the root POM's
+`<openjfx.version>` property, the GUI POM file list, the verifier's OpenJFX
+version, module set and SHA-256 values, and the test fixture. Verify both rebuilt JARs and check the
+installed packages. The classpath check distinguishes module descriptors
+from Maven placeholders. It does not inspect the installed JavaFX binaries.
+
+Review the project license, bundled Java runtime, plugins, tools and
+artwork independently.
 
 ## Known leftovers
 
