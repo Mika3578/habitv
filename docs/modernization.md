@@ -297,13 +297,31 @@ an embedded notice separately. Record the results in #343 before tagging.
 The runtime JAR for istack-commons-runtime 4.1.3 omits its documents.
 Both shaded applications include the [license](https://github.com/eclipse-ee4j/jaxb-istack-commons/blob/ba851e96f522abfdd38bd92179c1877aaad716ba/LICENSE.md)
 and [notice](https://github.com/eclipse-ee4j/jaxb-istack-commons/blob/ba851e96f522abfdd38bd92179c1877aaad716ba/NOTICE.md)
-from the upstream tag. When upgrading istack, replace the versioned directory
-under `application/notices`. Update the matching `SUPPLEMENTAL` coordinate key
-(group path, artifact and version) and both SHA-256 values in
-`scripts/ci/verify-runtime-notices.py`. Update the versioned paths in
-`scripts/ci/test_runtime_notices.py` and `.gitattributes` in the same change.
-Run the regression tests and verify both rebuilt JARs. Remove obsolete
-documents and mappings when a dependency leaves the runtime.
+from the upstream tag.
+
+The JSpecify, Error Prone and J2ObjC annotation JARs also omit their license
+files. Their versioned notices collect the distinct copyright lines from
+the matching Maven sources and link to the corresponding upstream commits.
+The Apache 2.0 text matches JSpecify's LICENSE, Error Prone's COPYING and
+the first license in J2ObjC's LICENSE. Only the J2ObjC annotations are
+included from that repository.
+
+When upgrading istack, JSpecify, Error Prone annotations or J2ObjC annotations,
+make these changes together.
+
+1. Replace the versioned directory under `application/notices` with documents
+   verified against the new release. Preserve upstream bytes and refresh
+   source links and copyright lines in locally assembled notices.
+2. Update the `SUPPLEMENTAL` coordinate key (group path, artifact and version)
+   and verify both SHA-256 digests in `scripts/ci/verify-runtime-notices.py`.
+   Update changed digests. Reuse `APACHE_2` only for an exact match.
+3. Update versioned paths in `scripts/ci/test_runtime_notices.py`. On every
+   istack version change, move the version-specific `LICENSE.md` whitespace
+   rule in `.gitattributes` to the new path or remove it if the new upstream
+   file has no trailing whitespace. Remove the rule when retiring istack.
+   Keep the shared byte-preservation rule for all four libraries.
+4. Run the regression tests and verify both rebuilt JARs. Remove obsolete
+   documents and mappings when a dependency leaves the runtime.
 
 The check covers documents supplied in the shaded dependencies. Review
 the project license, separately shipped JavaFX modules, bundled Java

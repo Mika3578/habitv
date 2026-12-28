@@ -12,8 +12,21 @@ PREFIX = "META-INF/third-party/"
 DOCUMENT = re.compile(r"(license|licence|notice|copyright|copying|third.party)", re.I)
 
 
-# Upstream tag 4.1.3, commit ba851e96f522abfdd38bd92179c1877aaad716ba.
+APACHE_2 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
 SUPPLEMENTAL = {
+    "org/jspecify/jspecify/1.0.1": {
+        "LICENSE.md": APACHE_2,
+        "NOTICE.md": "c3d3c063c6dbe20dc2a6c1ac6496e018b67bfae4ebdb8dcf08797cde1fa1b1b8",
+    },
+    "com/google/errorprone/error_prone_annotations/2.52.0": {
+        "LICENSE.md": APACHE_2,
+        "NOTICE.md": "2905321639592106c36696125b1482b02d02d05100903fbfe04e916f8490851e",
+    },
+    "com/google/j2objc/j2objc-annotations/3.1": {
+        "LICENSE.md": APACHE_2,
+        "NOTICE.md": "b3ac710c2fab5f222756963422558d71d6acadd9270828cd520a285b17aa988c",
+    },
+    # Upstream tag 4.1.3, commit ba851e96f522abfdd38bd92179c1877aaad716ba.
     "com/sun/istack/istack-commons-runtime/4.1.3": {
         "LICENSE.md": "525447f3da8d1e96f48760714de8b27fbc5c5452b5283c9d74dfde810d95f30a",
         "NOTICE.md": "47c2e638db178ecd17f586cc2ec464f4c886b2354b619b839d6b80d4ed0a1807",
