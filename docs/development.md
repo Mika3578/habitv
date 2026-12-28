@@ -167,7 +167,8 @@ Ruleset JSON payloads (admin): `docs/github-rulesets/`.
 | Required (policy and analysis) | `agent-policy`, `agent-policy (windows)`, `Analyze Java` | Agent policy and CodeQL |
 | Baseline workers | `validate-java21`, `deterministic-tests-java21`, `compile-and-package-java21` | Failures block their respective aggregates |
 | Diagnostic | `compatibility-java21`, `compatibility-java25` | Java 25 only on scheduled and manual runs |
-| Diagnostic | `validate-windows`, `validate-macos`, `full-test-suite` | Signal only |
+| Diagnostic | `validate-windows`, `validate-macos` | Java 21 validation outside the aggregate gate |
+| Diagnostic | `full-test-suite` | Scheduled and manual runs use Xvfb for JavaFX. Inspect the job result even when the workflow passes. |
 | Organization | Snyk, optional review bots | Policy outside the repo; Dependabot JAXB majors via dedicated PRs |
 
 Ruleset transition (add/remove order, merge-ref / strict up-to-date notes):
@@ -280,9 +281,8 @@ before first push). Optional helper:
 **GitHub enforcement gaps (documented):** `docs/github-rulesets/protect-develop.json`
 sets `dismiss_stale_reviews_on_push` to `false`; prefer `true` in the hosted
 ruleset so approvals of an older diff do not remain valid after new commits
-(see [`github-rulesets/README.md`](github-rulesets/README.md)). Adding
-`agent-policy` and `agent-policy (windows)` to required status checks is
-recommended after agent-policy CI is stable on `develop`.
+(see [`github-rulesets/README.md`](github-rulesets/README.md)). Both
+`agent-policy` and `agent-policy (windows)` are required on `develop`.
 
 ## Workflow
 

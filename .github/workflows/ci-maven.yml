@@ -243,9 +243,11 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      # Non-blocking until provider tests are migrated to offline fixtures.
+      - name: Install virtual display for JavaFX tests
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb xauth libgtk-3-0
+
       - name: Run full legacy test suite
-        run: mvn -B -ntp test
+        run: xvfb-run -a mvn -B -ntp test
 
       - name: Upload Maven artifacts
         if: always()

@@ -19,8 +19,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Windows-only validation: the Ubuntu Java 8 validate is already covered by
-  # the Maven CI workflow, so this workflow exists to add the Windows signal.
   validate:
     name: validate (windows, java8)
     runs-on: windows-latest
