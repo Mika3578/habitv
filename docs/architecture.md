@@ -96,6 +96,9 @@ must match the exact major and minor components of the plugin version.
 If the manifest lists a plugin but no entry qualifies, resolution stops.
 Directory listings cannot override this decision. Snapshot eligibility
 is checked separately.
+Plugin updates replace only the requested JARs after verification. Local
+plugins absent from the list remain installed, including legacy providers.
+Remove retired plugins manually once their replacements are working.
 
 Updates require a SHA-256 checksum in the manifest for every plugin
 and tool (hex, optionally prefixed with `sha256:`). Missing digests, including

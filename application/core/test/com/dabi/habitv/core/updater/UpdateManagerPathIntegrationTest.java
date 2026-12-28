@@ -94,6 +94,28 @@ public class UpdateManagerPathIntegrationTest {
 	}
 
 	@Test
+	public void unavailableReplacementPreservesLocalPluginsAndOtherFiles() throws Exception {
+		responses.put("/repository/plugins.txt", "tf1plus\n");
+		final Path root = temporaryFolder.newFolder("plugins").toPath();
+		final Path legacy = Files.writeString(root.resolve("wat.jar"), "legacy");
+		final Path custom = Files.writeString(root.resolve("local-1.0.jar"), "custom");
+		final Path notes = Files.writeString(root.resolve("notes.txt"), "keep");
+		final List<String> checked = new ArrayList<>();
+		final UpdateManager manager = new UpdateManager(root.toString(), false);
+		manager.getUpdatePublisher().attach(event -> {
+			if (event.getState() == UpdatePluginStateEnum.CHECKING) {
+				checked.add(event.getPlugin());
+			}
+		});
+		manager.process();
+		assertEquals(List.of("tf1plus"), checked);
+		assertFalse(Files.exists(root.resolve("tf1plus.jar")));
+		assertEquals("legacy", Files.readString(legacy));
+		assertEquals("custom", Files.readString(custom));
+		assertEquals("keep", Files.readString(notes));
+	}
+
+	@Test
 	public void malformedThenValidPluginEntriesSkipTraversalAndContinue() throws Exception {
 		responses.put("/repository/plugins.txt", "../escape\narte\n");
 		final File pluginDir = temporaryFolder.newFolder("plugins");

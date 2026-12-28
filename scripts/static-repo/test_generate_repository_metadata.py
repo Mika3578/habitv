@@ -78,6 +78,14 @@ class GenerateRepositoryMetadataChecksumTest(unittest.TestCase):
         with open(path, "wb") as handle:
             handle.write(content)
 
+    def test_manifest_prefers_numeric_patch_order(self):
+        for version in ("4.2.9-SNAPSHOT", "4.2.10-SNAPSHOT"):
+            self.write_file(["com", "dabi", "habitv", "sample", version,
+                             "sample-{}.jar".format(version)], b"sample")
+        rows = [line for line in build_manifest_lines(self.repo_root, ["sample"])
+                if line.startswith("plugin|")]
+        self.assertEqual(["4.2.10-SNAPSHOT"], [line.split("|")[3] for line in rows])
+
     def test_manifest_reports_framework_line_from_packaged_plugin(self):
         root = os.path.join(self.repo_root, "com", "dabi", "habitv", "sample", "4.1.0-SNAPSHOT")
         os.makedirs(root)

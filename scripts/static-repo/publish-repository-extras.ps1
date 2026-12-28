@@ -194,7 +194,9 @@ function Build-ManifestLines {
             Write-Warning "Skipping manifest plugin $artifactId (not deployed under com/dabi/habitv)"
             continue
         }
-        $versionDirs = Get-ChildItem -Path $artifactDir -Directory | Sort-Object Name -Descending
+        $versionDirs = Get-ChildItem -Path $artifactDir -Directory | Sort-Object {
+            [regex]::Replace($_.Name, '[0-9]+', { param($match) $match.Value.PadLeft(20, '0') })
+        } -Descending
         foreach ($versionDir in $versionDirs) {
             $jar = Get-LatestSnapshotJar -VersionDir $versionDir.FullName
             if ($null -eq $jar) {

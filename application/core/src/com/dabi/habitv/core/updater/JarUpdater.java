@@ -81,7 +81,8 @@ public class JarUpdater extends Updater {
 
 	@Override
 	protected boolean deleteFiles() {
-		return true;
+		// The remote list describes available updates, not ownership of local files.
+		return false;
 	}
 
 }

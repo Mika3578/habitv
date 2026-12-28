@@ -74,6 +74,7 @@ def build_manifest_lines(repository_root, plugin_ids):
             continue
         version_dirs = sorted(
             (name for name in os.listdir(artifact_dir) if os.path.isdir(os.path.join(artifact_dir, name))),
+            key=lambda name: re.sub(r"[0-9]+", lambda m: m.group().zfill(20), name),
             reverse=True,
         )
         for version in version_dirs:

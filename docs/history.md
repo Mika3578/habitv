@@ -17,7 +17,7 @@ branch.
 - Provider id `wat` (code is `plugins/tf1plus`; grab-config `wat` is aliased)
 
 Current updates use
-`https://mika3578.github.io/habitv-repo/repository/`.
+`https://mika3578.github.io/habitv-repo/runtime/4.3/`.
 
 ## What did not change in kind
 
