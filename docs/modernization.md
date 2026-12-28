@@ -297,21 +297,38 @@ an embedded notice separately. Record the results in #343 before tagging.
 The runtime JAR for istack-commons-runtime 4.1.3 omits its documents.
 Both shaded applications include the [license](https://github.com/eclipse-ee4j/jaxb-istack-commons/blob/ba851e96f522abfdd38bd92179c1877aaad716ba/LICENSE.md)
 and [notice](https://github.com/eclipse-ee4j/jaxb-istack-commons/blob/ba851e96f522abfdd38bd92179c1877aaad716ba/NOTICE.md)
-from the upstream tag. When upgrading istack, replace the versioned directory
-under `application/notices`. Update the matching `SUPPLEMENTAL` coordinate key
-(group path, artifact and version) and both SHA-256 values in
-`scripts/ci/verify-runtime-notices.py`. Update the versioned paths in
-`scripts/ci/test_runtime_notices.py` and `.gitattributes` in the same change.
-Run the regression tests and verify both rebuilt JARs. Remove obsolete
-documents and mappings when a dependency leaves the runtime.
+from the upstream tag.
 
 The JSpecify, Error Prone and J2ObjC annotation JARs also omit their license
 files. Their versioned notices collect the distinct copyright lines from
 the matching Maven sources and link to the corresponding upstream commits.
 The Apache 2.0 text matches JSpecify's LICENSE, Error Prone's COPYING and
 the first license in J2ObjC's LICENSE. Only the J2ObjC annotations are
-included from that repository. Refresh these documents and the matching
-verifier and test coordinates when upgrading the annotations.
+included from that repository.
+
+ROME 1.0 omits the license declaration from its POM. The 117 Java files
+in its Maven source archive match the Debian 1.0 upstream archive after
+line ending normalization. The Debian 1.0-6 copyright file identifies the
+upstream license as Apache 2.0. The versioned ROME notice links to both
+source packages. The empty Guava ListenableFuture artifact contributes
+Maven metadata and inherits its license from guava-parent 26.0-android.
+
+When upgrading any dependency listed in `SUPPLEMENTAL`, make these changes
+together.
+
+1. Replace the versioned directory under `application/notices` with documents
+   verified against the new release. Preserve upstream bytes and refresh
+   source links and copyright lines in locally assembled notices.
+2. Update the `SUPPLEMENTAL` coordinate key (group path, artifact and version)
+   and verify both SHA-256 digests in `scripts/ci/verify-runtime-notices.py`.
+   Update changed digests. Reuse `APACHE_2` only for an exact match.
+3. Update versioned paths in `scripts/ci/test_runtime_notices.py`. On every
+   istack version change, move the version-specific `LICENSE.md` whitespace
+   rule in `.gitattributes` to the new path or remove it if the new upstream
+   file has no trailing whitespace. Remove the rule when retiring istack.
+   Keep the shared byte-preservation rule for all supplemental documents.
+4. Run the regression tests and verify both rebuilt JARs. Remove obsolete
+   documents and mappings when a dependency leaves the runtime.
 
 The check covers documents supplied in the shaded dependencies. Review
 the project license, separately shipped JavaFX modules, bundled Java

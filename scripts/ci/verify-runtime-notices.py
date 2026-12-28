@@ -14,6 +14,14 @@ DOCUMENT = re.compile(r"(license|licence|notice|copyright|copying|third.party)",
 
 APACHE_2 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
 SUPPLEMENTAL = {
+    "rome/rome/1.0": {
+        "LICENSE.md": APACHE_2,
+        "NOTICE.md": "d19237d1f7e8b3629f006b85658a561fdf397848801ad24d60456622bd3415fe",
+    },
+    "com/google/guava/listenablefuture/9999.0-empty-to-avoid-conflict-with-guava": {
+        "LICENSE.md": APACHE_2,
+        "NOTICE.md": "db4ded2a808e844b304836204ada37927db1cb51327f1c63e83eade61d3a8c8b",
+    },
     "org/jspecify/jspecify/1.0.1": {
         "LICENSE.md": APACHE_2,
         "NOTICE.md": "c3d3c063c6dbe20dc2a6c1ac6496e018b67bfae4ebdb8dcf08797cde1fa1b1b8",

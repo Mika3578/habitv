@@ -39,9 +39,11 @@ class RuntimeNoticeTest(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "changed document|missing or stale"):
                             verify("demo", "demo.jar", repo, root)
 
-    def test_annotation_notices(self):
+    def test_apache_notices(self):
         verify = runpy.run_path(str(Path(__file__).with_name("verify-runtime-notices.py")))["verify"]
         coordinates = (
+            "rome/rome/1.0",
+            "com/google/guava/listenablefuture/9999.0-empty-to-avoid-conflict-with-guava",
             "org/jspecify/jspecify/1.0.1",
             "com/google/errorprone/error_prone_annotations/2.52.0",
             "com/google/j2objc/j2objc-annotations/3.1",
@@ -54,7 +56,7 @@ class RuntimeNoticeTest(unittest.TestCase):
             dependencies = []
             resources = {}
             for coordinate in coordinates:
-                dep = repo / coordinate / "annotations.jar"
+                dep = repo / coordinate / "dependency.jar"
                 dep.parent.mkdir(parents=True)
                 with ZipFile(dep, "w") as source:
                     source.writestr("Example.class", b"code")
