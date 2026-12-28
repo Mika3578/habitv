@@ -98,6 +98,8 @@ Directory listings cannot override this decision. Snapshot eligibility
 is checked separately.
 Plugin updates replace only the requested JARs after verification. Local
 plugins absent from the list remain installed, including legacy providers.
+When both forms exist, a successfully loaded plugin such as `youtube.jar`
+takes priority over versioned copies such as `youtube-4.1.jar`.
 Remove retired plugins manually once their replacements are working.
 
 Updates require a SHA-256 checksum in the manifest for every plugin

@@ -28,6 +28,28 @@ public class PluginsLoaderTest {
 	public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
 	@Test
+	public void canonicalPluginTakesPriorityInEitherDirectoryOrder() throws Exception {
+		final File canonical = writeFixturePluginJar("sample.jar");
+		final File old = writeFixturePluginJar("sample-4.1.0-SNAPSHOT.jar");
+		final File dated = writeFixturePluginJar("sample-4.1.0-20260530.144853-2.jar");
+		for (File[] files : List.of(new File[] { canonical, old, dated }, new File[] { dated, old, canonical })) {
+			final List<PluginBaseInterface> plugins = new PluginsLoader(files).loadAllPlugins();
+			assertEquals(1, plugins.size());
+			assertEquals(DummyExporterPlugin.NAME, plugins.get(0).getName());
+		}
+		assertTrue(old.exists());
+	}
+
+	@Test
+	public void unreadableCanonicalPluginKeepsVersionedFallback() throws Exception {
+		final File canonical = temporaryFolder.newFile("sample.jar");
+		final File old = writeFixturePluginJar("sample-4.1.jar");
+		final List<PluginBaseInterface> plugins = new PluginsLoader(new File[] { old, canonical }).loadAllPlugins();
+		assertEquals(1, plugins.size());
+		assertEquals(DummyExporterPlugin.NAME, plugins.get(0).getName());
+	}
+
+	@Test
 	public void missingIntermediatePathDoesNotSkipLaterPlugins() throws Exception {
 		final File missing = new File(temporaryFolder.getRoot(), "missing-plugin.jar");
 		final File goodJar = writeFixturePluginJar("good-plugin.jar");

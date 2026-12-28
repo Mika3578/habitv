@@ -7,12 +7,16 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.Enumeration;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.apache.log4j.Logger;
 
@@ -31,25 +35,47 @@ class PluginsLoader {
 
 	private final List<File> files;
 
-	private final List<Plugin> classPlugins;
+	private static final Pattern VERSIONED = Pattern.compile(
+			"^(.+?)-[0-9]+(?:\\.[0-9]+)+(?:-SNAPSHOT|-[0-9]{8}\\.[0-9]{6}-[0-9]+)?\\.jar$");
 
 	private final List<String> loadFailures;
 
-	@SuppressWarnings("unchecked")
 	PluginsLoader(final File[] files) {
-		this.files = (List<File>) (files == null ? Collections.emptyList()
-				: Arrays.asList(files));
-		this.classPlugins = new LinkedList<>();
+		this.files = files == null ? new ArrayList<>() : new ArrayList<>(Arrays.asList(files));
+		// Try canonical names first so failed installs still have a versioned fallback.
+		this.files.sort(Comparator.comparing(file -> VERSIONED.matcher(file.getName()).matches()));
 		this.loadFailures = new ArrayList<>();
 	}
 
 	List<PluginBaseInterface> loadAllPlugins() {
 
-		this.initializeLoader();
+		final List<PluginBaseInterface> tmpPlugins = new ArrayList<>();
+		final Set<File> loaded = new HashSet<>();
+		for (final File file : files) {
+			final Matcher versioned = VERSIONED.matcher(file.getName());
+			if (versioned.matches() && loaded.contains(new File(file.getParentFile(), versioned.group(1) + JAR_EXTENSION))) {
+				continue;
+			}
+			if (!file.exists()) {
+				final String message = "Plugin path missing, skipping: " + file.getAbsolutePath();
+				LOG.warn(message);
+				loadFailures.add(message);
+				continue;
+			}
+			final List<Plugin> candidates = new ArrayList<>();
+			findAllPlugins(file, candidates);
+			final int before = tmpPlugins.size();
+			instantiate(candidates, tmpPlugins);
+			if (tmpPlugins.size() > before) {
+				loaded.add(file);
+			}
+		}
+		logAggregatedFailures();
+		return tmpPlugins;
+	}
 
-		final List<PluginBaseInterface> tmpPlugins = new ArrayList<>(
-				this.classPlugins.size());
-		for (final Plugin plugin : this.classPlugins) {
+	private void instantiate(final List<Plugin> candidates, final List<PluginBaseInterface> tmpPlugins) {
+		for (final Plugin plugin : candidates) {
 			final String pluginClassName = plugin.getClassPluginProvider().getName();
 			try {
 				final PluginBaseInterface pluginProviderInterface = plugin
@@ -65,32 +91,9 @@ class PluginsLoader {
 			}
 		}
 
-		logAggregatedFailures();
-		return tmpPlugins;
 	}
 
-	private void initializeLoader() {
-
-		// Pour eviter le double chargement des plugins
-		if (this.classPlugins.size() != 0) {
-			return;
-		}
-
-		for (final File file : this.files) {
-			if (!file.exists()) {
-				final String message = "Plugin path missing, skipping: " + file.getAbsolutePath();
-				LOG.warn(message);
-				loadFailures.add(message);
-				continue;
-			}
-
-			// recherche tous les plugins dans le fichier
-			findAllPlugins(file);
-		}
-
-	}
-
-	private void findAllPlugins(final File file) {
+	private void findAllPlugins(final File file, final List<Plugin> candidates) {
 		if (!file.getName().endsWith(JAR_EXTENSION)) {
 			return;
 		}
@@ -146,7 +149,7 @@ class PluginsLoader {
 							// catégorie de la première interface correct
 							// trouvée
 							if (isPlugin(interfaceClass)) {
-								this.classPlugins.add(new Plugin(tmpClass,
+								candidates.add(new Plugin(tmpClass,
 										loader));
 							}
 						}
