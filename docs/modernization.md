@@ -294,9 +294,59 @@ the paths and bytes with the original runtime JARs. Missing, stale or
 changed documents fail the check. Review every dependency reported without
 an embedded notice separately. Record the results in #343 before tagging.
 
-The check covers documents supplied in the shaded dependencies. Review
-the project license, separately shipped JavaFX modules, bundled Java
-runtime, plugins, tools and artwork independently.
+The runtime JAR for istack-commons-runtime 4.1.3 omits its documents.
+Both shaded applications include the [license](https://github.com/eclipse-ee4j/jaxb-istack-commons/blob/ba851e96f522abfdd38bd92179c1877aaad716ba/LICENSE.md)
+and [notice](https://github.com/eclipse-ee4j/jaxb-istack-commons/blob/ba851e96f522abfdd38bd92179c1877aaad716ba/NOTICE.md)
+from the upstream tag.
+
+The JSpecify, Error Prone and J2ObjC annotation JARs also omit their license
+files. Their versioned notices collect the distinct copyright lines from
+the matching Maven sources and link to the corresponding upstream commits.
+The Apache 2.0 text matches JSpecify's LICENSE, Error Prone's COPYING and
+the first license in J2ObjC's LICENSE. Only the J2ObjC annotations are
+included from that repository.
+
+ROME 1.0 omits the license declaration from its POM. The 117 Java files
+in its Maven source archive match the Debian 1.0 upstream archive after
+line ending normalization. The Debian 1.0-6 copyright file identifies the
+upstream license as Apache 2.0. The versioned ROME notice links to both
+source packages. The empty Guava ListenableFuture artifact contributes
+Maven metadata and inherits its license from guava-parent 26.0-android.
+
+When upgrading any dependency listed in `SUPPLEMENTAL`, make these changes
+together.
+
+1. Replace the versioned directory under `application/notices` with documents
+   verified against the new release. Preserve upstream bytes and refresh
+   source links and copyright lines in locally assembled notices.
+2. Update the `SUPPLEMENTAL` coordinate key (group path, artifact and version)
+   and verify both SHA-256 digests in `scripts/ci/verify-runtime-notices.py`.
+   Update changed digests. Reuse `APACHE_2` only for an exact match.
+3. Update versioned paths in `scripts/ci/test_runtime_notices.py`. On every
+   istack version change, move the version-specific `LICENSE.md` whitespace
+   rule in `.gitattributes` to the new path or remove it if the new upstream
+   file has no trailing whitespace. Remove the rule when retiring istack.
+   Keep the shared byte-preservation rule for all supplemental documents.
+4. Run the regression tests and verify both rebuilt JARs. Remove obsolete
+   documents and mappings when a dependency leaves the runtime.
+
+The graphical JAR carries five documents for the separate OpenJFX modules
+under `META-INF/third-party/openjfx/21.0.13.1/`. The console does not use
+OpenJFX. The [21.0.13.1+1 source tree](https://github.com/openjdk/jfx21u/tree/5497f2f46abff58bea405b310fb6c9670686709e)
+provides LICENSE, ADDITIONAL_LICENSE_INFO and ASSEMBLY_EXCEPTION at its
+root and jpeg_fx.md and mesa3d.md under `modules/javafx.graphics/src/main/legal`.
+
+When changing OpenJFX, review the legal files of every shipped module.
+Replace the versioned directory under `application/habiTv/notices/openjfx`,
+update the source reference and move or remove the version-specific
+whitespace rule in `.gitattributes`. Synchronize the root POM's
+`<openjfx.version>` property, the GUI POM file list, the verifier's OpenJFX
+version, module set and SHA-256 values, and the test fixture. Verify both rebuilt JARs and check the
+installed packages. The classpath check distinguishes module descriptors
+from Maven placeholders. It does not inspect the installed JavaFX binaries.
+
+Review the project license, bundled Java runtime, plugins, tools and
+artwork independently.
 
 ## Known leftovers
 
