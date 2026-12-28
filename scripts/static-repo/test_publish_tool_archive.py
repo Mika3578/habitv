@@ -78,15 +78,20 @@ class ToolArchiveTest(unittest.TestCase):
                         manual = repo / "tools/manual/2.0/manual.zip"
                         for archive in (old, manual):
                             archive.parent.mkdir(parents=True)
-                            archive.write_bytes(b"approved")
+                            archive.write_bytes(archive.name.encode())
                         self.assertEqual(publish("-SkipToolDownloads").returncode, 0)
                         metadata = manifest.read_bytes()
-                        self.assertEqual(publish().returncode, 0)
+                        approved = {path: path.read_bytes() for path in (old, manual)}
+                        result = publish()
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(manifest.read_bytes(), metadata)
+                        for path, content in approved.items():
+                            self.assertEqual(path.read_bytes(), content)
                         for archive in (old, manual):
                             archive.write_bytes(b"modified")
                             self.assertNotEqual(publish().returncode, 0)
                             self.assertEqual(manifest.read_bytes(), metadata)
-                            archive.write_bytes(b"approved")
+                            archive.write_bytes(approved[archive])
                         old.unlink()
                         self.assertNotEqual(publish().returncode, 0)
                         self.assertEqual(manifest.read_bytes(), metadata)
