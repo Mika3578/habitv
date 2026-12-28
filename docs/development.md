@@ -89,6 +89,8 @@ java -p javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics,javafx.
 `mvn -B -ntp -pl application/trayView javafx:run` is an alternative during
 development. Native installers from `-P linux-jpackage` / `-P windows-jpackage`
 use the same module-path layout (`$APPDIR/javafx`) via `jpackage`.
+The Linux profile keeps a regular copy of each JDK notice under
+`lib/runtime/legal/<module>/` because Debian packaging can omit duplicate links.
 
 ## Run (console)
 
