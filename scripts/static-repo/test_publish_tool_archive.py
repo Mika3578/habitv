@@ -1,0 +1,106 @@
+"""Exercise the PowerShell publisher against a loopback tool source."""
+
+import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import threading
+import unittest
+from zipfile import ZipFile
+
+
+SCRIPT = Path(__file__).with_name("publish-repository-extras.ps1")
+SHELLS = [s for s in ("powershell.exe", "pwsh") if shutil.which(s)]
+
+
+@unittest.skipUnless(SHELLS, "PowerShell required")
+class ToolArchiveTest(unittest.TestCase):
+    def exercise(self, shell, race):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            script = root / "scripts" / "static-repo" / SCRIPT.name
+            script.parent.mkdir(parents=True)
+            shutil.copyfile(SCRIPT, script)
+            (root / "plugins").mkdir()
+            (root / "plugins/pom.xml").write_text("<module>demo</module><module>other</module>")
+            repo = root / "test repository"
+            (repo / "com/dabi/habitv/demo").mkdir(parents=True)
+            dest = repo / "tools/example/latest/example.zip"
+            manifest = repo / "habitv-update-manifest.properties"
+            requests = []
+
+            class Handler(BaseHTTPRequestHandler):
+                def do_GET(self):
+                    requests.append(self.path)
+                    if race:
+                        dest.write_bytes(b"concurrent publication")
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(b"first" if len(requests) == 1 else b"second")
+
+                def log_message(self, *args):
+                    pass
+
+            def publish():
+                return subprocess.run(
+                    [shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy",
+                     "RemoteSigned", "-File", str(script),
+                     "-RepositoryPath", str(repo)],
+                    env={k: v for k, v in os.environ.items() if k.upper() != 'PSMODULEPATH'},
+                    capture_output=True, text=True, errors="replace", timeout=45,
+                )
+
+            with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+                script.with_name("tool-sources.properties").write_text(
+                    "example.type=url\nexample.version=latest\n"
+                    f"example.url=http://127.0.0.1:{server.server_port}/example.exe\n"
+                    "example.packagedExeName=example.exe\n"
+                )
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    if race:
+                        manifest.write_bytes(b"previous metadata")
+                        result = publish()
+                        self.assertEqual(requests, ["/example.exe"])
+                        self.assertEqual(dest.read_bytes(), b"concurrent publication")
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertEqual(manifest.read_bytes(), b"previous metadata")
+                    else:
+                        result = publish()
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        with ZipFile(dest) as archive:
+                            self.assertEqual(archive.namelist(), ["example.exe"])
+                            self.assertEqual(archive.read("example.exe"), b"first")
+                        original = dest.read_bytes()
+                        metadata = manifest.read_bytes()
+                        self.assertIn(hashlib.sha256(original).hexdigest().encode(), metadata)
+                        result = publish()
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(dest.read_bytes(), original)
+                        self.assertEqual(requests, ["/example.exe"])
+                        dest.write_bytes(b"unexpected change")
+                        self.assertNotEqual(publish().returncode, 0)
+                        self.assertEqual(dest.read_bytes(), b"unexpected change")
+                        self.assertEqual(manifest.read_bytes(), metadata)
+                    self.assertEqual(list(dest.parent.glob("*.tmp")), [])
+                finally:
+                    server.shutdown()
+                    thread.join()
+
+    def test_existing_archive(self):
+        for shell in SHELLS:
+            with self.subTest(shell=shell):
+                self.exercise(shell, False)
+
+    def test_concurrent_publication(self):
+        for shell in SHELLS:
+            with self.subTest(shell=shell):
+                self.exercise(shell, True)
+
+
+if __name__ == "__main__":
+    unittest.main()

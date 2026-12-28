@@ -251,10 +251,26 @@ function Publish-ToolZip {
         return
     }
 
+    if ($Config["type"] -notin @("url", "zip")) {
+        throw "Unsupported tool type $($Config['type']) for $ArtifactId"
+    }
     $version = $Config["version"]
     $destDir = Join-PathSegments $RepositoryRoot @("tools", $ArtifactId, $version)
     New-Item -Path $destDir -ItemType Directory -Force | Out-Null
     $zipPath = Join-Path $destDir "$ArtifactId.zip"
+    if (Test-Path -LiteralPath $zipPath) {
+        $manifest = Join-Path $RepositoryRoot "habitv-update-manifest.properties"
+        $prefix = "tool|com.dabi.habitv|$ArtifactId|$version|zip|tools/$ArtifactId/$version/$ArtifactId.zip|"
+        $rows = @(Get-Content -LiteralPath $manifest | Where-Object { $_.StartsWith($prefix) })
+        $expected = $rows | ForEach-Object { $_.Substring($prefix.Length) -replace '^sha256:', '' }
+        $actual = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash
+        if ($rows.Count -ne 1 -or $expected -ne $actual) {
+            throw "Cannot verify existing archive for $ArtifactId $version. Use a fresh staging directory."
+        }
+        Write-Host "Keeping verified tool $ArtifactId $version. Stage changes in a fresh directory."
+        return
+    }
+
     $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("habitv-tool-" + [guid]::NewGuid().ToString())
     New-Item -Path $tempRoot -ItemType Directory | Out-Null
 
@@ -262,12 +278,17 @@ function Publish-ToolZip {
         $packagedExe = $Config["packagedExeName"]
         $localExe = Join-Path $tempRoot $packagedExe
 
-        if ($Config["type"] -eq "url") {
-            Invoke-WebRequest -Uri $Config["url"] -OutFile $localExe -UseBasicParsing
+        $downloadZip = Join-Path $tempRoot "download.zip"
+        $download = if ($Config["type"] -eq "url") { $localExe } else { $downloadZip }
+        try {
+            Invoke-WebRequest -Uri $Config["url"] -OutFile $download -UseBasicParsing
         }
-        elseif ($Config["type"] -eq "zip") {
-            $downloadZip = Join-Path $tempRoot "download.zip"
-            Invoke-WebRequest -Uri $Config["url"] -OutFile $downloadZip -UseBasicParsing
+        catch {
+            if (Test-Path -LiteralPath $zipPath) { throw }
+            Write-Warning "Failed to download optional tool ${ArtifactId}: $($_.Exception.Message)"
+            return
+        }
+        if ($Config["type"] -eq "zip") {
             Expand-Archive -Path $downloadZip -DestinationPath $tempRoot -Force
             $inner = Join-PathSegments $tempRoot (($Config["innerPath"] -split '[\\/]') | Where-Object { $_ -ne '' })
             if (-not (Test-Path $inner)) {
@@ -275,14 +296,24 @@ function Publish-ToolZip {
             }
             Copy-Item -Path $inner -Destination $localExe -Force
         }
-        else {
-            throw "Unsupported tool type $($Config['type']) for $ArtifactId"
-        }
 
-        if (Test-Path $zipPath) {
-            Remove-Item $zipPath -Force
+        # Build beside the destination so the final move cannot cross filesystems.
+        $staged = Join-Path $destDir ([System.IO.Path]::GetRandomFileName() + ".tmp")
+        Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+        $archive = [System.IO.Compression.ZipFile]::Open($staged, [System.IO.Compression.ZipArchiveMode]::Create)
+        try {
+            try {
+                [void][System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $localExe, $packagedExe)
+            }
+            finally {
+                $archive.Dispose()
+            }
+            [System.IO.File]::Move($staged, $zipPath)
+            $staged = $null
         }
-        Compress-Archive -Path $localExe -DestinationPath $zipPath -Force
+        finally {
+            if ($staged) { [System.IO.File]::Delete($staged) }
+        }
         Write-Host "Published tool $ArtifactId $version -> $zipPath"
     }
     finally {
@@ -330,12 +361,7 @@ $pluginIds = Get-PluginArtifactIds
 if (-not $SkipToolDownloads) {
     $toolSources = Read-ToolSourceProperties
     foreach ($artifactId in $toolSources.Keys | Sort-Object) {
-        try {
-            Publish-ToolZip -RepositoryRoot $repositoryRootOs -ArtifactId $artifactId -Config $toolSources[$artifactId]
-        }
-        catch {
-            Write-Warning "Failed to publish tool ${artifactId}: $($_.Exception.Message)"
-        }
+        Publish-ToolZip -RepositoryRoot $repositoryRootOs -ArtifactId $artifactId -Config $toolSources[$artifactId]
     }
 }
 else {
