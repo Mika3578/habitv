@@ -7,15 +7,13 @@ import hashlib
 import os
 import re
 import sys
-import xml.etree.ElementTree as ET
-import zipfile
 
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if SCRIPT_DIR not in sys.path:
     sys.path.insert(0, SCRIPT_DIR)
 
-from validate_manifest_freshness import newest_jar_in_directory  # noqa: E402
+from validate_manifest_freshness import framework_line, newest_jar_in_directory  # noqa: E402
 
 
 def read_plugin_ids(plugins_pom):
@@ -36,21 +34,6 @@ def sha256_hex(path):
         for chunk in iter(lambda: handle.read(65536), b""):
             digest.update(chunk)
     return digest.hexdigest()
-
-
-def framework_line(path, artifact_id):
-    pom = "META-INF/maven/com.dabi.habitv/{}/pom.xml".format(artifact_id)
-    if not zipfile.is_zipfile(path):
-        return None
-    with zipfile.ZipFile(path) as jar:
-        if pom not in jar.namelist():
-            return None
-        project = ET.fromstring(jar.read(pom))
-    parent = project.find("{*}parent")
-    if parent is None or parent.findtext("{*}groupId") != "com.dabi.habitv":
-        return None
-    match = re.match(r"^(\d+\.\d+)\.", parent.findtext("{*}version") or "")
-    return match.group(1) if match else None
 
 
 def manifest_line(kind, artifact_id, version, packaging, relative, artifact_path):

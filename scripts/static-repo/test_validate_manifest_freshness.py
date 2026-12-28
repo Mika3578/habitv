@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -51,6 +52,32 @@ class ValidateManifestFreshnessTest(unittest.TestCase):
         )
         self.last_stderr = completed.stderr.decode("utf-8", errors="replace")
         return completed.returncode
+
+    def test_check_framework_against_packaged_parent(self):
+        relative = "sample-4.1.1.jar"
+        path = os.path.join(self.temp_dir, relative)
+        with zipfile.ZipFile(path, "w") as jar:
+            jar.writestr(
+                "META-INF/maven/com.dabi.habitv/sample/pom.xml",
+                "<project><parent><groupId>com.dabi.habitv</groupId>"
+                "<version>4.3.0-SNAPSHOT</version></parent></project>",
+            )
+        with open(path, "rb") as handle:
+            digest = hashlib.sha256(handle.read()).hexdigest()
+        line = "plugin|com.dabi.habitv|sample|4.1.1|jar|sample-4.1.1.jar|" + digest
+        for suffix in ("", "|4.1", "|4.4", "| 4.3"):
+            with self.subTest(suffix=suffix):
+                self.write_manifest([line + suffix])
+                self.assertNotEqual(0, self.run_validator())
+                self.assertIn("Framework line mismatch", self.last_stderr)
+        self.write_manifest([line + "|4.3"])
+        self.assertEqual(0, self.run_validator())
+        same_line = line.replace("|4.1.1|", "|4.3-SNAPSHOT|")
+        self.write_manifest([same_line])
+        self.assertEqual(0, self.run_validator())
+        self.write_manifest([same_line + "|"])
+        self.assertNotEqual(0, self.run_validator())
+        self.assertIn("Framework line mismatch", self.last_stderr)
 
     def test_accepts_newest_snapshot_jar(self):
         self.write_jar(
