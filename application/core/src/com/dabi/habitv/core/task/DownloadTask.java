@@ -142,12 +142,13 @@ public class DownloadTask extends AbstractEpisodeTask {
 			return null;
 		}
 		final String outputTmpFileName;
+		final DownloadParamDTO snapshot = buildDownloadParam(outputFilename);
 		try {
-			outputTmpFileName = work.prepare(outputFilename, buildDownloadParam(outputFilename).getParams());
+			outputTmpFileName = work.prepare(outputFilename, snapshot.getParams());
 		} catch (IOException e) {
 			throw new TechnicalException(e);
 		}
-		download(outputTmpFileName);
+		download(outputTmpFileName, snapshot);
 		if (!isCanceled()) {
 			finished = DownloadOutputResolver.resolveActualDownloadOutput(outputTmpFileName);
 			if (finished == null || Files.exists(java.nio.file.Path.of(outputTmpFileName + ".ytdl"))) {
@@ -157,9 +158,11 @@ public class DownloadTask extends AbstractEpisodeTask {
 		return null;
 	}
 
-	private void download(final String outputTmpFileName)
+	private void download(final String outputTmpFileName, final DownloadParamDTO snapshot)
 			throws DownloadFailedException {
-		final DownloadParamDTO downloadParam = buildDownloadParam(outputTmpFileName);
+		final DownloadParamDTO downloadParam = new DownloadParamDTO(snapshot.getDownloadInput(),
+				outputTmpFileName, snapshot.getExtension());
+		downloadParam.getParams().putAll(snapshot.getParams());
 
 		final PluginDownloaderInterface downloader;
 		if (PluginDownloaderInterface.class.isInstance(provider)) {
@@ -168,9 +171,11 @@ public class DownloadTask extends AbstractEpisodeTask {
 			downloader = DownloadUtils
 					.getDownloader(downloadParam, downloaders);
 		}
-		holder = downloader.download(downloadParam, downloaders);
+		final ProcessHolder candidate = downloader.download(downloadParam, downloaders);
 		try {
-			work.configure(holder);
+			work.configure(candidate);
+			// A rejected mode must not replace the previous resume inventory on failure.
+			holder = candidate;
 		} catch (IOException e) {
 			throw new TechnicalException(e);
 		}

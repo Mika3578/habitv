@@ -47,6 +47,117 @@ public class DownloadWorkTest {
 	}
 
 	@Test
+	public void checkpointSurvivesInterruptedReplacementAndKeepsSecretsOut() throws Exception {
+		var identity = new EpisodeIdentity("provider", "category", "https://example.invalid/?token=private", "title");
+		var store = new PausedTransfers(temp.getRoot().getPath());
+		var settings = Map.of("header", "private-credential");
+		String output = work.prepare(target(), settings);
+		var data = Files.writeString(Path.of(output + ".part"), "data");
+		work.capture(new Transfer(true));
+		store.save(identity, work);
+		var dir = temp.getRoot().toPath().resolve(".habitv-paused");
+		Files.writeString(dir.resolve("other.pending"), "{");
+		try (var files = Files.list(dir)) {
+			for (var file : files.toList()) {
+				assertFalse(Files.readString(file).contains("private"));
+				assertFalse(Files.readString(file).contains("example.invalid"));
+			}
+		}
+		var restarted = new PausedTransfers(temp.getRoot().getPath());
+		var restored = restarted.load(identity, target());
+		var accepted = new java.util.concurrent.atomic.AtomicBoolean();
+		assertTrue(restored.needsResumeValidation());
+		restored.onResumeAccepted(() -> accepted.set(true));
+		assertThrows(IOException.class, () -> restored.prepare(target(), Map.of("header", "changed")));
+		assertFalse(accepted.get());
+		assertEquals(output, restored.prepare(target(), settings));
+		assertThrows(IOException.class, () -> restored.configure(new Transfer(false)));
+		assertFalse(accepted.get());
+		restored.configure(new Transfer(true));
+		assertTrue(accepted.get());
+		var unrelated = Files.writeString(temp.getRoot().toPath().resolve("show-other.mp4"), "keep");
+		restored.discard();
+		restarted.forget(identity);
+		assertFalse(restarted.contains(identity));
+		assertFalse(Files.exists(data));
+		assertEquals("keep", Files.readString(unrelated));
+	}
+
+	@Test
+	public void pauseLookupMatchesQueueIdentity() throws Exception {
+		var store = new PausedTransfers(temp.getRoot().getPath());
+		var spaces = new EpisodeIdentity("provider", "category", " ", "old");
+		store.save(spaces, work);
+		assertTrue(store.contains(new EpisodeIdentity("provider", "category", " ", "renamed")));
+		assertFalse(store.contains(new EpisodeIdentity("provider", "other", " ", "old")));
+		assertFalse(store.contains(new EpisodeIdentity("other", "category", " ", "old")));
+		store.save(new EpisodeIdentity("provider", "category", null, "title"), work);
+		assertTrue(store.contains(new EpisodeIdentity("provider", "category", "", "title")));
+		assertFalse(store.contains(new EpisodeIdentity("provider", "category", "", "other")));
+	}
+
+	@Test
+	public void queuedPauseRemainsOnHoldWithoutFiles() throws Exception {
+		var identity = new EpisodeIdentity("provider", "category", "id", "title");
+		var store = new PausedTransfers(temp.getRoot().getPath());
+		store.save(identity, work);
+		assertTrue(store.contains(identity));
+		assertNotNull(store.load(identity, target()));
+		store.save(identity, DownloadWork.unverified());
+		assertEquals("unverified", store.load(identity, target()).pauseInfo());
+	}
+
+	@Test
+	public void restoredExportRequiresOriginalDestinationPlanAndValidCursor() throws Exception {
+		var identity = new EpisodeIdentity("provider", "category", "id", "title");
+		var store = new PausedTransfers(temp.getRoot().getPath());
+		var leaf = new com.dabi.habitv.api.plugin.dto.ExportDTO(null, null, "copy", null, null, "private", List.of());
+		var plan = List.of(new com.dabi.habitv.api.plugin.dto.ExportDTO(null, null, "parent", null, null, null, List.of(leaf)));
+		work.exportAt(List.of(0, 0));
+		store.save(identity, work, target(), plan);
+		assertEquals(List.of(0, 0), store.load(identity, target(), plan).exportPath());
+		assertThrows(IOException.class, () -> store.load(identity, target() + ".other", plan));
+		assertThrows(IOException.class, () -> store.load(identity, target(), List.of(leaf)));
+		store.forget(identity);
+		assertTrue(work.matchesExport(target(), plan));
+		assertFalse(work.matchesExport(target() + ".other", plan));
+		assertFalse(work.matchesExport(target(), List.of(leaf)));
+		for (var cursor : List.of(List.<Integer>of(), List.of(-1), List.of(2), List.of(1, 0))) {
+			work.exportAt(cursor);
+			store.save(identity, work, target(), plan);
+			assertThrows(IOException.class, () -> store.load(identity, target(), plan));
+		}
+	}
+
+	@Test
+	public void sameSizeReplacementWithPreservedTimeCannotBeResumedOrDeleted() throws Exception {
+		var identity = new EpisodeIdentity("provider", "category", "id", "title");
+		var store = new PausedTransfers(temp.getRoot().getPath());
+		Path data = Path.of(pause(true, "4") + ".part");
+		store.save(identity, work);
+		var restored = store.load(identity, target());
+		var time = Files.getLastModifiedTime(data);
+		Files.writeString(data, "diff");
+		Files.setLastModifiedTime(data, time);
+		assertThrows(IOException.class, () -> store.load(identity, target()));
+		assertThrows(IOException.class, () -> restored.prepare(target(), Map.of()));
+		assertThrows(IOException.class, restored::discard);
+		assertEquals("diff", Files.readString(data));
+	}
+
+	@Test
+	public void checkpointRefusesChangedFilesAndDifferentDestination() throws Exception {
+		var identity = new EpisodeIdentity("provider", "category", "id", "title");
+		var store = new PausedTransfers(temp.getRoot().getPath());
+		String output = pause(false, "4");
+		store.save(identity, work);
+		assertThrows(IOException.class, () -> store.load(identity, target() + ".other"));
+		Files.writeString(Path.of(output), "replaced file");
+		assertThrows(IOException.class, () -> store.load(identity, target()));
+		assertEquals("replaced file", Files.readString(Path.of(output)));
+	}
+
+	@Test
 	public void pauseDuringExportHidesTransferCheckpoint() throws Exception {
 		pause(true, "4");
 		assertEquals("fragments:4", work.pauseInfo());
@@ -127,6 +238,17 @@ public class DownloadWorkTest {
 		assertThrows(IOException.class, work::discard);
 		assertTrue(Files.exists(Path.of(output + ".ytdl")));
 		assertNotEquals(output, work.prepare(target(), Map.of()));
+	}
+
+	@Test
+	public void discardRechecksIdentityAfterBatchValidation() throws Exception {
+		Path file = Files.writeString(Path.of(target()), "first");
+		var verified = DownloadWork.Stamp.read(file);
+		Files.move(file, file.resolveSibling("original"));
+		Files.writeString(file, "other");
+		Files.setLastModifiedTime(file, verified.modified());
+		assertThrows(IOException.class, () -> verified.deleteVerified(file));
+		assertEquals("other", Files.readString(file));
 	}
 
 	@Test
@@ -224,6 +346,14 @@ public class DownloadWorkTest {
 		assertEquals(output, work.prepare(target(), Map.of()));
 		work.configure(transfer);
 		assertEquals(5, transfer.bytes);
+		var id = new EpisodeIdentity("provider", "category", "id", "title");
+		new PausedTransfers(temp.getRoot().getPath()).save(id, work);
+		var restored = new PausedTransfers(temp.getRoot().getPath()).load(id, target());
+		Transfer resumed = new Transfer(true);
+		assertEquals(output, restored.prepare(target(), Map.of()));
+		restored.configure(resumed);
+		assertEquals(5, resumed.bytes);
+		assertEquals(0, resumed.index);
 		Files.writeString(Path.of(output + ".f141.m4a.part"), "another");
 		work.capture(transfer);
 		assertNotEquals(output, work.prepare(target(), Map.of()));
@@ -232,6 +362,7 @@ public class DownloadWorkTest {
 	@Test
 	public void lockedEmptyStubDoesNotHideSplitPartial() throws Exception {
 		org.junit.Assume.assumeTrue(java.io.File.separatorChar == '\\');
+		var id = new EpisodeIdentity("provider", "category", null, "title");
 		String output = work.prepare(target(), Map.of());
 		Path stub = Files.createFile(Path.of(output));
 		Files.writeString(Path.of(output + ".f137.mp4"), "video");
@@ -240,14 +371,22 @@ public class DownloadWorkTest {
 				com.sun.nio.file.ExtendedOpenOption.NOSHARE_DELETE)) {
 			work.capture(new Transfer(true));
 			assertTrue(Files.exists(stub));
+			new PausedTransfers(temp.getRoot().getPath()).save(id, work);
 			assertEquals(output, work.prepare(target(), Map.of()));
 			Transfer transfer = new Transfer(true);
 			work.configure(transfer);
 			assertEquals(5, transfer.bytes);
 		}
 		Files.delete(stub);
+		var store = new PausedTransfers(temp.getRoot().getPath());
+		var restored = store.load(id, target());
+		assertEquals(output, restored.prepare(target(), Map.of()));
+		Transfer resumed = new Transfer(true);
+		restored.configure(resumed);
+		assertEquals(5, resumed.bytes);
 		assertEquals(output, work.prepare(target(), Map.of()));
 		Files.writeString(stub, "replacement");
+		assertThrows(IOException.class, () -> store.load(id, target()));
 		assertNotEquals(output, work.prepare(target(), Map.of()));
 		assertEquals("replacement", Files.readString(stub));
 	}

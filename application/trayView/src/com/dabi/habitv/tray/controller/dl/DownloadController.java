@@ -151,7 +151,7 @@ public class DownloadController extends BaseController implements
 		contextMenu.getItems().add(menuItemOpenIndex);
 
 		final var paused = actionProgressList.stream()
-				.filter(row -> row.getState() == EpisodeStateEnum.STOPPED).toList();
+				.filter(row -> row.getState() == EpisodeStateEnum.STOPPED && !"unverified".equals(row.getInfo())).toList();
 		if (!paused.isEmpty()) {
 			MenuItem resume = new MenuItem("Reprendre");
 			resume.setOnAction(event -> {
@@ -212,15 +212,17 @@ public class DownloadController extends BaseController implements
 				|| getModel().getProgressionModel().getAction(row.getEpisode()) != row) {
 			return;
 		}
-		try {
-			// The state can change while the dialog is open. Let the core decide.
-			if (!getModel().cancelAndDiscard(row.getEpisode())) {
-				new com.dabi.habitv.tray.Popin().show("File de téléchargement",
-						"Rien n’a été supprimé : ce téléchargement est déjà terminé ou en cours d’annulation.");
+		FxBackgroundRunner.enqueueAction(() -> {
+			try {
+				if (!getModel().cancelAndDiscard(row.getEpisode())) {
+					Platform.runLater(() -> new com.dabi.habitv.tray.Popin().show("File de téléchargement",
+							"Rien n’a été supprimé. Ce téléchargement est déjà terminé ou en cours d’annulation."));
+				}
+			} catch (RuntimeException e) {
+				Platform.runLater(() -> com.dabi.habitv.tray.Popin.error(
+						"Suppression incomplète. Vérifiez les fichiers temporaires."));
 			}
-		} catch (RuntimeException e) {
-			com.dabi.habitv.tray.Popin.error("Suppression incomplète. Vérifiez les fichiers temporaires.");
-		}
+		});
 	}
 
 	public void init() {
@@ -425,7 +427,9 @@ public class DownloadController extends BaseController implements
 				if (event.getState() == EpisodeStateEnum.STOPPED && event.getException() != null
 						&& !(event.getException() instanceof ExecutorStoppedException)
 						&& !"download".equals(event.getOperation())) {
-					com.dabi.habitv.tray.Popin.error("Suppression incomplète. Vérifiez les fichiers temporaires.");
+					com.dabi.habitv.tray.Popin.error("pause-save-failed".equals(event.getOperation())
+							? "Pause non enregistrée pour le prochain démarrage."
+							: "Suppression incomplète. Vérifiez les fichiers temporaires.");
 				}
 				if (event.getState() == EpisodeStateEnum.EXPORT_FAILED) {
 					retryExportButton.setVisible(true);

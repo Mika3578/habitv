@@ -188,7 +188,18 @@ public class ViewController implements CoreSubscriber {
 	}
 
 	public void reDoExport() {
-		getManager().reDoExport();
+		runQueueAction(() -> getManager().reDoExport());
+	}
+
+	private void runQueueAction(Runnable action) {
+		com.dabi.habitv.tray.utils.FxBackgroundRunner.enqueueAction(() -> {
+			try {
+				action.run();
+			} catch (Exception e) {
+				LOG.error("Queue action failed", e);
+				Platform.runLater(() -> Popin.error(e.getMessage()));
+			}
+		});
 	}
 
 	public boolean hasExportToResume() {
@@ -297,7 +308,7 @@ public class ViewController implements CoreSubscriber {
 		});
 	}
 
-	public boolean setDownloaded(EpisodeDTO episode) {
+	public void setDownloaded(EpisodeDTO episode) {
 		final Alert dialog = new Alert(Alert.AlertType.CONFIRMATION,
 				"Cet épisode sera marqué comme téléchargé. Tout transfert en cours sera annulé "
 				+ "et les fichiers de reprise seront supprimés. La vidéo terminée sera conservée.",
@@ -306,16 +317,9 @@ public class ViewController implements CoreSubscriber {
 		dialog.setTitle("Marquer comme téléchargé");
 		dialog.setHeaderText(episode.getName());
 		if (dialog.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) {
-			return false;
+			return;
 		}
-		try {
-			getManager().setDownloaded(episode);
-			return true;
-		} catch (Exception e) {
-			LOG.error("", e);
-			Popin.error(e.getMessage());
-			return false;
-		}
+		runQueueAction(() -> getManager().setDownloaded(episode));
 	}
 
 	public void openIndex(CategoryDTO category) {
@@ -324,12 +328,7 @@ public class ViewController implements CoreSubscriber {
 	}
 
 	public void restart(EpisodeDTO episode, boolean exportOnly) {
-		try {
-			getManager().restart(episode, exportOnly);
-		} catch (Exception e) {
-			LOG.error("", e);
-			Popin.error(e.getMessage());
-		}
+		runQueueAction(() -> getManager().restart(episode, exportOnly));
 	}
 
 	public Collection<EpisodeDTO> findEpisodeByCategory(CategoryDTO category) {
@@ -385,11 +384,6 @@ public class ViewController implements CoreSubscriber {
 	}
 
 	public void cancel(EpisodeDTO episode) {
-		try {
-			getManager().cancel(episode);
-		} catch (Exception e) {
-			LOG.error("", e);
-			Popin.error(e.getMessage());
-		}
+		runQueueAction(() -> getManager().cancel(episode));
 	}
 }

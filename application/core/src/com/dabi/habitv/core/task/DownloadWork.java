@@ -29,13 +29,24 @@ public final class DownloadWork {
 			"(?:" + STREAM + ")?[.]tmp(?:" + STREAM + ")?(?:" + EXTENSION + ")?"
 			+ "(?:[.]part|[.]ytdl|(?:[.]part)?-Frag\\d+(?:[.]part)?)?");
 
-	private record Stamp(long size, FileTime modified, Object key) {
+	record Stamp(long size, FileTime modified, Object key, String content) {
+		void deleteVerified(Path file) throws IOException {
+			// A later entry in the batch may have taken a long time to hash.
+			// Recheck this path immediately before removal, without following links.
+			var current = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+			if (!current.isRegularFile() || size != current.size() || !modified.equals(current.lastModifiedTime())
+					|| (key == null ? !equals(read(file)) : !key.equals(current.fileKey()))) {
+				throw new IOException("Temporary file changed since pause");
+			}
+			Files.delete(file);
+		}
+
 		static Stamp read(Path file) throws IOException {
 			var attrs = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
 			if (!attrs.isRegularFile()) {
 				throw new IOException("Unexpected temporary file type");
 			}
-			return new Stamp(attrs.size(), attrs.lastModifiedTime(), attrs.fileKey());
+			return new Stamp(attrs.size(), attrs.lastModifiedTime(), attrs.fileKey(), PausedTransfers.contentDigest(file));
 		}
 	}
 
@@ -51,6 +62,33 @@ public final class DownloadWork {
 	private int fragments;
 	private long bytes;
 	private List<Integer> exportPath;
+	private String restoredSettings;
+	private Runnable resumeAccepted;
+
+	public boolean needsResumeValidation() {
+		return resumable && exportPath == null;
+	}
+
+	public void onResumeAccepted(Runnable action) {
+		resumeAccepted = action;
+	}
+	private String exportTarget;
+	private String exportPlan;
+
+	void bindExport(String target, Object plan) throws IOException {
+		exportTarget = PausedTransfers.digest(target);
+		exportPlan = PausedTransfers.digest(plan);
+	}
+
+	public boolean matchesExport(String target, Object plan) throws IOException {
+		return PausedTransfers.digest(target).equals(exportTarget) && PausedTransfers.digest(plan).equals(exportPlan);
+	}
+
+	public static DownloadWork unverified() {
+		DownloadWork work = new DownloadWork();
+		work.restoredSettings = "";
+		return work;
+	}
 
 	void exportAt(List<Integer> path) {
 		exportPath = List.copyOf(path);
@@ -61,6 +99,14 @@ public final class DownloadWork {
 	}
 
 	String prepare(String target, Map<String, String> parameters) throws IOException {
+		if (restoredSettings != null) {
+			if (!target.equals(destination) || !restoredSettings.equals(PausedTransfers.digest(new java.util.TreeMap<>(parameters)))
+					|| !resumable || !unchanged()) {
+				throw new IOException("Paused transfer changed. Remove it before starting a new download.");
+			}
+			settings = new HashMap<>(parameters);
+			restoredSettings = null;
+		}
 		if (target.equals(destination) && parameters.equals(settings) && resumable && unchanged()) {
 			return output;
 		}
@@ -107,6 +153,10 @@ public final class DownloadWork {
 			}
 			process.resumeFrom(fragments, bytes);
 		}
+		if (resumeAccepted != null) {
+			resumeAccepted.run();
+			resumeAccepted = null;
+		}
 	}
 
 	void capture(ProcessHolder holder) throws IOException {
@@ -115,7 +165,6 @@ public final class DownloadWork {
 		fragments = 0;
 		bytes = 0;
 		final Path work = Path.of(output).toAbsolutePath();
-		String prefix = workPrefix(work);
 		Map<Path, Stamp> snapshot = inventory(work);
 		try {
 			cleanStoppedAttempt(work, snapshot);
@@ -155,18 +204,11 @@ public final class DownloadWork {
 		}
 		final Path state;
 		if (checkpoints.isEmpty()) {
-			// Progressive HTTP has no fragment journal. Accept exactly one data
-			// partial, never a subtitle or an individual fragment.
-			var dataFiles = owned.keySet().stream().filter(path -> {
-				String base = path.getFileName().toString();
-				return base.endsWith(".part") && !base.substring(prefix.length()).contains("-Frag")
-						&& PRODUCT.matcher(base.substring(prefix.length())).matches();
-			}).toList();
-			if (!partFiles || dataFiles.size() != 1) {
+			Path partial = singleHttpPartial(work, owned);
+			if (!partFiles || partial == null) {
 				return;
 			}
-			String file = dataFiles.getFirst().toString();
-			state = Path.of(file.substring(0, file.length() - ".part".length()) + ".ytdl");
+			state = Path.of(partialTrack(partial) + ".ytdl");
 		} else {
 			state = checkpoints.getFirst();
 		}
@@ -197,6 +239,21 @@ public final class DownloadWork {
 		}
 		bytes = partial.size();
 		resumable = true;
+	}
+
+	// Progressive HTTP has no journal. Ignore fragments and subtitle parts.
+	private static Path singleHttpPartial(Path work, Map<Path, Stamp> files) {
+		String prefix = workPrefix(work);
+		var matches = files.keySet().stream().filter(path -> {
+			String suffix = path.getFileName().toString().substring(prefix.length());
+			return suffix.endsWith(".part") && !suffix.contains("-Frag") && PRODUCT.matcher(suffix).matches();
+		}).limit(2).toList();
+		return matches.size() == 1 ? matches.getFirst() : null;
+	}
+
+	private static Path partialTrack(Path partial) {
+		String name = partial.toString();
+		return Path.of(name.substring(0, name.length() - ".part".length()));
 	}
 
 	private static Path journalTrack(Path state) {
@@ -275,7 +332,106 @@ public final class DownloadWork {
 		return owned.equals(current);
 	}
 
+	record Checkpoint(String target, String token, String settings, String inventory, boolean parts,
+			boolean keep, String split, int fragments, long bytes, List<Integer> export, String inventoryWithoutStub) { }
+
+	private static String fingerprint(Map<Path, Stamp> files) throws IOException {
+		var entries = new java.util.TreeMap<String, String>();
+		for (var entry : files.entrySet()) {
+			entries.put(entry.getKey().getFileName().toString(), entry.getValue().toString());
+		}
+		return PausedTransfers.digest(entries);
+	}
+
+	Checkpoint checkpoint() throws IOException {
+		if (output == null || !resumable || exportPath != null || !unchanged()) {
+			// A paused item is still on hold even if no fragment can be reused.
+			String hold = output == null && restoredSettings == null && exportPath == null ? "queued" : "unverified";
+			return new Checkpoint(null, hold, null, null, false, false, null, 0, 0, exportPath, null);
+		}
+		String token = output.substring(destination.length() + 1,
+				output.length() - DownloadOutputResolver.TMP_SUFFIX.length());
+		// A locked empty stub may disappear after shutdown. All other stamps must still match.
+		Path base = Path.of(output).toAbsolutePath();
+		String withoutStub = null;
+		if (isEmptyStub(base, owned)) {
+			var remaining = new HashMap<>(owned);
+			remaining.remove(base);
+			withoutStub = fingerprint(remaining);
+		}
+		return new Checkpoint(PausedTransfers.digest(destination), token,
+				restoredSettings != null ? restoredSettings : PausedTransfers.digest(new java.util.TreeMap<>(settings)),
+				fingerprint(owned), partFiles, keepFragments,
+				splitTrack == null ? null : PausedTransfers.digest(splitTrack.toString()), fragments, bytes, null, withoutStub);
+	}
+
+	static DownloadWork restore(String target, Checkpoint state) throws IOException {
+		if (state.export() != null) {
+			DownloadWork work = new DownloadWork();
+			work.exportAt(state.export());
+			work.exportTarget = state.target();
+			work.exportPlan = state.settings();
+			return work;
+		}
+		if ("queued".equals(state.token())) {
+			return new DownloadWork();
+		}
+		if ("unverified".equals(state.token())) {
+			return unverified();
+		}
+		if (!PausedTransfers.digest(target).equals(state.target()) || state.token() == null
+				|| !java.util.UUID.fromString(state.token()).toString().equals(state.token())
+				|| state.settings() == null || state.bytes() <= 0 || state.fragments() < 0) {
+			throw new IOException("Paused download no longer matches destination");
+		}
+		DownloadWork work = new DownloadWork();
+		work.destination = target;
+		work.output = target + "." + state.token() + DownloadOutputResolver.TMP_SUFFIX;
+		Path base = Path.of(work.output).toAbsolutePath();
+		var files = inventory(base);
+		String actual = fingerprint(files);
+		boolean stubRemoved = actual.equals(state.inventoryWithoutStub()) && !files.containsKey(base)
+				&& Files.notExists(base, LinkOption.NOFOLLOW_LINKS);
+		if (files.isEmpty() || (!actual.equals(state.inventory()) && !stubRemoved)) {
+			throw new IOException("Paused download files changed");
+		}
+		work.owned.putAll(files);
+		if (state.split() != null) {
+			if (state.parts() && state.fragments() == 0) {
+				Path partial = singleHttpPartial(Path.of(work.output), files);
+				if (partial != null && files.get(partial).size() == state.bytes()) {
+					Path track = partialTrack(partial);
+					if (PausedTransfers.digest(track.toString()).equals(state.split())) {
+						work.splitTrack = track;
+					}
+				}
+			} else {
+				for (Path path : files.keySet()) {
+					if (path.toString().endsWith(".ytdl")) {
+						Path track = journalTrack(path);
+						if (PausedTransfers.digest(track.toString()).equals(state.split())) {
+							work.splitTrack = track;
+						}
+					}
+				}
+			}
+			if (work.splitTrack == null) {
+				throw new IOException("Paused stream not found");
+			}
+		}
+		work.restoredSettings = state.settings();
+		work.partFiles = state.parts();
+		work.keepFragments = state.keep();
+		work.bytes = state.bytes();
+		work.fragments = state.fragments();
+		work.resumable = true;
+		return work;
+	}
+
 	public String pauseInfo() {
+		if ("".equals(restoredSettings)) {
+			return "unverified";
+		}
 		if (exportPath != null) {
 			return "";
 		}
@@ -358,7 +514,7 @@ public final class DownloadWork {
 			}
 		}
 		for (Path file : present) {
-			Files.delete(file);
+			files.get(file).deleteVerified(file);
 		}
 	}
 }

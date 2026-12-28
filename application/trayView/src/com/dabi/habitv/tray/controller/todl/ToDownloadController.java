@@ -866,7 +866,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 	}
 
 	private void downloadEpisodeAsync(EpisodeDTO episode, boolean includeIndexed) {
-		FxBackgroundRunner.start(() -> {
+		FxBackgroundRunner.enqueueAction(() -> {
 			try {
 				var result = includeIndexed ? getModel().enqueueIndexedEpisode(episode)
 						: getModel().enqueueEpisodesForDownload(List.of(episode));
@@ -919,7 +919,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		enqueueInProgress = true;
 		setManualDownloadControlsDisabled(true);
 		updateDownloadSelectionUi();
-		new Thread(new Runnable() {
+		FxBackgroundRunner.enqueueAction(new Runnable() {
 			@Override
 			public void run() {
 				BatchEnqueueResult result = null;
@@ -940,7 +940,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 					});
 				}
 			}
-		}).start();
+		});
 	}
 
 	private String buildBatchQueueSummary(final BatchEnqueueResult result) {
@@ -1027,14 +1027,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 				if (!EpisodeRows.isActionable(episode)) {
 					return;
 				}
-				if (!getController().setDownloaded(episode)) {
-					return;
-				}
-				final String episodeKey = DownloadedDAO.buildEpisodeKey(episode);
-				if (episodeKey != null) {
-					downloadedEpisodes.add(episodeKey);
-				}
-				filterEpisodeListView(episodeFilter.getText());
+				getController().setDownloaded(episode);
 			}
 		});
 

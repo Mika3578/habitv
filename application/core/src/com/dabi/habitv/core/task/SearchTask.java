@@ -114,6 +114,10 @@ public class SearchTask extends AbstractTask<Object> {
 			int i = 0;
 			for (final EpisodeDTO episode : episodeList) {
 				episode.setNum(i);
+				if (taskAdder.restorePaused(episode)) {
+					i++;
+					continue;
+				}
 				isDownloaded = DownloadedDAO.containsEpisodeOrLegacyName(dlFiles,
 						episode);
 				isErrorDownloaded = errorFiles.contains(episode.getFullNameNoNum());

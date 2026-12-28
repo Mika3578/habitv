@@ -28,6 +28,12 @@ public final class DownloadProgressFormatter {
 	}
 
 	public static String pauseLabel(String info) {
+		if ("export-mismatch".equals(info)) {
+			return "En pause · Vérifier la destination et les étapes d’export avant de reprendre";
+		}
+		if ("unverified".equals(info)) {
+			return "Reprise indisponible · Supprimer puis relancer";
+		}
 		if (info != null && info.startsWith("fragments:")) {
 			return "En pause · " + info.substring(10) + " frag.";
 		}

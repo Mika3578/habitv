@@ -41,6 +41,10 @@ public class RetrieveTask extends AbstractEpisodeTask {
 
 	private volatile boolean stopPublished;
 
+	public List<ExportDTO> exportPlan() {
+		return exporter == null ? List.of() : exporter.getExporterList();
+	}
+
 	public DownloadWork getWork() {
 		return work;
 	}

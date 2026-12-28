@@ -109,6 +109,40 @@ public class EpisodeManagerRetrieveTest {
 	}
 
 	@Test
+	public void refreshRestoresOnePausedRowWithoutLaunchingAWorker() throws Exception {
+		var item = episode("provider", "paused-id", "title");
+		var store = new com.dabi.habitv.core.task.PausedTransfers(directory.getRoot().getAbsolutePath());
+		var identity = com.dabi.habitv.core.task.EpisodeIdentity.fromEpisode(item);
+		store.save(identity, new com.dabi.habitv.core.task.DownloadWork());
+		var states = new CopyOnWriteArrayList<EpisodeStateEnum>();
+		manager.getRetreivePublisher().attach(event -> states.add(event.getState()));
+		assertTrue(manager.restorePaused(item));
+		assertTrue(manager.restorePaused(item));
+		assertEquals(EnqueueSkipReason.ALREADY_PAUSED, skipReason(item, false));
+		assertEquals(List.of(EpisodeStateEnum.STOPPED), states);
+		assertTrue(manager.discardPaused(item));
+		assertFalse(store.contains(identity));
+	}
+
+	@Test
+	public void acceptedResumeConsumesPauseBeforeFailure() throws Exception {
+		var item = episode("provider", "paused-id", "title");
+		var store = new com.dabi.habitv.core.task.PausedTransfers(directory.getRoot().getAbsolutePath());
+		var identity = com.dabi.habitv.core.task.EpisodeIdentity.fromEpisode(item);
+		store.save(identity, new com.dabi.habitv.core.task.DownloadWork());
+		var task = new HeldRetrieve(item, true);
+		try {
+			assertAdded(task);
+			await(task.started);
+			assertFalse(store.contains(identity));
+		} finally {
+			task.finish.release();
+		}
+		awaitAllDone();
+		assertFalse(store.contains(identity));
+	}
+
+	@Test
 	public void admitsIdenticalIdsFromDifferentProviders() throws Exception {
 		assertBothAdmitted(episode("first", "id", "title"), episode("second", "id", "title"));
 	}
@@ -699,7 +733,20 @@ public class EpisodeManagerRetrieveTest {
 						EpisodeStateEnum.STOPPED), events);
 		assertEquals(Map.of(), retryCounts());
 		assertTrue(manager.hasExportToResume());
-		finishAttempt(item, false);
+		// A different export plan must not inherit the interrupted step.
+		var rejected = new java.util.concurrent.LinkedBlockingQueue<String>();
+		manager.getRetreivePublisher().attach(event -> {
+			if (event.getState() == EpisodeStateEnum.STOPPED) {
+				rejected.add(String.valueOf(event.getOperation()));
+			}
+		});
+		assertEquals(TaskState.ALREADY_ADD, manager.addRetreiveTask(new HeldRetrieve(item, false)).getState());
+		assertEquals("export-mismatch", rejected.poll(2, TimeUnit.SECONDS));
+		assertTrue(manager.hasExportToResume());
+		var retry = new HeldRetrieve(item, false, exporter);
+		retry.finish.release();
+		assertAdded(retry);
+		awaitAllDone();
 	}
 
 	private void assertBothAdmitted(final EpisodeDTO first, final EpisodeDTO second) throws Exception {
@@ -787,7 +834,11 @@ public class EpisodeManagerRetrieveTest {
 		private final boolean failed;
 
 		HeldRetrieve(final EpisodeDTO episode, final boolean failed) {
-			super(episode, manager.getRetreivePublisher(), manager, null, null, null, null, true);
+			this(episode, failed, null);
+		}
+
+		HeldRetrieve(final EpisodeDTO episode, final boolean failed, ExporterPluginHolder exporter) {
+			super(episode, manager.getRetreivePublisher(), manager, exporter, null, null, null, true);
 			this.failed = failed;
 		}
 
@@ -1008,13 +1059,14 @@ public class EpisodeManagerRetrieveTest {
 				}
 				class HttpTransfer extends MockProcessHolder implements com.dabi.habitv.api.plugin.holder.ResumableProcess {
 					long offset;
-					public boolean usesPartFiles() { return true; }
+					// Reject the third attempt before start. The next one must reuse the same bytes.
+					public boolean usesPartFiles() { return outputs.size() != 3; }
 					public boolean allowsResume() { return true; }
 					public void resumeFrom(int fragments, long bytes) { offset = bytes; }
 					public void start() {
 						try {
 							Path partial = Path.of(output + ".part");
-							if (outputs.size() == 3 && offset == 5) {
+							if (outputs.size() == 4 && offset == 5) {
 								Files.move(partial, Path.of(output));
 								return;
 							}
@@ -1036,11 +1088,11 @@ public class EpisodeManagerRetrieveTest {
 				completions.add(event.getState());
 			}
 		});
-		for (int i = 0; i < 3; i++) {
+		for (int i = 0; i < 4; i++) {
 			manager.restart(item, false);
 			awaitAllDone();
 		}
-		assertEquals(3, outputs.size());
+		assertEquals(4, outputs.size());
 		assertEquals(1, outputs.stream().distinct().count());
 		assertEquals("saved", Files.readString(Path.of(path, "one.mp4")));
 		var other = episode("provider", "second", "two");
