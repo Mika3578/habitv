@@ -92,7 +92,10 @@ Plugin versions advance independently. A plugin manifest row can carry an
 eighth field with the build parent's major and minor version, such as
 `4.3`. Both publishers read the parent from the JAR's embedded Maven POM.
 An explicit line must match the running framework. Legacy rows without it
-retain the version filter. Snapshot eligibility is checked separately.
+must match the exact major and minor components of the plugin version.
+If the manifest lists a plugin but no entry qualifies, resolution stops.
+Directory listings cannot override this decision. Snapshot eligibility
+is checked separately.
 
 Updates require a SHA-256 checksum in the manifest for every plugin
 and tool (hex, optionally prefixed with `sha256:`). Missing digests, including

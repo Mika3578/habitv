@@ -73,6 +73,20 @@ public class FindArtifactUtilsTest {
 	}
 
 	@Test
+	public void incompatibleBuildCannotReturnThroughDirectoryListing() {
+		addManifest("plugin|com.dabi.habitv|youtube|4.1.0-SNAPSHOT|jar|wrong.jar|digest|4.3");
+		addVersionListing();
+		addSnapshotMetadata();
+		assertNull(FindArtifactUtils.findLastVersionUrl(GROUP_ID, ARTIFACT_ID, SNAPSHOT_VERSION, true, "jar"));
+	}
+
+	@Test
+	public void legacyManifestRequiresExactMinorVersion() {
+		addManifest("plugin|com.dabi.habitv|youtube|4.30.0|jar|wrong.jar|digest");
+		assertNull(FindArtifactUtils.findLastVersionUrl(GROUP_ID, ARTIFACT_ID, "4.3.3", true, "jar"));
+	}
+
+	@Test
 	public void explicitBuildLineDoesNotEnableSnapshots() {
 		addManifest("plugin|com.dabi.habitv|youtube|4.2.1-SNAPSHOT|jar|current.jar|digest|4.3");
 		assertNull(FindArtifactUtils.findLastVersionUrl(GROUP_ID, ARTIFACT_ID, "4.3.3", false, "jar"));
