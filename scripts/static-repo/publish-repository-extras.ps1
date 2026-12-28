@@ -154,8 +154,33 @@ function Get-LatestSnapshotJar {
 function Get-Sha256Checksum {
     param([string]$Path)
 
-    $hash = (Get-FileHash -Path $Path -Algorithm SHA256).Hash
+    $hash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
     return "sha256:" + $hash.ToLowerInvariant()
+}
+
+function Read-ToolChecksums {
+    param([string]$RepositoryRoot)
+
+    $checksums = @{}
+    $manifest = Join-Path $RepositoryRoot "habitv-update-manifest.properties"
+    if (Test-Path -LiteralPath $manifest) {
+        foreach ($line in Get-Content -LiteralPath $manifest) {
+            if (-not $line.StartsWith("tool|")) { continue }
+            $fields = $line.Split('|')
+            if ($fields.Length -ne 7) { throw "Invalid tool manifest entry." }
+            $name = $fields[2]
+            $version = $fields[3]
+            $key = "$name/$version"
+            $digest = $fields[6] -replace '^sha256:', ''
+            if ($fields[1] -cne "com.dabi.habitv" -or $fields[4] -cne "zip" -or
+                $fields[5] -cne "tools/$key/$name.zip" -or $digest -notmatch '^[0-9a-f]{64}$' -or
+                $checksums.ContainsKey($key)) {
+                throw "Invalid or duplicate tool manifest entry: $key"
+            }
+            $checksums[$key] = "sha256:$digest"
+        }
+    }
+    return $checksums
 }
 
 function Build-ManifestLines {
@@ -186,7 +211,8 @@ function Build-ManifestLines {
         }
     }
 
-    $pending = $ToolChecksums.Clone()
+    $pending = @{}
+    if ($null -ne $ToolChecksums) { $pending = $ToolChecksums.Clone() }
     $toolsRoot = Join-Path $RepositoryRoot "tools"
     if (Test-Path $toolsRoot) {
         Get-ChildItem -Path $toolsRoot -Directory | ForEach-Object {
@@ -205,7 +231,7 @@ function Build-ManifestLines {
                     $relative = "tools/$toolName/$version/$($zip.Name)" -replace '\\', '/'
                     $checksum = Get-Sha256Checksum -Path $zip.FullName
                     $key = "$toolName/$version"
-                    if ($pending.ContainsKey($key)) {
+                    if ($null -ne $ToolChecksums) {
                         if ($pending[$key] -ne $checksum) {
                             throw "Tool archive changed during publication: $relative"
                         }
@@ -275,24 +301,20 @@ function Publish-ToolZip {
     }
     $version = $Config["version"]
     $key = "$ArtifactId/$version"
-    # A missing optional download must not acquire an unrelated archive.
-    $ToolChecksums[$key] = $null
     $destDir = Join-PathSegments $RepositoryRoot @("tools", $ArtifactId, $version)
     $zipPath = Join-Path $destDir "$ArtifactId.zip"
     if (Test-Path -LiteralPath $zipPath) {
-        $manifest = Join-Path $RepositoryRoot "habitv-update-manifest.properties"
-        $prefix = "tool|com.dabi.habitv|$ArtifactId|$version|zip|tools/$ArtifactId/$version/$ArtifactId.zip|"
-        $rows = @(Get-Content -LiteralPath $manifest | Where-Object { $_.StartsWith($prefix) })
-        $expected = $rows | ForEach-Object { $_.Substring($prefix.Length) -replace '^sha256:', '' }
-        $actual = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash
-        if ($rows.Count -ne 1 -or $expected -ne $actual) {
+        if (-not $ToolChecksums.ContainsKey($key) -or
+            $ToolChecksums[$key] -ne (Get-Sha256Checksum -Path $zipPath)) {
             throw "Cannot verify existing archive for $ArtifactId $version. Use a fresh staging directory."
         }
-        $ToolChecksums[$key] = "sha256:$actual"
         Write-Host "Keeping verified tool $ArtifactId $version. Stage changes in a fresh directory."
         return
     }
 
+    if ($ToolChecksums.ContainsKey($key)) {
+        throw "Missing previously published archive for $key."
+    }
     $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("habitv-tool-" + [guid]::NewGuid().ToString())
     New-Item -Path $tempRoot -ItemType Directory | Out-Null
 
@@ -382,8 +404,9 @@ Assert-RepositoryReady -RepositoryRootOs $repositoryRootOs
 
 $pluginIds = Get-PluginArtifactIds
 
-$toolChecksums = @{}
+$toolChecksums = $null
 if (-not $SkipToolDownloads) {
+    $toolChecksums = Read-ToolChecksums -RepositoryRoot $repositoryRootOs
     $toolSources = Read-ToolSourceProperties
     foreach ($artifactId in $toolSources.Keys | Sort-Object) {
         Publish-ToolZip -RepositoryRoot $repositoryRootOs -ArtifactId $artifactId -Config $toolSources[$artifactId] -ToolChecksums $toolChecksums

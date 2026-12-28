@@ -52,11 +52,11 @@ class ToolArchiveTest(unittest.TestCase):
                 def log_message(self, *args):
                     pass
 
-            def publish():
+            def publish(*options):
                 return subprocess.run(
                     [shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy",
                      "RemoteSigned", "-File", str(script),
-                     "-RepositoryPath", str(repo)],
+                     "-RepositoryPath", str(repo), *options],
                     env={k: v for k, v in os.environ.items() if k.upper() != 'PSMODULEPATH'},
                     capture_output=True, text=True, errors="replace", timeout=45,
                 )
@@ -70,7 +70,28 @@ class ToolArchiveTest(unittest.TestCase):
                 thread = threading.Thread(target=server.serve_forever, daemon=True)
                 thread.start()
                 try:
-                    if scenario == "missing":
+                    if scenario == "retained":
+                        script.with_name("tool-sources.properties").write_text(
+                            "example.type=skip\nexample.note=manual\n"
+                        )
+                        old = repo / "tools/example/1.0/example.zip"
+                        manual = repo / "tools/manual/2.0/manual.zip"
+                        for archive in (old, manual):
+                            archive.parent.mkdir(parents=True)
+                            archive.write_bytes(b"approved")
+                        self.assertEqual(publish("-SkipToolDownloads").returncode, 0)
+                        metadata = manifest.read_bytes()
+                        self.assertEqual(publish().returncode, 0)
+                        for archive in (old, manual):
+                            archive.write_bytes(b"modified")
+                            self.assertNotEqual(publish().returncode, 0)
+                            self.assertEqual(manifest.read_bytes(), metadata)
+                            archive.write_bytes(b"approved")
+                        old.unlink()
+                        self.assertNotEqual(publish().returncode, 0)
+                        self.assertEqual(manifest.read_bytes(), metadata)
+                        self.assertEqual(requests, [])
+                    elif scenario == "missing":
                         result = publish()
                         self.assertEqual(result.returncode, 0, result.stderr)
                         self.assertEqual(requests, ["/example.exe"])
@@ -133,6 +154,11 @@ class ToolArchiveTest(unittest.TestCase):
         for shell in SHELLS:
             with self.subTest(shell=shell):
                 self.exercise(shell, "missing")
+
+    def test_retained_archives(self):
+        for shell in SHELLS:
+            with self.subTest(shell=shell):
+                self.exercise(shell, "retained")
 
     def test_existing_archive(self):
         for shell in SHELLS:
