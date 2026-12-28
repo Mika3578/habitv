@@ -90,6 +90,8 @@ def build_manifest_lines(repository_root, plugin_ids):
                     raise ValueError("Multiple tool archives in " + version_dir)
                 if not zips:
                     continue
+                if zips[0] != tool_name + ".zip":
+                    raise ValueError("Unexpected archive name in " + version_dir)
                 relative = "tools/{}/{}/{}".format(tool_name, version, zips[0])
                 lines.append(
                     manifest_line(

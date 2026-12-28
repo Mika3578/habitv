@@ -35,6 +35,10 @@ class ToolArchiveTest(unittest.TestCase):
             class Handler(BaseHTTPRequestHandler):
                 def do_GET(self):
                     requests.append(self.path)
+                    if self.path == "/later.exe":
+                        dest.write_bytes(b"replaced after verification")
+                        self.send_error(404)
+                        return
                     if scenario == "missing":
                         self.send_error(404)
                         return
@@ -72,6 +76,13 @@ class ToolArchiveTest(unittest.TestCase):
                         self.assertEqual(requests, ["/example.exe"])
                         self.assertFalse(dest.parent.exists())
                         self.assertNotIn("tool|", manifest.read_text())
+                        metadata = manifest.read_bytes()
+                        dest.parent.mkdir(parents=True)
+                        backup = dest.with_name("0-backup.zip")
+                        backup.write_bytes(b"unrelated archive")
+                        self.assertNotEqual(publish().returncode, 0)
+                        self.assertEqual(manifest.read_bytes(), metadata)
+                        self.assertFalse(dest.exists())
                     elif scenario == "race":
                         manifest.write_bytes(b"previous metadata")
                         result = publish()
@@ -101,6 +112,17 @@ class ToolArchiveTest(unittest.TestCase):
                         dest.write_bytes(b"unexpected change")
                         self.assertNotEqual(publish().returncode, 0)
                         self.assertEqual(dest.read_bytes(), b"unexpected change")
+                        self.assertEqual(manifest.read_bytes(), metadata)
+                        dest.write_bytes(original)
+                        with script.with_name("tool-sources.properties").open("a") as source:
+                            source.write(
+                                "later.type=url\nlater.version=1.0\n"
+                                f"later.url=http://127.0.0.1:{server.server_port}/later.exe\n"
+                                "later.packagedExeName=later.exe\n"
+                            )
+                        self.assertNotEqual(publish().returncode, 0)
+                        self.assertEqual(requests[-1], "/later.exe")
+                        self.assertEqual(dest.read_bytes(), b"replaced after verification")
                         self.assertEqual(manifest.read_bytes(), metadata)
                     self.assertEqual(list(dest.parent.glob("*.tmp")), [])
                 finally:
