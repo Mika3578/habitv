@@ -113,10 +113,15 @@ class ValidateManifestFreshnessTest(unittest.TestCase):
         self.write_manifest(["# no artifacts"])
         self.assertNotEqual(0, self.run_validator())
 
-    def test_rejects_artifact_path_outside_repository(self):
-        for path in ("../sample.zip", "tools/../sample.zip", "/sample.zip", "D:/sample.zip"):
+    def test_rejects_invalid_artifact_paths(self):
+        self.write_jar("tools/sample.zip")
+        for path in ("../sample.zip", "tools/../sample.zip", "/sample.zip",
+                     "D:/sample.zip", r"tools\sample.zip"):
             with self.subTest(path=path):
-                self.write_manifest(["tool|com.dabi.habitv|sample|latest|zip|" + path])
+                self.write_manifest([
+                    "tool|com.dabi.habitv|sample|latest|zip|" + path
+                    + "|" + hashlib.sha256(b"jar").hexdigest()
+                ])
                 self.assertNotEqual(0, self.run_validator())
                 self.assertIn("Invalid artifact path", self.last_stderr)
 

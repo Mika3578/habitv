@@ -78,7 +78,7 @@ def parse_manifest_line(line):
         "artifactId": artifact_id,
         "version": version,
         "packaging": packaging,
-        "relativeUrl": relative_url.replace("\\", "/"),
+        "relativeUrl": relative_url,
         "checksum": checksum,
     }
 
@@ -144,7 +144,8 @@ def validate_manifest_entries(repository_root, entries, errors):
     root = Path(repository_root).resolve()
     for entry in entries:
         relative_url = entry["relativeUrl"]
-        if relative_url.startswith("/") or ":" in relative_url or ".." in relative_url.split("/"):
+        if (relative_url.startswith("/") or ":" in relative_url
+                or "\\" in relative_url or ".." in relative_url.split("/")):
             fail(errors, "Invalid artifact path on manifest line {}".format(entry["line"]))
             continue
         target_path = root / relative_url
