@@ -58,19 +58,27 @@ def newest_jar_in_directory(version_dir):
     return max(jars, key=build_sort_key)
 
 
-def framework_line(path, artifact_id, *, verify_identity=False):
+def framework_line(path, artifact_id, *, entry=None):
     pom = "META-INF/maven/com.dabi.habitv/{}/pom.xml".format(artifact_id)
     if not zipfile.is_zipfile(path):
         return None
     with zipfile.ZipFile(path) as jar:
         if pom not in jar.namelist():
-            if verify_identity and any(re.fullmatch(
+            if entry is not None and any(re.fullmatch(
                     r"META-INF/maven/com[.]dabi[.]habitv/[^/]+/pom[.]xml", name
             ) for name in jar.namelist()):
                 raise ValueError("Plugin descriptor does not match the manifest")
             return None
         project = ET.fromstring(jar.read(pom))
     parent = project.find("{*}parent")
+    if entry is not None:
+        # Maven inherits group and version independently from the parent.
+        group = project.findtext("{*}groupId") or project.findtext("{*}parent/{*}groupId")
+        version = project.findtext("{*}version") or project.findtext("{*}parent/{*}version")
+        if (group != entry["groupId"] or group != "com.dabi.habitv"
+                or project.findtext("{*}artifactId") != artifact_id
+                or version != entry["version"] or entry["packaging"] != "jar"):
+            raise ValueError("Plugin coordinates do not match the manifest")
     if parent is None or parent.findtext("{*}groupId") != "com.dabi.habitv":
         return None
     match = re.match(r"^(\d+\.\d+)\.", parent.findtext("{*}version") or "")
@@ -190,7 +198,7 @@ def validate_manifest_entries(repository_root, entries, errors):
             continue
 
         try:
-            expected = framework_line(target_path, entry["artifactId"], verify_identity=True)
+            expected = framework_line(target_path, entry["artifactId"], entry=entry)
         except ValueError:
             fail(errors, "Unverified plugin identity on manifest line {}".format(entry["line"]))
             continue
