@@ -108,6 +108,9 @@ updater checks matching versioned JARs because one may be the active
 fallback. It uses Implementation-Version to skip older plugin
 versions and keeps a release over its matching snapshot. A snapshot can
 refresh at the same version or advance to the corresponding release.
+Each active plugin retains its class loader for resource reads.
+Before updating, the manager closes these loaders so Windows can replace
+the archives. It reloads the installed plugins even after a failed update.
 Remove retired plugins manually once their replacements are working.
 
 Updates require a SHA-256 checksum in the manifest for every plugin
