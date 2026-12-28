@@ -36,10 +36,6 @@ public class FindArtifactUtils {
 	private static final String SNAPSHOT_DISABLED_MESSAGE =
 			"Skipping SNAPSHOT plugin artifact because snapshot updates are disabled. Enable -Dhabitv.update.autoriseSnapshot=true for development bootstrap.";
 
-	private static volatile HabitvUpdateManifest cachedManifest;
-
-	private static volatile boolean manifestLookupAttempted;
-
 	public static class ArtifactVersion {
 		public enum ResolutionSource {
 			MANIFEST, MAVEN_METADATA, DIRECTORY_LISTING
@@ -100,16 +96,27 @@ public class FindArtifactUtils {
 
 	public static ArtifactVersion findLastVersionUrl(final String groupId, final String artifactId, final String coreVersion,
 			final boolean autoriseSnapshot, String extension) {
+		return findLastVersionUrl(groupId, artifactId, coreVersion, autoriseSnapshot, extension,
+				HabitvUpdateManifest.loadFromRepository());
+	}
+
+	static ArtifactVersion findLastVersionUrl(final String groupId, final String artifactId, final String coreVersion,
+			final boolean autoriseSnapshot, String extension, final HabitvUpdateManifest manifest) {
 		extension = normalizeExtension(extension);
 		LOG.info("Resolving artifact update for " + artifactId + " (extension=" + extension + ")");
 		final String versionMaj = getVersionMaj(coreVersion);
 		final ArtifactKind kind = "zip".equalsIgnoreCase(extension) ? ArtifactKind.TOOL : ArtifactKind.PLUGIN;
 
-		final ArtifactVersion fromManifest = findLastVersionFromManifest(groupId, artifactId, versionMaj, autoriseSnapshot,
-				extension, kind);
+		final List<Entry> matches = manifest.findEntries(groupId, artifactId, kind);
+		final ArtifactVersion fromManifest = findLastVersionFromManifest(manifest, matches, versionMaj,
+				autoriseSnapshot, extension, kind);
 		if (fromManifest != null) {
 			fromManifest.setArtifactId(artifactId);
 			return fromManifest;
+		}
+		if (kind == ArtifactKind.PLUGIN && !matches.isEmpty()) {
+			// A directory listing cannot establish compatibility for a rejected plugin.
+			return null;
 		}
 
 		final String groupIdUrl = groupId.replace(".", "/");
@@ -132,23 +139,6 @@ public class FindArtifactUtils {
 		}
 		lastVersion.setArtifactId(artifactId);
 		return lastVersion;
-	}
-
-	static void clearManifestCache() {
-		cachedManifest = null;
-		manifestLookupAttempted = false;
-	}
-
-	private static HabitvUpdateManifest getManifest() {
-		if (!manifestLookupAttempted) {
-			synchronized (FindArtifactUtils.class) {
-				if (!manifestLookupAttempted) {
-					cachedManifest = HabitvUpdateManifest.loadFromRepository();
-					manifestLookupAttempted = true;
-				}
-			}
-		}
-		return cachedManifest != null ? cachedManifest : HabitvUpdateManifest.empty();
 	}
 
 	static String extractSnapshotValueFromMetadata(final String metadataContent, final String extension) {
@@ -205,13 +195,8 @@ public class FindArtifactUtils {
 		return null;
 	}
 
-	private static ArtifactVersion findLastVersionFromManifest(final String groupId, final String artifactId,
+	private static ArtifactVersion findLastVersionFromManifest(final HabitvUpdateManifest manifest, final List<Entry> matches,
 			final String versionMaj, final boolean autoriseSnapshot, final String extension, final ArtifactKind kind) {
-		final HabitvUpdateManifest manifest = getManifest();
-		if (manifest.isEmpty()) {
-			return null;
-		}
-		final List<Entry> matches = manifest.findEntries(groupId, artifactId, kind);
 		if (matches.isEmpty()) {
 			return null;
 		}
@@ -222,11 +207,17 @@ public class FindArtifactUtils {
 			if (!matchesExtension(entry, extension)) {
 				continue;
 			}
+			// A plugin's own version advances independently of its build parent.
+			final boolean explicitLine = kind == ArtifactKind.PLUGIN && entry.getFrameworkLine() != null;
+			if (explicitLine && !entry.getFrameworkLine().equals(versionMaj)) {
+				continue;
+			}
+			final String versionFilter = explicitLine ? null : versionMaj;
 			if (entry.getVersion() != null && entry.getVersion().contains("SNAPSHOT")
-					&& (versionMaj == null || entry.getVersion().startsWith(versionMaj))) {
+					&& matchesVersionLine(entry.getVersion(), versionFilter)) {
 				snapshotEntryFound = true;
 			}
-			if (!isVersionEligible(entry.getVersion(), versionMaj, autoriseSnapshot)) {
+			if (!isVersionEligible(entry.getVersion(), versionFilter, autoriseSnapshot)) {
 				continue;
 			}
 			versions.add(entry.getVersion());
@@ -237,7 +228,7 @@ public class FindArtifactUtils {
 			}
 			entriesForVersion.add(entry);
 		}
-		final String version = findLastVersion(versionMaj, versions, autoriseSnapshot);
+		final String version = findLastVersion(null, versions, autoriseSnapshot);
 		if (version == null) {
 			if (!autoriseSnapshot && snapshotEntryFound && kind == ArtifactKind.PLUGIN) {
 				LOG.warn(SNAPSHOT_DISABLED_MESSAGE);
@@ -265,8 +256,12 @@ public class FindArtifactUtils {
 		return entry.getRelativeUrl().toLowerCase().endsWith("." + extension.toLowerCase());
 	}
 
+	private static boolean matchesVersionLine(final String version, final String line) {
+		return line == null || version.equals(line) || version.startsWith(line + ".") || version.startsWith(line + "-");
+	}
+
 	private static boolean isVersionEligible(final String version, final String versionMaj, final boolean autoriseSnapshot) {
-		if (versionMaj != null && !version.startsWith(versionMaj)) {
+		if (!matchesVersionLine(version, versionMaj)) {
 			return false;
 		}
 		return autoriseSnapshot || !version.contains("SNAPSHOT");
@@ -386,7 +381,7 @@ public class FindArtifactUtils {
 
 	private static boolean hasSnapshotCandidate(final List<String> versions, final String versionRef) {
 		for (final String version : versions) {
-			if (versionRef != null && !version.startsWith(versionRef)) {
+			if (!matchesVersionLine(version, versionRef)) {
 				continue;
 			}
 			if (version.contains("SNAPSHOT")) {

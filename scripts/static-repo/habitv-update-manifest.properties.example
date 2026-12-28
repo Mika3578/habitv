@@ -1,8 +1,9 @@
 # Generate this file from the reviewed artifacts in the staging directory.
-# type|groupId|artifactId|version|packaging|relativeUrl|checksum
+# type|groupId|artifactId|version|packaging|relativeUrl|checksum[|runtime]
+# Append the target runtime line for plugins versioned independently of the app.
 # Use the versions and timestamped JAR names in your staging directory.
 # Replace <digest> with the SHA-256 digest of the actual file (64 hex digits).
 #
-# plugin|com.dabi.habitv|6play|4.1.1-SNAPSHOT|jar|com/dabi/habitv/6play/4.1.1-SNAPSHOT/6play-4.1.1-20261227.164449-1.jar|sha256:<digest>
+# plugin|com.dabi.habitv|6play|4.1.1-SNAPSHOT|jar|com/dabi/habitv/6play/4.1.1-SNAPSHOT/6play-4.1.1-20261227.164449-1.jar|sha256:<digest>|4.3
 # tool|com.dabi.habitv|ffmpeg|latest|zip|tools/ffmpeg/latest/ffmpeg.zip|sha256:<digest>
 # tool|com.dabi.habitv|yt-dlp|latest|zip|tools/yt-dlp/latest/yt-dlp.zip|sha256:<digest>

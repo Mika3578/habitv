@@ -55,8 +55,13 @@ public class PluginManager {
 	}
 
 	public void update() {
-		updateManager.process();
-		loadPlugins();
+		// Release JAR handles before replacement on Windows, even after resource reads.
+		pluginFactory.close();
+		try {
+			updateManager.process();
+		} finally {
+			loadPlugins();
+		}
 		pluginAutoUpdate();
 	}
 

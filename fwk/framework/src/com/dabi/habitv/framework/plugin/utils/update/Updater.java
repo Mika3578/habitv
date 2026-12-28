@@ -53,9 +53,11 @@ public abstract class Updater {
 			}
 		}
 
+		// Share a manifest within one update only. Retry failed lookups on the next run.
+		final ManifestLookup lookup = new ManifestLookup();
 		for (final String fileToUpdate : filesToUpdate) {
 			try {
-				updateFile(currentFolder, fileToUpdate);
+				updateFile(currentFolder, fileToUpdate, lookup);
 			} catch (final InvalidUpdatePathException e) {
 				LOG.warn("Skipping unsafe update entry for artifactId="
 						+ UpdatePathValidator.sanitizeForLog(fileToUpdate) + " under root "
@@ -69,14 +71,25 @@ public abstract class Updater {
 
 	protected abstract boolean deleteFiles();
 
-	private void updateFile(final File currentFolder, final String fileToUpdate) {
+	private static final class ManifestLookup {
+		private HabitvUpdateManifest manifest;
+
+		HabitvUpdateManifest get() {
+			if (manifest == null) {
+				manifest = HabitvUpdateManifest.loadFromRepository();
+			}
+			return manifest;
+		}
+	}
+
+	private void updateFile(final File currentFolder, final String fileToUpdate, ManifestLookup lookup) {
 		onChecking(fileToUpdate);
 		final Path trustedRoot = UpdatePathValidator.normalizeTrustedRoot(currentFolder);
 		final Path currentPath = UpdatePathValidator.resolveArtifactFile(currentFolder, fileToUpdate, getLocalExtension());
 		LOG.info("Resolving update artifact: artifactId=" + UpdatePathValidator.sanitizeForLog(fileToUpdate)
 				+ ", extension=" + getLocalExtension());
 		final ArtifactVersion artifactNewVersion = FindArtifactUtils.findLastVersionUrl(groupId, fileToUpdate, coreVersion,
-				autoriseSnapshot, getServerExtension());
+				autoriseSnapshot, getServerExtension(), lookup.get());
 		if (artifactNewVersion == null) {
 			LOG.warn("Skipping artifact " + UpdatePathValidator.sanitizeForLog(fileToUpdate)
 					+ " because no downloadable URL could be resolved.");
@@ -87,13 +100,27 @@ public abstract class Updater {
 		final File currentFile = currentPath.toFile();
 		if (currentFile.exists()) {
 			final String currentVersion = getCurrentVersion(currentFile);
-			if (currentVersion == null || currentVersion.contains("-SNAPSHOT")
-					|| AlphanumComparator.INSTANCE.compare(currentVersion, artifactNewVersion.getVersion()) < 0) {
+			if (shouldUpdate(currentVersion, artifactNewVersion.getVersion())) {
 				updateFile(artifactNewVersion, currentPath, trustedRoot);
 			}
 		} else {
 			updateFile(artifactNewVersion, currentPath, trustedRoot);
 		}
+	}
+
+	protected final boolean shouldUpdate(String current, String offered) {
+		if (!"jar".equalsIgnoreCase(getServerExtension())) {
+			return current == null || current.contains("-SNAPSHOT") || AlphanumComparator.INSTANCE.compare(current, offered) < 0;
+		}
+		if (current == null || current.isBlank()) {
+			LOG.warn("Keeping installed plugin with unknown version.");
+			return false;
+		}
+		// Refresh the same snapshot, but never replace a release with its snapshot.
+		String installedBase = current.replaceFirst("-SNAPSHOT$", "");
+		String offeredBase = offered.replaceFirst("-SNAPSHOT$", "");
+		int order = AlphanumComparator.INSTANCE.compare(installedBase, offeredBase);
+		return order < 0 || (order == 0 && current.endsWith("-SNAPSHOT"));
 	}
 
 	protected abstract void onChecking(String fileToUpdate);

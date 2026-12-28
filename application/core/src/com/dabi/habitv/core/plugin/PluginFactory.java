@@ -9,7 +9,9 @@ import org.apache.log4j.Logger;
 
 import com.dabi.habitv.api.plugin.api.PluginBaseInterface;
 
-public final class PluginFactory {
+public final class PluginFactory implements AutoCloseable {
+
+	private PluginsLoader loader;
 
 	private final String pluginDir;
 	private List<? extends PluginBaseInterface> plugins;
@@ -22,7 +24,23 @@ public final class PluginFactory {
 	}
 
 	public void init() {
-		plugins = new PluginsLoader(new File(pluginDir).listFiles()).loadAllPlugins();
+		close();
+		loader = new PluginsLoader(new File(pluginDir).listFiles());
+		try {
+			plugins = loader.loadAllPlugins();
+		} catch (RuntimeException | Error failure) {
+			close();
+			throw failure;
+		}
+	}
+
+	@Override
+	public void close() {
+		if (loader != null) {
+			loader.close();
+			loader = null;
+		}
+		plugins = List.of();
 	}
 
 	public <P extends PluginBaseInterface> Map<String, P> loadPlugins(final Class<P> pluginClass) {

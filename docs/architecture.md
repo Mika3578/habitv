@@ -85,7 +85,33 @@ Category watch and naming: [`configuration.md`](configuration.md).
 Runtime updates pull plugin JARs (and optional tool zips) from the HTTPS
 static repository:
 
-`https://mika3578.github.io/habitv-repo/repository/`
+`https://mika3578.github.io/habitv-repo/runtime/4.3/`
+
+Runtime distributions are isolated by framework major and minor version.
+Plugin versions advance independently. A plugin manifest row can carry an
+eighth field with the build parent's major and minor version, such as
+`4.3`. Both publishers read the parent from the JAR's embedded Maven POM.
+An explicit line must match the running framework. Legacy rows without it
+must match the exact major and minor components of the plugin version.
+If the manifest lists a plugin but no entry qualifies, resolution stops.
+Directory listings cannot override this decision. Snapshot eligibility
+is checked separately.
+Plugin updates replace only the requested JARs after verification. Local
+plugins absent from the list remain installed, including legacy providers.
+When both forms exist, a successfully loaded plugin such as `youtube.jar`
+takes priority over versioned copies such as `youtube-4.1.jar`.
+If it fails to load, versioned copies are tried in descending alphanumeric
+order until one provides a working plugin.
+Each update run looks up its own manifest. A failed lookup can be retried
+on the next run. Before creating or replacing a canonical JAR, the
+updater checks matching versioned JARs because one may be the active
+fallback. It uses Implementation-Version to skip older plugin
+versions and keeps a release over its matching snapshot. A snapshot can
+refresh at the same version or advance to the corresponding release.
+Each active plugin retains its class loader for resource reads.
+Before updating, the manager closes these loaders so Windows can replace
+the archives. It reloads the installed plugins even after a failed update.
+Remove retired plugins manually once their replacements are working.
 
 Updates require a SHA-256 checksum in the manifest for every plugin
 and tool (hex, optionally prefixed with `sha256:`). Missing digests, including

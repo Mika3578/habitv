@@ -45,7 +45,6 @@ public class FindArtifactUtilsTest {
 		server = new LocalTestHttpServer(responses);
 		final String baseUrl = "http://127.0.0.1:" + server.getPort() + "/repository/";
 		System.setProperty(FrameworkConf.UPDATE_URL_PROPERTY, baseUrl);
-		FindArtifactUtils.clearManifestCache();
 	}
 
 	@After
@@ -55,10 +54,40 @@ public class FindArtifactUtilsTest {
 		} else {
 			System.setProperty(FrameworkConf.UPDATE_URL_PROPERTY, previousUpdateUrl);
 		}
-		FindArtifactUtils.clearManifestCache();
 		if (server != null) {
 			server.stop();
 		}
+	}
+
+	@Test
+	public void manifestUsesBuildLineForIndependentlyVersionedPlugin() {
+		addManifest("plugin|com.dabi.habitv|youtube|4.2.1-SNAPSHOT|jar|current.jar|digest|4.3\n"
+				+ "plugin|com.dabi.habitv|youtube|4.3.9-SNAPSHOT|jar|other.jar|digest|4.30");
+		final ArtifactVersion version = FindArtifactUtils.findLastVersionUrl(GROUP_ID, ARTIFACT_ID,
+				"4.3.3-SNAPSHOT", true, "jar");
+		assertNotNull(version);
+		assertTrue(version.getUrl().endsWith("/current.jar"));
+		assertEquals("4.2.1-SNAPSHOT", version.getVersion());
+	}
+
+	@Test
+	public void incompatibleBuildCannotReturnThroughDirectoryListing() {
+		addManifest("plugin|com.dabi.habitv|youtube|4.1.0-SNAPSHOT|jar|wrong.jar|digest|4.3");
+		addVersionListing();
+		addSnapshotMetadata();
+		assertNull(FindArtifactUtils.findLastVersionUrl(GROUP_ID, ARTIFACT_ID, SNAPSHOT_VERSION, true, "jar"));
+	}
+
+	@Test
+	public void legacyManifestRequiresExactMinorVersion() {
+		addManifest("plugin|com.dabi.habitv|youtube|4.30.0|jar|wrong.jar|digest");
+		assertNull(FindArtifactUtils.findLastVersionUrl(GROUP_ID, ARTIFACT_ID, "4.3.3", true, "jar"));
+	}
+
+	@Test
+	public void explicitBuildLineDoesNotEnableSnapshots() {
+		addManifest("plugin|com.dabi.habitv|youtube|4.2.1-SNAPSHOT|jar|current.jar|digest|4.3");
+		assertNull(FindArtifactUtils.findLastVersionUrl(GROUP_ID, ARTIFACT_ID, "4.3.3", false, "jar"));
 	}
 
 	@Test
@@ -173,6 +202,35 @@ public class FindArtifactUtilsTest {
 		final String metadata = buildMetadata();
 		final String snapshotValue = FindArtifactUtils.extractSnapshotValueFromMetadata(metadata, "jar");
 		assertEquals(TIMESTAMPED_VALUE, snapshotValue);
+	}
+
+	@Test
+	public void legacyManifestSeparatesMinorVersionsWithSharedDigits() {
+		addManifest("plugin|com.dabi.habitv|youtube|4.1.9|jar|one.jar|digest\n"
+				+ "plugin|com.dabi.habitv|youtube|4.10.0|jar|ten.jar|digest\n"
+				+ "plugin|com.dabi.habitv|youtube|4.2.9|jar|two.jar|digest\n"
+				+ "plugin|com.dabi.habitv|youtube|4.20.0|jar|twenty.jar|digest");
+		assertExactMinorSelection();
+	}
+
+	@Test
+	public void directoryListingSeparatesMinorVersionsWithSharedDigits() {
+		String base = "/repository/com/dabi/habitv/youtube/";
+		StringBuilder listing = new StringBuilder();
+		for (String version : new String[] {"4.1.9", "4.10.0", "4.2.9", "4.20.0"}) {
+			listing.append("<a href='").append(version).append("/'>").append(version).append("/</a>");
+			responses.put(base + version, "<a href='youtube-" + version + ".jar'>plugin</a>");
+		}
+		responses.put(base, listing.toString());
+		assertExactMinorSelection();
+	}
+
+	private void assertExactMinorSelection() {
+		for (String version : new String[] {"4.1.9", "4.10.0", "4.2.9", "4.20.0"}) {
+			ArtifactVersion selected = FindArtifactUtils.findLastVersionUrl(GROUP_ID, ARTIFACT_ID, version, true, "jar");
+			assertNotNull(version, selected);
+			assertEquals(version, selected.getVersion());
+		}
 	}
 
 	private void addManifest(final String line) {

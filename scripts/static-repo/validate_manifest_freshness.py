@@ -9,6 +9,8 @@ import os
 from pathlib import Path
 import re
 import sys
+import xml.etree.ElementTree as ET
+import zipfile
 
 
 BUILD_ID_PATTERN = re.compile(r"-(\d{8}\.\d{6}-\d+)(?:-all)?\.jar$")
@@ -56,6 +58,33 @@ def newest_jar_in_directory(version_dir):
     return max(jars, key=build_sort_key)
 
 
+def framework_line(path, artifact_id, *, entry=None):
+    pom = "META-INF/maven/com.dabi.habitv/{}/pom.xml".format(artifact_id)
+    if not zipfile.is_zipfile(path):
+        return None
+    with zipfile.ZipFile(path) as jar:
+        if pom not in jar.namelist():
+            if entry is not None and any(re.fullmatch(
+                    r"META-INF/maven/com[.]dabi[.]habitv/[^/]+/pom[.]xml", name
+            ) for name in jar.namelist()):
+                raise ValueError("Plugin descriptor does not match the manifest")
+            return None
+        project = ET.fromstring(jar.read(pom))
+    parent = project.find("{*}parent")
+    if entry is not None:
+        # Maven inherits group and version independently from the parent.
+        group = project.findtext("{*}groupId") or project.findtext("{*}parent/{*}groupId")
+        version = project.findtext("{*}version") or project.findtext("{*}parent/{*}version")
+        if (group != entry["groupId"] or group != "com.dabi.habitv"
+                or project.findtext("{*}artifactId") != artifact_id
+                or version != entry["version"] or entry["packaging"] != "jar"):
+            raise ValueError("Plugin coordinates do not match the manifest")
+    if parent is None or parent.findtext("{*}groupId") != "com.dabi.habitv":
+        return None
+    match = re.match(r"^(\d+\.\d+)\.", parent.findtext("{*}version") or "")
+    return match.group(1) if match else None
+
+
 def parse_manifest_line(line):
     """Parse fields before validating the file and its required checksum."""
     parts = line.split("|")
@@ -80,6 +109,7 @@ def parse_manifest_line(line):
         "packaging": packaging,
         "relativeUrl": relative_url,
         "checksum": checksum,
+        "frameworkLine": parts[7] if len(parts) > 7 else None,
     }
 
 
@@ -166,6 +196,27 @@ def validate_manifest_entries(repository_root, entries, errors):
         check_checksum(target_path, entry, errors)
         if entry["type"] != "plugin":
             continue
+
+        try:
+            expected = framework_line(target_path, entry["artifactId"], entry=entry)
+        except ValueError:
+            fail(errors, "Unverified plugin identity on manifest line {}".format(entry["line"]))
+            continue
+        except (OSError, zipfile.BadZipFile, ET.ParseError):
+            fail(errors, "Unreadable plugin descriptor on manifest line {}".format(entry["line"]))
+            continue
+        # Older manifests use the plugin version when no framework line is set.
+        declared = entry["frameworkLine"]
+        if declared is not None and not expected:
+            fail(errors, "Unverified plugin framework on manifest line {}".format(entry["line"]))
+            continue
+        if expected and declared is None:
+            version = entry["version"]
+            if version == expected or version.startswith((expected + ".", expected + "-")):
+                declared = expected
+        if expected and declared != expected:
+            fail(errors, "Framework line mismatch on manifest line {} (expected {})".format(
+                entry["line"], expected))
 
         version_dir = os.path.dirname(target_path)
         manifest_jar = os.path.basename(target_path)

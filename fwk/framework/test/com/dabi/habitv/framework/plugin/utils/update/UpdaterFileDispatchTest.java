@@ -53,7 +53,6 @@ public class UpdaterFileDispatchTest {
 		server = new LocalTestHttpServer(responses);
 		System.setProperty(FrameworkConf.UPDATE_URL_PROPERTY,
 				"http://127.0.0.1:" + server.getPort() + "/repository/");
-		FindArtifactUtils.clearManifestCache();
 	}
 
 	@After
@@ -63,7 +62,6 @@ public class UpdaterFileDispatchTest {
 		} else {
 			System.setProperty(FrameworkConf.UPDATE_URL_PROPERTY, previousUpdateUrl);
 		}
-		FindArtifactUtils.clearManifestCache();
 		if (server != null) {
 			server.stop();
 		}

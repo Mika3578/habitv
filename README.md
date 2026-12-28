@@ -14,7 +14,7 @@ Full table: [`docs/development.md`](docs/development.md).
 
 The Maven reactor and console path are the working baseline. Many
 provider sites have changed. Runtime updates use HTTPS
-[habitv-repo](https://mika3578.github.io/habitv-repo/repository/).
+[habitv-repo](https://mika3578.github.io/habitv-repo/runtime/4.3/).
 
 ## Pausing downloads
 

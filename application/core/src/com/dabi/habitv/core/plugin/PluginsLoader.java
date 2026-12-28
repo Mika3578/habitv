@@ -2,15 +2,16 @@ package com.dabi.habitv.core.plugin;
 
 import java.io.File;
 import java.io.IOException;
-import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.Enumeration;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Set;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
@@ -18,8 +19,11 @@ import org.apache.log4j.Logger;
 
 import com.dabi.habitv.api.plugin.api.PluginBaseInterface;
 import com.dabi.habitv.api.plugin.api.PluginClassLoaderInterface;
+import com.dabi.habitv.framework.plugin.utils.AlphanumComparator;
 
-class PluginsLoader {
+class PluginsLoader implements AutoCloseable {
+
+	private final List<URLClassLoader> activeLoaders = new ArrayList<>();
 
 	private static final Logger LOG = Logger.getLogger(PluginsLoader.class);
 
@@ -31,134 +35,107 @@ class PluginsLoader {
 
 	private final List<File> files;
 
-	private final List<Plugin> classPlugins;
-
 	private final List<String> loadFailures;
 
-	@SuppressWarnings("unchecked")
 	PluginsLoader(final File[] files) {
-		this.files = (List<File>) (files == null ? Collections.emptyList()
-				: Arrays.asList(files));
-		this.classPlugins = new LinkedList<>();
+		this.files = files == null ? new ArrayList<>() : new ArrayList<>(Arrays.asList(files));
+		// Try canonical names first so failed installs still have a versioned fallback.
+		this.files.sort(Comparator.comparing((File file) -> PluginJarNames.isVersioned(file))
+				.thenComparing(File::getName, AlphanumComparator.INSTANCE.reversed()));
 		this.loadFailures = new ArrayList<>();
 	}
 
 	List<PluginBaseInterface> loadAllPlugins() {
 
-		this.initializeLoader();
-
-		final List<PluginBaseInterface> tmpPlugins = new ArrayList<>(
-				this.classPlugins.size());
-		for (final Plugin plugin : this.classPlugins) {
-			final String pluginClassName = plugin.getClassPluginProvider().getName();
-			try {
-				final PluginBaseInterface pluginProviderInterface = plugin
-						.getClassPluginProvider().newInstance();
-				if (PluginClassLoaderInterface.class
-						.isInstance(pluginProviderInterface)) {
-					((PluginClassLoaderInterface) pluginProviderInterface)
-							.setClassLoader(plugin.getClassLoaders());
-				}
-				tmpPlugins.add(pluginProviderInterface);
-			} catch (InstantiationException | IllegalAccessException e) {
-				recordFailure("Failed to instantiate plugin class " + pluginClassName, e);
+		final List<PluginBaseInterface> tmpPlugins = new ArrayList<>();
+		final Set<File> loaded = new HashSet<>();
+		for (final File file : files) {
+			final File canonical = PluginJarNames.canonicalFile(file);
+			if (loaded.contains(canonical)) {
+				continue;
 			}
-		}
-
-		logAggregatedFailures();
-		return tmpPlugins;
-	}
-
-	private void initializeLoader() {
-
-		// Pour eviter le double chargement des plugins
-		if (this.classPlugins.size() != 0) {
-			return;
-		}
-
-		for (final File file : this.files) {
 			if (!file.exists()) {
 				final String message = "Plugin path missing, skipping: " + file.getAbsolutePath();
 				LOG.warn(message);
 				loadFailures.add(message);
 				continue;
 			}
+			if (loadPluginJar(file, tmpPlugins)) {
+				loaded.add(canonical);
+			}
+		}
+		logAggregatedFailures();
+		return tmpPlugins;
+	}
 
-			// recherche tous les plugins dans le fichier
-			findAllPlugins(file);
+	private void instantiate(final List<Plugin> candidates, final List<PluginBaseInterface> tmpPlugins) {
+		for (final Plugin plugin : candidates) {
+			final String pluginClassName = plugin.getClassPluginProvider().getName();
+			try {
+				final PluginBaseInterface pluginProviderInterface = plugin
+						.getClassPluginProvider().getDeclaredConstructor().newInstance();
+				if (PluginClassLoaderInterface.class
+						.isInstance(pluginProviderInterface)) {
+					((PluginClassLoaderInterface) pluginProviderInterface)
+							.setClassLoader(plugin.getClassLoaders());
+				}
+				tmpPlugins.add(pluginProviderInterface);
+			} catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+				recordFailure("Failed to instantiate plugin class " + pluginClassName, e);
+			}
 		}
 
 	}
 
-	private void findAllPlugins(final File file) {
+	private boolean loadPluginJar(File file, List<PluginBaseInterface> plugins) {
 		if (!file.getName().endsWith(JAR_EXTENSION)) {
-			return;
+			return false;
 		}
-		// Pour la comparaison de chaines
-		String tmp = "";
-		// Pour le contenu de l'archive jar
-		Enumeration<JarEntry> enumeration;
-		// Pour déterminer quels sont les interfaces implémentées
-		Class<PluginBaseInterface> tmpClass = null;
-
-		final URL url;
-		try {
-			url = getFileUrl(file);
-		} catch (final MalformedURLException e) {
-			recordFailure("Invalid plugin JAR URL for " + file.getAbsolutePath(), e);
-			return;
-		}
-		// On créer un nouveau URLClassLoader pour charger le jar qui se
-		// trouve ne dehors du CLASSPATH
-		try (URLClassLoader loader = new URLClassLoader(new URL[] { url }, this.getClass().getClassLoader())) {
-			// On charge le jar en mémoire
-			try (final JarFile jar = new JarFile(file.getAbsolutePath())) {
-
-				// On récupére le contenu du jar
-				enumeration = jar.entries();
-
-				while (enumeration.hasMoreElements()) {
-
-					final JarEntry nextElement = enumeration.nextElement();
-					tmp = nextElement.toString();
-
-					// On vérifie que le fichier courant est un .class (et
-					// pas
-					// un
-					// fichier d'informations du jar )
-					if (tmp.length() > CLASS_EXTENSION_SIZE
-							&& tmp.substring(
-									tmp.length() - CLASS_EXTENSION_SIZE)
-									.compareTo(CLASS_EXTENSION) == 0) {
-						tmpClass = getClass(
-								tmp.substring(0,
-										tmp.length() - CLASS_EXTENSION_SIZE)
-										.replaceAll("/", "."), loader);
-						if (tmpClass == null) {
-							continue;
-						}
-						final List<Class<?>> interfaces = getInterfaces(tmpClass);
-						for (final Class<?> interfaceClass : interfaces) {
-							// Une classe ne doit pas appartenir à deux
-							// catégories
-							// de plugins différents.
-							// Si tel est le cas on ne la place que dans la
-							// catégorie de la première interface correct
-							// trouvée
-							if (isPlugin(interfaceClass)) {
-								this.classPlugins.add(new Plugin(tmpClass,
-										loader));
-							}
-						}
-
+		try (JarFile jar = new JarFile(file)) {
+			URLClassLoader loader = new URLClassLoader(new URL[] { file.toURI().toURL() }, getClass().getClassLoader());
+			boolean active = false;
+			try {
+				List<Plugin> candidates = new ArrayList<>();
+				Enumeration<JarEntry> entries = jar.entries();
+				while (entries.hasMoreElements()) {
+					String name = entries.nextElement().getName();
+					if (!name.endsWith(CLASS_EXTENSION) || name.length() <= CLASS_EXTENSION_SIZE) {
+						continue;
+					}
+					String className = name.substring(0, name.length() - CLASS_EXTENSION_SIZE).replace('/', '.');
+					Class<PluginBaseInterface> type = getClass(className, loader);
+					if (type != null && getInterfaces(type).stream().anyMatch(this::isPlugin)) {
+						candidates.add(new Plugin(type, loader));
 					}
 				}
-			} catch (final IOException e) {
-				recordFailure("Failed to read plugin JAR " + file.getAbsolutePath(), e);
+				int before = plugins.size();
+				instantiate(candidates, plugins);
+				active = plugins.size() > before;
+				if (active) {
+					activeLoaders.add(loader);
+				}
+				return active;
+			} finally {
+				if (!active) {
+					loader.close();
+				}
 			}
-		} catch (final IOException e) {
-			recordFailure("Failed to open plugin JAR " + file.getAbsolutePath(), e);
+		} catch (IOException e) {
+			recordFailure("Failed to load plugin JAR " + file.getName(), e);
+			return false;
 		}
+	}
+
+	@Override
+	public void close() {
+		for (URLClassLoader loader : activeLoaders) {
+			try {
+				loader.close();
+			} catch (IOException e) {
+				LOG.warn("Could not close plugin class loader", e);
+			}
+		}
+		activeLoaders.clear();
 	}
 
 	private boolean isPlugin(final Class<?> clazz) {
@@ -202,10 +179,6 @@ class PluginsLoader {
 			LOG.warn("Skipping unloadable class " + tmp + " while loading plugins", e);
 			return null;
 		}
-	}
-
-	private static URL getFileUrl(final File file) throws MalformedURLException {
-		return file.toURI().toURL();
 	}
 
 	private void recordFailure(final String message, final Throwable cause) {

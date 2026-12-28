@@ -42,7 +42,7 @@ are remediated.
 | `youtube-key-hardcoded` | Hardcoded YouTube Data API key in `plugins/youtube` | ✅ Mitigated (PR #29 merged) |
 | `legacy-maven-repo` | Legacy plain-HTTP `dabiboo.free.fr` Maven repository | ✅ Active wiring removed (PR #36 merged) |
 | `ftp-deploy` | FTP deployment with embedded credentials | 🟠 Migration planned (`legacy-url-migration`) |
-| `legacy-update-pull` | Runtime plugin updater URL | ✅ Default is HTTPS `https://mika3578.github.io/habitv-repo/repository/` (`FrameworkConf.UPDATE_URL`). Disable with `-Dhabitv.update.enabled=false`. |
+| `legacy-update-pull` | Runtime plugin updater URL | ✅ Default is HTTPS `https://mika3578.github.io/habitv-repo/runtime/4.3/` (`FrameworkConf.UPDATE_URL`). Disable with `-Dhabitv.update.enabled=false`. |
 | — | Mail test accounts | Use disposable, explicitly configured test accounts. Rotate any credentials from earlier revisions. |
 | — | Console sample configuration | Sample export commands were removed. Remove all legacy export commands before using an older copy. They can delete downloads, run local scripts and transfer files. Rotate any credentials that were active. |
 

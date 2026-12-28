@@ -94,6 +94,28 @@ public class UpdateManagerPathIntegrationTest {
 	}
 
 	@Test
+	public void unavailableReplacementPreservesLocalPluginsAndOtherFiles() throws Exception {
+		responses.put("/repository/plugins.txt", "tf1plus\n");
+		final Path root = temporaryFolder.newFolder("plugins").toPath();
+		final Path legacy = Files.writeString(root.resolve("wat.jar"), "legacy");
+		final Path custom = Files.writeString(root.resolve("local-1.0.jar"), "custom");
+		final Path notes = Files.writeString(root.resolve("notes.txt"), "keep");
+		final List<String> checked = new ArrayList<>();
+		final UpdateManager manager = new UpdateManager(root.toString(), false);
+		manager.getUpdatePublisher().attach(event -> {
+			if (event.getState() == UpdatePluginStateEnum.CHECKING) {
+				checked.add(event.getPlugin());
+			}
+		});
+		manager.process();
+		assertEquals(List.of("tf1plus"), checked);
+		assertFalse(Files.exists(root.resolve("tf1plus.jar")));
+		assertEquals("legacy", Files.readString(legacy));
+		assertEquals("custom", Files.readString(custom));
+		assertEquals("keep", Files.readString(notes));
+	}
+
+	@Test
 	public void malformedThenValidPluginEntriesSkipTraversalAndContinue() throws Exception {
 		responses.put("/repository/plugins.txt", "../escape\narte\n");
 		final File pluginDir = temporaryFolder.newFolder("plugins");
@@ -125,6 +147,152 @@ public class UpdateManagerPathIntegrationTest {
 		assertTrue(Files.exists(outsideMarker));
 		assertEquals("untouched", new String(Files.readAllBytes(outsideMarker), StandardCharsets.UTF_8));
 		assertFalse(Files.exists(pluginDir.toPath().resolve("escape.jar")));
+	}
+
+	@Test
+	public void newerVersionedPluginIsNotShadowedByOlderCanonicalDownload() throws Exception {
+		checkVersionedPlugin("youtube-4.1.10-SNAPSHOT.jar", "4.1.10-SNAPSHOT", false);
+	}
+
+	@Test
+	public void newerTimestampedPluginIsNotShadowedByOlderCanonicalDownload() throws Exception {
+		checkVersionedPlugin("youtube-4.1.10-20260101.100000-1.jar", "4.1.10-SNAPSHOT", false);
+	}
+
+	@Test
+	public void olderVersionedPluginCanStillBeUpdated() throws Exception {
+		checkVersionedPlugin("youtube-4.1.8-SNAPSHOT.jar", "4.1.8-SNAPSHOT", true);
+	}
+
+	@Test
+	public void replacementDoesNotShadowWorkingFallbackOfBrokenCanonicalPlugin() throws Exception {
+		checkVersionedPlugin("youtube-4.1.10.jar", "4.1.10", false, true);
+	}
+
+	private void checkVersionedPlugin(String name, String version, boolean expected) throws Exception {
+		checkVersionedPlugin(name, version, expected, false);
+	}
+
+	private static void writePluginManifest(Path target, String version) throws IOException {
+		var manifest = new java.util.jar.Manifest();
+		manifest.getMainAttributes().putValue("Manifest-Version", "1.0");
+		manifest.getMainAttributes().putValue("Implementation-Version", version);
+		try (var jar = new java.util.jar.JarOutputStream(Files.newOutputStream(target), manifest)) {
+			jar.finish();
+		}
+	}
+
+	private void checkVersionedPlugin(String name, String version, boolean expected, boolean brokenCanonical)
+			throws Exception {
+		Path root = temporaryFolder.newFolder("plugins").toPath();
+		writePluginManifest(root.resolve(name), version);
+		Path canonical = root.resolve("youtube.jar");
+		if (brokenCanonical) {
+			writePluginManifest(canonical, "4.1.8");
+		}
+		byte[] previous = brokenCanonical ? Files.readAllBytes(canonical) : null;
+		byte[] original = Files.readAllBytes(root.resolve(name));
+		Files.writeString(root.resolve("youtube-9.0.0.jar"), "broken");
+		offerYoutubeUpdate(root);
+		assertEquals(expected || brokenCanonical, Files.exists(canonical));
+		if (brokenCanonical) {
+			org.junit.Assert.assertArrayEquals(previous, Files.readAllBytes(canonical));
+		}
+		org.junit.Assert.assertArrayEquals(original, Files.readAllBytes(root.resolve(name)));
+		if (expected) {
+			assertEquals("verified", Files.readString(canonical));
+		}
+	}
+
+	@Test
+	public void versionedSymlinkIsNotShadowedByCanonicalDownload() throws Exception {
+		Path root = temporaryFolder.newFolder("plugins").toPath();
+		Path target = temporaryFolder.newFile("external.jar").toPath();
+		writePluginManifest(target, "4.1.10");
+		byte[] original = Files.readAllBytes(target);
+		Path link = root.resolve("youtube-4.1.10.jar");
+		try {
+			Files.createSymbolicLink(link, target.toAbsolutePath());
+		} catch (java.nio.file.FileSystemException e) {
+			if (!File.separator.equals("\\")) {
+				throw e;
+			}
+			org.junit.Assume.assumeNoException("Windows requires permission to create symbolic links", e);
+		}
+		offerYoutubeUpdate(root);
+		assertFalse(Files.exists(root.resolve("youtube.jar")));
+		assertTrue(Files.isSymbolicLink(link));
+		org.junit.Assert.assertArrayEquals(original, Files.readAllBytes(target));
+	}
+
+	@Test
+	public void versionedPluginWithUnknownVersionIsNotShadowed() throws Exception {
+		checkVersionedPlugin("youtube-4.1.10.jar", "", false);
+	}
+
+	@Test
+	public void canonicalPluginWithUnknownVersionIsPreserved() throws Exception {
+		Path root = temporaryFolder.newFolder("plugins").toPath();
+		Path current = root.resolve("youtube.jar");
+		writePluginManifest(current, "");
+		byte[] original = Files.readAllBytes(current);
+		offerYoutubeUpdate(root);
+		org.junit.Assert.assertArrayEquals(original, Files.readAllBytes(current));
+	}
+
+	@Test
+	public void canonicalPluginWithoutManifestIsPreserved() throws Exception {
+		Path root = temporaryFolder.newFolder("plugins").toPath();
+		Path current = root.resolve("youtube.jar");
+		try (var jar = new java.util.jar.JarOutputStream(Files.newOutputStream(current))) {
+			jar.putNextEntry(new java.util.jar.JarEntry("resource.txt"));
+		}
+		byte[] original = Files.readAllBytes(current);
+		offerYoutubeUpdate(root);
+		org.junit.Assert.assertArrayEquals(original, Files.readAllBytes(current));
+	}
+
+	@Test
+	public void canonicalPluginWithLateManifestCanBeUpgraded() throws Exception {
+		Path root = temporaryFolder.newFolder("plugins").toPath();
+		Path current = root.resolve("youtube.jar");
+		writeLateManifest(current, "4.1.8");
+		offerYoutubeUpdate(root);
+		org.junit.Assert.assertArrayEquals("verified".getBytes(StandardCharsets.UTF_8), Files.readAllBytes(current));
+	}
+
+	@Test
+	public void canonicalPluginWithNewerLateManifestIsPreserved() throws Exception {
+		Path root = temporaryFolder.newFolder("plugins").toPath();
+		Path current = root.resolve("youtube.jar");
+		writeLateManifest(current, "4.1.10");
+		byte[] original = Files.readAllBytes(current);
+		offerYoutubeUpdate(root);
+		org.junit.Assert.assertArrayEquals(original, Files.readAllBytes(current));
+	}
+
+	private static void writeLateManifest(Path target, String version) throws IOException {
+		try (var jar = new java.util.jar.JarOutputStream(Files.newOutputStream(target))) {
+			jar.putNextEntry(new java.util.jar.JarEntry("resource.txt"));
+			jar.closeEntry();
+			jar.putNextEntry(new java.util.jar.JarEntry(java.util.jar.JarFile.MANIFEST_NAME));
+			var manifest = new java.util.jar.Manifest();
+			manifest.getMainAttributes().putValue("Manifest-Version", "1.0");
+			manifest.getMainAttributes().putValue("Implementation-Version", version);
+			manifest.write(jar);
+			jar.closeEntry();
+		}
+	}
+
+	private void offerYoutubeUpdate(Path root) throws Exception {
+		String payload = "verified";
+		String hash = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+				.digest(payload.getBytes(StandardCharsets.UTF_8)));
+		responses.put("/repository/plugins.txt", "youtube\n");
+		responses.put("/repository/habitv-update-manifest.properties",
+				"plugin|com.dabi.habitv|youtube|4.1.9-SNAPSHOT|jar|offer.jar|sha256:" + hash + "|4.3\n");
+		responses.put("/repository/offer.jar", payload);
+		new UpdateManager(root.toString(), true).process();
 	}
 
 	private static void restoreProperty(final String key, final String previousValue) {

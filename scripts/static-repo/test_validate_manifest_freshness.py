@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -52,6 +53,66 @@ class ValidateManifestFreshnessTest(unittest.TestCase):
         self.last_stderr = completed.stderr.decode("utf-8", errors="replace")
         return completed.returncode
 
+    def test_manifest_coordinates_match_packaged_plugin(self):
+        path = os.path.join(self.temp_dir, "sample.jar")
+        for version in ("4.1.1", None):
+            with zipfile.ZipFile(path, "w") as jar:
+                jar.writestr(
+                    "META-INF/maven/com.dabi.habitv/sample/pom.xml",
+                    '<project xmlns="http://maven.apache.org/POM/4.0.0"><parent>'
+                    '<groupId>com.dabi.habitv</groupId><version>4.3.0</version>'
+                    '</parent><artifactId>sample</artifactId>'
+                    + ("<version>4.1.1</version>" if version else "") + "</project>",
+                )
+            with open(path, "rb") as handle:
+                digest = hashlib.sha256(handle.read()).hexdigest()
+            fields = ["plugin", "com.dabi.habitv", "sample", version or "4.3.0",
+                      "jar", "sample.jar", digest, "4.3"]
+            self.write_manifest(["|".join(fields)])
+            self.assertEqual(0, self.run_validator())
+            for index, value in ((1, "other"), (3, "9.9.9"), (4, "zip")):
+                with self.subTest(version=version, field=index):
+                    changed = fields.copy()
+                    changed[index] = value
+                    self.write_manifest(["|".join(changed)])
+                    self.assertNotEqual(0, self.run_validator())
+                    self.assertIn("Unverified plugin", self.last_stderr)
+
+    def write_plugin_manifest_line(self, version):
+        relative = "sample-4.1.1.jar"
+        path = os.path.join(self.temp_dir, relative)
+        with zipfile.ZipFile(path, "w") as jar:
+            jar.writestr(
+                "META-INF/maven/com.dabi.habitv/sample/pom.xml",
+                "<project><parent><groupId>com.dabi.habitv</groupId>"
+                "<version>4.3.0-SNAPSHOT</version></parent><artifactId>sample</artifactId>"
+                "<version>" + version + "</version></project>",
+            )
+        with open(path, "rb") as handle:
+            digest = hashlib.sha256(handle.read()).hexdigest()
+        return "plugin|com.dabi.habitv|sample|" + version + "|jar|" + relative + "|" + digest
+
+    def test_check_framework_against_packaged_parent(self):
+        line = self.write_plugin_manifest_line("4.1.1")
+        for suffix in ("", "|4.1", "|4.4", "| 4.3"):
+            with self.subTest(suffix=suffix):
+                self.write_manifest([line + suffix])
+                self.assertNotEqual(0, self.run_validator())
+                self.assertIn("Framework line mismatch", self.last_stderr)
+        prefix, digest = line.rsplit("|", 1)
+        self.write_manifest([prefix + "|SHA256: " + digest.upper() + "|4.3"])
+        self.assertEqual(0, self.run_validator())
+        for suffix in ("", "|4.3"):
+            self.write_manifest([line.replace("|sample|", "|other|") + suffix])
+            self.assertNotEqual(0, self.run_validator())
+            self.assertIn("Unverified plugin", self.last_stderr)
+        same_line = self.write_plugin_manifest_line("4.3-SNAPSHOT")
+        self.write_manifest([same_line])
+        self.assertEqual(0, self.run_validator())
+        self.write_manifest([same_line + "|"])
+        self.assertNotEqual(0, self.run_validator())
+        self.assertIn("Framework line mismatch", self.last_stderr)
+
     def test_accepts_newest_snapshot_jar(self):
         self.write_jar(
             "com/dabi/habitv/sample/4.1.0-SNAPSHOT/sample-4.1.0-20260519.221134-1.jar"
@@ -70,7 +131,7 @@ class ValidateManifestFreshnessTest(unittest.TestCase):
         )
         self.assertEqual(0, self.run_validator())
 
-    def test_accepts_prefixed_checksum_and_framework_line(self):
+    def test_rejects_explicit_framework_without_descriptor(self):
         self.write_jar(
             "com/dabi/habitv/sample/4.1.0-SNAPSHOT/sample-4.1.0-20260530.144853-2.jar"
         )
@@ -82,7 +143,8 @@ class ValidateManifestFreshnessTest(unittest.TestCase):
                 + hashlib.sha256(b"jar").hexdigest().upper() + "|4.3",
             ]
         )
-        self.assertEqual(0, self.run_validator())
+        self.assertNotEqual(0, self.run_validator())
+        self.assertIn("Unverified plugin", self.last_stderr)
 
     def test_rejects_missing_or_invalid_checksums_for_plugins_and_tools(self):
         for kind, extension in (("plugin", "jar"), ("tool", "zip")):
