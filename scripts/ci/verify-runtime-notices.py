@@ -1,6 +1,7 @@
 """Verify bundled notice bytes for the shaded JARs after a clean reactor build."""
 
 import argparse
+from hashlib import sha256
 import os
 import re
 from pathlib import Path
@@ -9,6 +10,15 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[2]
 PREFIX = "META-INF/third-party/"
 DOCUMENT = re.compile(r"(license|licence|notice|copyright|copying|third.party)", re.I)
+
+
+# Upstream tag 4.1.3, commit ba851e96f522abfdd38bd92179c1877aaad716ba.
+SUPPLEMENTAL = {
+    "com/sun/istack/istack-commons-runtime/4.1.3": {
+        "LICENSE.md": "525447f3da8d1e96f48760714de8b27fbc5c5452b5283c9d74dfde810d95f30a",
+        "NOTICE.md": "47c2e638db178ecd17f586cc2ec464f4c886b2354b619b839d6b80d4ed0a1807",
+    },
+}
 
 
 def verify(module, pattern, repository, root=ROOT):
@@ -27,11 +37,14 @@ def verify(module, pattern, repository, root=ROOT):
         with ZipFile(dependency) as source:
             names = [name for name in source.namelist()
                      if DOCUMENT.search(name) and not name.endswith(("/", ".class"))]
-            if not names:
+            extra = SUPPLEMENTAL.get(relative, {})
+            for name, digest in extra.items():
+                expected[f"{PREFIX}{relative}/{name}"] = digest
+            if not names and not extra:
                 uncovered.append(dependency.name)
             for name in names:
                 path = f"{PREFIX}{relative}/{name}"
-                data = source.read(name)
+                data = sha256(source.read(name)).hexdigest()
                 if expected.setdefault(path, data) != data:
                     raise ValueError(f"Conflicting source documents at {path}")
     if not expected:
@@ -42,7 +55,7 @@ def verify(module, pattern, repository, root=ROOT):
         if actual != expected.keys():
             raise ValueError(f"{module} missing or stale notices: {sorted(actual ^ expected.keys())}")
         for path, data in expected.items():
-            if output.read(path) != data:
+            if sha256(output.read(path)).hexdigest() != data:
                 raise ValueError(f"{module} changed document: {path}")
     print(f"{module}: verified {len(expected)} documents")
     for name in sorted(uncovered):
