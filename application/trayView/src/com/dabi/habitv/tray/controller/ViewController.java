@@ -17,6 +17,8 @@ import org.apache.log4j.Logger;
 
 import javafx.application.Platform;
 import javafx.event.EventHandler;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonType;
 import javafx.stage.Stage;
 import javafx.stage.WindowEvent;
 
@@ -134,11 +136,13 @@ public class ViewController implements CoreSubscriber {
 					event.getEpisode(), EpisodeStateEnum.TO_DOWNLOAD, "", null);
 			break;
 		case TO_EXPORT:
-
+			getManager().getProgressionModel().updateActionProgress(
+					event.getEpisode(), event.getState(), "", null);
 			break;
+		case DISCARDED:
 		case STOPPED:
 			getManager().getProgressionModel().updateActionProgress(
-					event.getEpisode(), EpisodeStateEnum.STOPPED, "", null);
+					event.getEpisode(), event.getState(), event.getOperation(), null);
 			break;
 		case TO_MANY_FAILED:
 			getManager().getProgressionModel().updateActionProgress(
@@ -184,7 +188,18 @@ public class ViewController implements CoreSubscriber {
 	}
 
 	public void reDoExport() {
-		getManager().reDoExport();
+		runQueueAction(() -> getManager().reDoExport());
+	}
+
+	private void runQueueAction(Runnable action) {
+		com.dabi.habitv.tray.utils.FxBackgroundRunner.enqueueAction(() -> {
+			try {
+				action.run();
+			} catch (Exception e) {
+				LOG.error("Queue action failed", e);
+				Platform.runLater(() -> Popin.error(e.getMessage()));
+			}
+		});
 	}
 
 	public boolean hasExportToResume() {
@@ -294,12 +309,17 @@ public class ViewController implements CoreSubscriber {
 	}
 
 	public void setDownloaded(EpisodeDTO episode) {
-		try {
-			getManager().setDownloaded(episode);
-		} catch (Exception e) {
-			LOG.error("", e);
-			Popin.error(e.getMessage());
+		final Alert dialog = new Alert(Alert.AlertType.CONFIRMATION,
+				"Cet épisode sera marqué comme téléchargé. Tout transfert en cours sera annulé "
+				+ "et les fichiers de reprise seront supprimés. La vidéo terminée sera conservée.",
+				ButtonType.CANCEL, ButtonType.OK);
+		dialog.initOwner(primaryStage);
+		dialog.setTitle("Marquer comme téléchargé");
+		dialog.setHeaderText(episode.getName());
+		if (dialog.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) {
+			return;
 		}
+		runQueueAction(() -> getManager().setDownloaded(episode));
 	}
 
 	public void openIndex(CategoryDTO category) {
@@ -308,12 +328,7 @@ public class ViewController implements CoreSubscriber {
 	}
 
 	public void restart(EpisodeDTO episode, boolean exportOnly) {
-		try {
-			getManager().restart(episode, exportOnly);
-		} catch (Exception e) {
-			LOG.error("", e);
-			Popin.error(e.getMessage());
-		}
+		runQueueAction(() -> getManager().restart(episode, exportOnly));
 	}
 
 	public Collection<EpisodeDTO> findEpisodeByCategory(CategoryDTO category) {
@@ -323,15 +338,6 @@ public class ViewController implements CoreSubscriber {
 			LOG.error("", e);
 			Popin.error(e.getMessage());
 			return Collections.emptyList();
-		}
-	}
-
-	public void downloadEpisode(EpisodeDTO episode) {
-		try {
-			getManager().restart(episode, false);
-		} catch (Exception e) {
-			LOG.error("", e);
-			Popin.error(e.getMessage());
 		}
 	}
 
@@ -378,11 +384,6 @@ public class ViewController implements CoreSubscriber {
 	}
 
 	public void cancel(EpisodeDTO episode) {
-		try {
-			getManager().cancel(episode);
-		} catch (Exception e) {
-			LOG.error("", e);
-			Popin.error(e.getMessage());
-		}
+		runQueueAction(() -> getManager().cancel(episode));
 	}
 }

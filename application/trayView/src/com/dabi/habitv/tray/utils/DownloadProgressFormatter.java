@@ -27,6 +27,22 @@ public final class DownloadProgressFormatter {
 	private DownloadProgressFormatter() {
 	}
 
+	public static String pauseLabel(String info) {
+		if ("export-mismatch".equals(info)) {
+			return "En pause · Vérifier la destination et les étapes d’export avant de reprendre";
+		}
+		if ("unverified".equals(info)) {
+			return "Reprise indisponible · Supprimer puis relancer";
+		}
+		if (info != null && info.startsWith("fragments:")) {
+			return "En pause · " + info.substring(10) + " frag.";
+		}
+		if (info != null && info.startsWith("bytes:")) {
+			return "En pause · " + formatBytes(Long.valueOf(info.substring(6)));
+		}
+		return "restart".equals(info) ? "En pause · reprise à zéro" : "En pause";
+	}
+
 	public static String formatPercentage(final Double progressRatio) {
 		if (progressRatio == null) {
 			return null;
@@ -122,6 +138,15 @@ public final class DownloadProgressFormatter {
 			return stageLabel((DownloadStage) null);
 		}
 		final String detail = snapshot.getDetail();
+		if (snapshot.getStage() == DownloadStage.CANCELLED) {
+			return pauseLabel(detail);
+		}
+		if ("restart".equals(detail)) {
+			return "Reprise impossible, retour à zéro";
+		}
+		if (detail != null && detail.startsWith("resume:")) {
+			return "Reprise";
+		}
 		if ("Vidéo".equals(detail) || "Audio".equals(detail)) {
 			return detail;
 		}
@@ -157,6 +182,10 @@ public final class DownloadProgressFormatter {
 		}
 		final StringBuilder builder = new StringBuilder();
 		builder.append(cellStageLabel(snapshot));
+		if (snapshot.getDetail() != null && snapshot.getDetail().startsWith("resume:")
+				&& !"resume:0".equals(snapshot.getDetail())) {
+			builder.append("\nFragments conservés : ").append(snapshot.getDetail().substring(7));
+		}
 		if (snapshot.getProgressRatio() != null) {
 			builder.append('\n').append(formatPercentage(snapshot.getProgressRatio()));
 		}
@@ -185,8 +214,9 @@ public final class DownloadProgressFormatter {
 		}
 		final EpisodeStateEnum state = actionProgress.getState();
 		if (state == EpisodeStateEnum.DOWNLOAD_STARTING || state == EpisodeStateEnum.EXPORT_STARTING) {
-			if (actionProgress.getProcessHolder() != null) {
-				final DownloadProgressSnapshot fromProcess = actionProgress.getProcessHolder().getProgressSnapshot();
+			final var holder = actionProgress.getProcessHolder();
+			if (holder != null) {
+				final DownloadProgressSnapshot fromProcess = holder.getProgressSnapshot();
 				if (state == EpisodeStateEnum.EXPORT_STARTING) {
 					final String exportDetail = actionProgress.getInfo();
 					if (fromProcess != null && fromProcess.getProgressRatio() != null) {
@@ -201,7 +231,7 @@ public final class DownloadProgressFormatter {
 			}
 			return DownloadProgressSnapshot.indeterminate(DownloadStage.PREPARING, null);
 		}
-		if (state == EpisodeStateEnum.TO_DOWNLOAD) {
+		if (state == EpisodeStateEnum.TO_DOWNLOAD || state == EpisodeStateEnum.TO_EXPORT) {
 			return DownloadProgressSnapshot.indeterminate(DownloadStage.QUEUED, null);
 		}
 		if (state == EpisodeStateEnum.DOWNLOADED) {

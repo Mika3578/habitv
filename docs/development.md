@@ -25,7 +25,7 @@ Required `develop` checks are `validate-java21`,
 schedule or `workflow_dispatch`) are **diagnostic** (`continue-on-error`).
 JDKs below 21 cannot compile the reactor (`--release 21`).
 
-Prerequisites: JDK 21, Maven 3.6+, Git.
+Prerequisites: JDK 21, Maven 3.9+, Git.
 Default reactor includes Linux and Windows packaging modules.
 `build/static-repo-publisher` is profile-only.
 
@@ -42,9 +42,33 @@ Default Surefire excludes live `*PluginManagerTest` and
 `MessageReceiverTest`. Enable live provider tests only with
 `-Plive-provider-tests`.
 
+Mail tests skip connections unless a disposable test mailbox is configured.
+Set `HABITV_TEST_IMAP_HOST`, `HABITV_TEST_IMAP_USER` and
+`HABITV_TEST_IMAP_PASSWORD` for IMAP. For POP3 use `HABITV_TEST_POP3_HOST`,
+`HABITV_TEST_POP3_PORT`, `HABITV_TEST_POP3_USER` and `HABITV_TEST_POP3_PASSWORD`.
+Keep these values outside the repository. Use a DNS name matching the TLS
+certificate. Never use a personal inbox for these tests.
+The plugin listing check skips settings containing commas or equals signs
+because the category format uses these delimiters. Direct receiver checks
+still use the supplied values unchanged.
+
 Console fat JAR:
-`application/consoleView/target/consoleView-4.1.0-SNAPSHOT-all.jar`
+`application/consoleView/target/consoleView-*-SNAPSHOT-all.jar`
 (copy or rename to `habitv.jar` if you want the commands below).
+
+Console Docker image (headless, JRE 21). The image ships
+`configuration.xml` beside the JAR so local mode uses `/app` and
+`/app/plugins`. The image disables plugin JAR updates. Tool plugins can
+still check for binary updates. CI runs both commands without networking.
+The build context excludes local agent data and Git metadata.
+
+```bash
+docker build -t habitv-console .
+docker run --rm habitv-console -lp
+plugin_dir="$(mktemp -d)"
+docker build --target smoke-plugin --output "type=local,dest=$plugin_dir" .
+docker run --rm --network none -v "$plugin_dir:/app/plugins:ro" habitv-console -lp
+```
 
 Native installers (opt-in profiles):
 `mvn -B -ntp -P linux-jpackage package` or
@@ -182,6 +206,11 @@ https://docs.sourcery.ai/reviews/configure/ and
      `protect-develop`) before squash-merge.
 4. Squash-merge into `develop` when checks and review policy are satisfied.
 
+Merges to protected branches, ruleset imports, secrets, and security-sensitive
+Actions settings require explicit maintainer authorization. Agents can
+prepare Draft PRs and validate changes. See
+[`modernization.md`](modernization.md#agent-autonomy-boundaries).
+
 ## Editor (Cursor / VS Code)
 
 Shared workspace files live under `.vscode/` (`settings.json`,
@@ -218,12 +247,13 @@ names (see [git-workflow](../.agents/skills/git-workflow/SKILL.md)).
 | Layer | Role |
 |-------|------|
 | Cursor **User Rules** (global) | Context-economy habits shared across repos — not duplicated here |
-| [`AGENTS.md`](../AGENTS.md) | Short project constitution (Java 8, providers, routing) |
-| `.cursor/rules/*.mdc` | File-scoped conventions (Java, JavaFX, tests); thin always-on pointers |
+| [`AGENTS.md`](../AGENTS.md) | Project constitution (Java 21, architecture, handoff, routing) |
+| [`CLAUDE.md`](../CLAUDE.md) | Claude Code entry; contents are `@AGENTS.md` only |
+| `.cursor/rules/*.mdc` | Always-on `habitv-core.mdc` and `public-git-text.mdc`, plus scoped Java, JavaFX and test rules |
 | [`.agents/skills/`](../.agents/skills/) | On-demand procedures (PR, bug, modernization, git text, …) |
 | `.cursor/skills/*/SKILL.md` | Thin stubs that point at `.agents/skills/` (required by policy checks) |
 | `docs/` | Technical reference; URLs/tool flags belong here, not long source comments |
-| Tool adapters (`.continue/`, `.github/copilot-instructions.md`, `.cursor/CLOUD.md`) | Thin; point to `AGENTS.md` |
+| Tool adapters (`.github/copilot-instructions.md`, `.cursor/CLOUD.md`) | Thin; point to `AGENTS.md` |
 | `scripts/validate-agent-policy.*` + CI `agent-policy` | Deterministic policy layout checks |
 | `docs/github-rulesets/` | Branch protection payloads (hard enforcement) |
 
@@ -232,11 +262,12 @@ Pull request orchestration lives in
 (not in the always-loaded `AGENTS.md` body).
 Live snapshots: `scripts/pr-gh-snapshot.sh` / `.ps1`.
 
-**Other agents:** Claude Code, Gemini CLI, Jules, Junie, Cline, Roo, Windsurf,
-Devin, and similar tools should read root `AGENTS.md` when supported. Portable
-skills live under `.agents/skills/`. **Aider:** pass `AGENTS.md` explicitly
-(for example `aider --read AGENTS.md`) rather than maintaining a separate
-`.aider.conf.yml` in the repository.
+**Other agents:** Claude Code loads root `CLAUDE.md` (`@AGENTS.md` only). Codex /
+Gemini CLI / Jules / Junie / Cline / Roo / Windsurf / Devin and similar tools
+should read root `AGENTS.md` when supported. Portable skills live under
+`.agents/skills/`. **Aider:** pass `AGENTS.md` explicitly (for example
+`aider --read AGENTS.md`) rather than maintaining a separate `.aider.conf.yml`
+in the repository. Maintainer-local notes: `_local/` (gitignored; English).
 
 **Cursor Cloud Agents — branch prefix:** In the Cursor Dashboard, open
 [Cloud Agents defaults](https://cursor.com/dashboard/cloud-agents#my-defaults)

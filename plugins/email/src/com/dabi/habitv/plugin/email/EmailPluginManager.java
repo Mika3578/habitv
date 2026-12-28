@@ -42,10 +42,17 @@ public class EmailPluginManager extends BasePluginWithProxy implements PluginPro
 					episodes.add(episode);
 				}
 			} catch (Exception e) {
-				getLog().error("failed to convert message to episode : " + message, e);
+				getLog().warn("Could not convert a mail message to an episode", safeDiagnostic(e));
 			}
 		}
 		return episodes;
+	}
+
+	// Exception messages and nested causes can contain private mail data.
+	static Throwable safeDiagnostic(Exception error) {
+		var diagnostic = new Exception(error.getClass().getName());
+		diagnostic.setStackTrace(error.getStackTrace());
+		return diagnostic;
 	}
 
 	private EpisodeDTO buildEpisodeFromMessage(CategoryDTO category, Map<String, String> message) {

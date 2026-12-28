@@ -54,7 +54,9 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.CheckBoxTreeItem;
 import javafx.scene.control.ChoiceBox;
@@ -132,8 +134,6 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 
 	private TextField episodeFilter;
 
-	private final Map<EpisodeDTO, EpisodeStateEnum> episodeLiveStates = new HashMap<>();
-
 	private Collection<EpisodeDTO> currentEpisodes;
 
 	/** Incremented on the FX thread each time the episode list source changes. */
@@ -141,6 +141,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 	private boolean categoryMaintenanceInProgress;
 
 	private TextField categoryFilter;
+	private boolean showAllLevels;
 
 	private Set<String> downloadedEpisodes;
 
@@ -429,8 +430,9 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		final TableColumn<EpisodeDTO, String> column = new TableColumn<>("Statut");
 		column.setCellValueFactory(features -> {
 			final EpisodeDTO episode = features.getValue();
+			final var row = getModel().getProgressionModel().getAction(episode);
 			final String status = EpisodeDownloadStatusResolver.resolve(episode,
-					downloadedEpisodes, episodeLiveStates.get(episode));
+					downloadedEpisodes, row == null ? null : row.getState());
 			return new javafx.beans.property.SimpleStringProperty(status);
 		});
 		column.setSortable(false);
@@ -455,7 +457,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 					public void handle(ActionEvent event) {
 						final EpisodeDTO episode = episodeAtRow();
 						if (EpisodeRows.isActionable(episode)) {
-							getController().downloadEpisode(episode);
+							downloadEpisodeAsync(episode, false);
 						}
 					}
 				});
@@ -590,8 +592,9 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 			public void handle(KeyEvent event) {
 				if (event.getCode() == KeyCode.SPACE) {
 					TreeItem<CategoryDTO> selectedItem = toDLTree2.getSelectionModel().getSelectedItem();
-					CategoryTreeItem CategoryTreeItem = (CategoryTreeItem) selectedItem;
-					CategoryTreeItem.setSelected(!CategoryTreeItem.isSelected());
+					if (selectedItem instanceof CategoryTreeItem item) {
+						item.setSelected(!item.isSelected());
+					}
 				}
 			}
 		});
@@ -729,6 +732,16 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 			contextMenu.getItems().add(figerMenu);
 		}
 
+		MenuItem levels = new MenuItem(showAllLevels ? "Regrouper les niveaux uniques" : "Afficher tous les niveaux");
+		levels.setDisable(plugins == null || !categoryFilter.getText().isEmpty());
+		levels.setOnAction(event -> {
+			showAllLevels = !showAllLevels;
+			toDLTree.getSelectionModel().clearSelection();
+			toDLTree.setContextMenu(null);
+			filterTree(categoryFilter.getText());
+			toDLTree.getRoot().getChildren().forEach(plugin -> plugin.setExpanded(true));
+		});
+		contextMenu.getItems().add(levels);
 		toDLTree.setContextMenu(contextMenu);
 	}
 
@@ -852,6 +865,43 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		episodeTableView.refresh();
 	}
 
+	private void downloadEpisodeAsync(EpisodeDTO episode, boolean includeIndexed) {
+		FxBackgroundRunner.enqueueAction(() -> {
+			try {
+				var result = includeIndexed ? getModel().enqueueIndexedEpisode(episode)
+						: getModel().enqueueEpisodesForDownload(List.of(episode));
+				if (result.getSkippedCount() > 0) {
+					Platform.runLater(() -> showSkippedEpisode(episode, result));
+				}
+			} catch (RuntimeException e) {
+				Platform.runLater(() -> Popin.error(e.getMessage()));
+			}
+		});
+	}
+
+	private void showSkippedEpisode(EpisodeDTO episode, BatchEnqueueResult result) {
+		final EnqueueSkipReason reason = result.getResults().getFirst().getSkipReason();
+		if (reason == EnqueueSkipReason.DESTINATION_EXISTS) {
+			new Popin().show("Vidéo déjà présente", episode.getName()
+					+ "\n\nLa vidéo existe déjà dans le dossier de téléchargement."
+					+ "\nDéplacez-la ou renommez-la pour la télécharger à nouveau.");
+			return;
+		}
+		if (reason != EnqueueSkipReason.ALREADY_DOWNLOADED) {
+			new Popin().show("File de téléchargement", buildBatchQueueSummary(result));
+			return;
+		}
+		Alert dialog = new Alert(Alert.AlertType.CONFIRMATION,
+				"Cet épisode figure déjà dans l’index. Le télécharger quand même ?",
+				ButtonType.CANCEL, ButtonType.OK);
+		dialog.initOwner(getStage());
+		dialog.setTitle("Épisode déjà indexé");
+		dialog.setHeaderText(episode.getName());
+		if (dialog.showAndWait().orElse(ButtonType.CANCEL) == ButtonType.OK) {
+			downloadEpisodeAsync(episode, true);
+		}
+	}
+
 	private void downloadSelectedEpisodesAsync() {
 		if (enqueueInProgress) {
 			return;
@@ -869,7 +919,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		enqueueInProgress = true;
 		setManualDownloadControlsDisabled(true);
 		updateDownloadSelectionUi();
-		new Thread(new Runnable() {
+		FxBackgroundRunner.enqueueAction(new Runnable() {
 			@Override
 			public void run() {
 				BatchEnqueueResult result = null;
@@ -890,7 +940,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 					});
 				}
 			}
-		}).start();
+		});
 	}
 
 	private String buildBatchQueueSummary(final BatchEnqueueResult result) {
@@ -909,6 +959,10 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 			summary.append("\n\nDétails des éléments ignorés :");
 			appendReason(summary, "déjà téléchargés",
 					skipCounts.get(EnqueueSkipReason.ALREADY_DOWNLOADED));
+			appendReason(summary, "vidéo déjà présente dans le dossier de téléchargement",
+					skipCounts.get(EnqueueSkipReason.DESTINATION_EXISTS));
+			appendReason(summary, "en pause (utilisez « Reprendre » dans les téléchargements)",
+					skipCounts.get(EnqueueSkipReason.ALREADY_PAUSED));
 			appendReason(summary, "déjà en file",
 					skipCounts.get(EnqueueSkipReason.ALREADY_QUEUED));
 			appendReason(summary, "téléchargement en cours",
@@ -937,7 +991,7 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 			public void handle(ActionEvent event) {
 				final EpisodeDTO episode = episodeTableView.getSelectionModel().getSelectedItem();
 				if (EpisodeRows.isActionable(episode)) {
-					getController().downloadEpisode(episode);
+					downloadEpisodeAsync(episode, false);
 				}
 			}
 		});
@@ -974,11 +1028,6 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 					return;
 				}
 				getController().setDownloaded(episode);
-				filterEpisodeListView(episodeFilter.getText());
-				final String episodeKey = DownloadedDAO.buildEpisodeKey(episode);
-				if (episodeKey != null) {
-					downloadedEpisodes.add(episodeKey);
-				}
 			}
 		});
 
@@ -1133,9 +1182,10 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 					maxSize = Math.max(maxSize, TableColumnAutoSize
 							.textWidth(EpisodeMetadataFormatting.formatSize(episode.getSizeBytes())));
 				}
+				final var row = getModel().getProgressionModel().getAction(episode);
 				maxStatus = Math.max(maxStatus, TableColumnAutoSize.textWidth(
 						EpisodeDownloadStatusResolver.resolve(episode, downloadedEpisodes,
-								episodeLiveStates.get(episode))));
+								row == null ? null : row.getState())));
 				maxProgram = Math.max(maxProgram, TableColumnAutoSize
 						.textWidth(EpisodeMetadataFormatting.formatProgramLinkLabel(episode)));
 			}
@@ -1314,7 +1364,10 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 	}
 
 	private void addCategoriesToTree(TreeItem<CategoryDTO> treeItem, Collection<CategoryDTO> categories) {
-		for (CategoryDTO category : categories) {
+		var children = showAllLevels || !categoryFilter.getText().isEmpty()
+				? CategoryTreeCompaction.visibleCategories(categories, categoriesToHide::contains)
+				: CategoryTreeCompaction.compactedChildren(categories, categoriesToHide::contains);
+		for (CategoryDTO category : children) {
 			addCategoryToTree(treeItem, category);
 		}
 	}
@@ -1375,8 +1428,8 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 		Platform.runLater(new Runnable() {
 			@Override
 			public void run() {
-				episodeLiveStates.put(event.getEpisode(), event.getState());
-				if (event.getState() == EpisodeStateEnum.DOWNLOADED
+				if (event.getState() == EpisodeStateEnum.INDEXED
+						|| event.getState() == EpisodeStateEnum.DOWNLOADED
 						|| event.getState() == EpisodeStateEnum.READY) {
 					if (downloadedEpisodes != null) {
 						final String episodeKey = DownloadedDAO
@@ -1385,7 +1438,6 @@ public class ToDownloadController extends BaseController implements CoreSubscrib
 							downloadedEpisodes.add(episodeKey);
 						}
 					}
-					episodeLiveStates.remove(event.getEpisode());
 				}
 				if (episodeTableView != null) {
 					episodeTableView.refresh();

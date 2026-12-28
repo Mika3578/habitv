@@ -421,6 +421,26 @@ public class GrabConfigDAO {
 		return (new File(grabConfigFile)).exists();
 	}
 
+	private static boolean hasSelection(final List<CategoryType> categories) {
+		for (CategoryType category : categories) {
+			if (Boolean.TRUE.equals(category.isDownload()) || (category.getSubcategories() != null
+					&& hasSelection(category.getSubcategories().getCategory()))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean hasUsableCategory(final Set<CategoryDTO> categories) {
+		for (CategoryDTO category : categories) {
+			if (category.check() && (category.isDownloadable() || category.isTemplate()
+					|| hasUsableCategory(category.getSubCategories()))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	public void updateGrabConfig(final Map<String, CategoryDTO> channel2Category) {
 		updateGrabConfig(channel2Category, null);
 	}
@@ -434,26 +454,20 @@ public class GrabConfigDAO {
 			StatusEnum pluginstatus;
 			for (final Plugin plugin : grabConfig.getPlugins().getPlugin()) {
 				if (pluginList == null || pluginList.contains(plugin.getName())) {
-					CategoryDTO categoryDTO = channel2CategoryTemp.get(plugin
-							.getName());
-					final Set<CategoryDTO> categoryPlugin = categoryDTO == null ? null
-							: categoryDTO.getSubCategories();
+					final CategoryDTO categoryDTO = channel2CategoryTemp.remove(plugin.getName());
 					if (plugin.getCategories() == null) {
 						plugin.setCategories(new Categories());
 					}
-					if (categoryPlugin != null
-							&& categoryDTO.getState() != StatusEnum.FAILED) {
-						updateCategory(plugin.getCategories().getCategory(),
-								categoryPlugin);
-						channel2CategoryTemp.remove(plugin.getName());
-						pluginstatus = StatusEnum.EXIST;
+					final List<CategoryType> saved = plugin.getCategories().getCategory();
+					if (categoryDTO == null) {
+						pluginstatus = StatusEnum.DELETED;
+					} else if (categoryDTO.getState() == StatusEnum.FAILED
+							|| (hasSelection(saved) && !hasUsableCategory(categoryDTO.getSubCategories()))) {
+						// Empty responses and placeholder roots are not evidence of removal.
+						pluginstatus = StatusEnum.FAILED;
 					} else {
-						if (categoryDTO != null
-								&& categoryDTO.getState() == StatusEnum.FAILED) {
-							pluginstatus = StatusEnum.FAILED;
-						} else {
-							pluginstatus = StatusEnum.DELETED;
-						}
+						updateCategory(saved, categoryDTO.getSubCategories());
+						pluginstatus = StatusEnum.EXIST;
 					}
 					plugin.setStatus(pluginstatus.name());
 				}

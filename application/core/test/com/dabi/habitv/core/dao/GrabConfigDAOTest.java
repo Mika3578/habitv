@@ -66,6 +66,47 @@ public class GrabConfigDAOTest {
 	}
 
 	@Test
+	public void emptyRefreshKeepsSelectionAfterCleanup() {
+		checkUnavailableRefresh(false, false);
+	}
+
+	@Test
+	public void placeholderRefreshKeepsSelectionAfterCleanup() {
+		checkUnavailableRefresh(true, false);
+	}
+
+	@Test
+	public void failedRefreshDoesNotAddDuplicateProvider() {
+		checkUnavailableRefresh(false, true);
+	}
+
+	private void checkUnavailableRefresh(boolean placeholder, boolean failed) {
+		CategoryDTO show = new CategoryDTO("news", "Evening", "show", "mp4");
+		show.setDownloadable(true);
+		show.setSelected(true);
+		CategoryDTO original = new CategoryDTO("news", new LinkedHashSet<>(List.of(show)));
+		dao.saveGrabConfig(Map.of("news", original));
+		CategoryDTO result = new CategoryDTO("news", new LinkedHashSet<>());
+		if (placeholder) {
+			result.addSubCategory(new CategoryDTO("news", "Videos", "videos", "mp4"));
+		}
+		if (failed) {
+			result.setState(StatusEnum.FAILED);
+		}
+		dao.updateGrabConfig(Map.of("news", result));
+		dao.clean();
+		assertEquals(1, dao.unmarshal().getPlugins().getPlugin().size());
+		CategoryDTO restored = dao.load(LoadModeEnum.ALL).get("news");
+		assertNotNull(restored);
+		assertEquals(StatusEnum.FAILED, restored.getState());
+		assertTrue(restored.hasSelectedSubCategory());
+		show.setSelected(false);
+		dao.updateGrabConfig(Map.of("news", original));
+		assertTrue(dao.load(LoadModeEnum.ALL).get("news").hasSelectedSubCategory());
+		assertEquals(StatusEnum.EXIST, dao.load(LoadModeEnum.ALL).get("news").getState());
+	}
+
+	@Test
 	public final void loadMigratesLegacyWatPluginIdToTf1plus() throws IOException {
 		Files.copy(new File("test/com/dabi/habitv/core/dao/fixtures/grabconfig-wat-legacy.xml").toPath(),
 				new File(XML_FILE).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);

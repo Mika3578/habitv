@@ -32,3 +32,18 @@ store composite episode keys; older files may still use display names.
 Sample `application/consoleView/config.xml` is illustrative only.
 
 Vulnerabilities: [`../SECURITY.md`](../SECURITY.md).
+
+## Existing download destination
+
+The episode list reports “Vidéo déjà présente” when the expected file
+already exists. Automatic downloads also skip an existing file. This
+protects empty and damaged files too. HabiTV does not decode them to
+check their contents. Move a suspect file aside and check the download
+history before retrying.
+
+Media and subtitles use separate work names next to the destination.
+Publication requires hard links on that volume. If another file appears
+first or the volume lacks hard links, HabiTV keeps the work file and
+leaves the destination untouched. Look beside the destination for files
+named like `episode.mp4.<uuid>.tmp` or `episode.mp4.<uuid>.tmp.fr.vtt`.
+Check their contents before discarding a failed transfer.
