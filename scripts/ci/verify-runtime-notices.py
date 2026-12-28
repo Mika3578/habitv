@@ -12,6 +12,16 @@ PREFIX = "META-INF/third-party/"
 DOCUMENT = re.compile(r"(license|licence|notice|copyright|copying|third.party)", re.I)
 
 
+OPENJFX_VERSION = "21.0.13.1"
+OPENJFX_MODULES = {"javafx-base", "javafx-controls", "javafx-fxml", "javafx-graphics"}
+OPENJFX_DOCUMENTS = {
+    "LICENSE": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726",
+    "ADDITIONAL_LICENSE_INFO": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916",
+    "ASSEMBLY_EXCEPTION": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb",
+    "jpeg_fx.md": "4d8164326adbb7c6a3dbb65b1979962915e4b6f67eb5885409c80a3f350b322a",
+    "mesa3d.md": "63f4e6f75caebbccb95d903fb43e46ac7111b3624d0a34f146b276d7d9e7b152",
+}
+
 APACHE_2 = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
 SUPPLEMENTAL = {
     "rome/rome/1.0": {
@@ -48,13 +58,24 @@ def verify(module, pattern, repository, root=ROOT):
     classpath = (target / "runtime-classpath.txt").read_text(encoding="utf-8").strip()
     expected = {}
     uncovered = []
+    platform_modules = set()
     for entry in classpath.split(os.pathsep):
         dependency = Path(entry).resolve()
         if dependency.is_relative_to(root) and dependency.parent.name == "target":
             continue  # Reactor output
         relative = dependency.relative_to(repository).parent.as_posix()
-        if relative.startswith(("org/openjfx/", "com/dabi/habitv/")):
-            continue  # Separate platform modules and internal dependencies
+        if relative.startswith("com/dabi/habitv/"):
+            continue
+        if relative.startswith("org/openjfx/"):
+            artifact = dependency.parent.parent.name
+            if (module != "habiTv" or dependency.parent.name != OPENJFX_VERSION
+                    or artifact not in OPENJFX_MODULES):
+                raise ValueError(f"Unexpected OpenJFX dependency: {relative}")
+            with ZipFile(dependency) as source:
+                # The unclassified Maven placeholders have no module descriptor.
+                if "module-info.class" in source.namelist():
+                    platform_modules.add(artifact)
+            continue
         with ZipFile(dependency) as source:
             names = [name for name in source.namelist()
                      if DOCUMENT.search(name) and not name.endswith(("/", ".class"))]
@@ -68,6 +89,11 @@ def verify(module, pattern, repository, root=ROOT):
                 data = sha256(source.read(name)).hexdigest()
                 if expected.setdefault(path, data) != data:
                     raise ValueError(f"Conflicting source documents at {path}")
+    if module == "habiTv":
+        if platform_modules != OPENJFX_MODULES:
+            raise ValueError(f"Missing OpenJFX modules: {sorted(OPENJFX_MODULES - platform_modules)}")
+        for name, digest in OPENJFX_DOCUMENTS.items():
+            expected[f"{PREFIX}openjfx/{OPENJFX_VERSION}/{name}"] = digest
     if not expected:
         raise ValueError(f"No source notices found for {module}")
     with ZipFile(jar) as output:
