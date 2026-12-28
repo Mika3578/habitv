@@ -57,6 +57,9 @@
 								<target>
 									<delete dir="${project.build.outputDirectory}/META-INF/third-party"/>
 									<delete dir="${project.build.directory}/runtime-notice-markers"/>
+									<copy todir="${project.build.outputDirectory}/META-INF/third-party">
+										<fileset dir="${project.basedir}/../notices" includes="**/LICENSE.md,**/NOTICE.md"/>
+									</copy>
 								</target>
 							</configuration>
 						</execution>

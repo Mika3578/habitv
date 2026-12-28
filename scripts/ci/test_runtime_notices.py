@@ -8,6 +8,36 @@ from zipfile import ZipFile
 
 
 class RuntimeNoticeTest(unittest.TestCase):
+    def test_istack_release_documents(self):
+        verify = runpy.run_path(str(Path(__file__).with_name("verify-runtime-notices.py")))["verify"]
+        coordinate = "com/sun/istack/istack-commons-runtime/4.1.3"
+        documents = Path(__file__).resolve().parents[2] / "application/notices" / coordinate
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            repo = root / "repo"
+            target = root / "application/demo/target"
+            target.mkdir(parents=True)
+            dep = repo / coordinate / "istack-commons-runtime-4.1.3.jar"
+            dep.parent.mkdir(parents=True)
+            with ZipFile(dep, "w") as source:
+                source.writestr("Example.class", b"code")
+            (target / "runtime-classpath.txt").write_text(str(dep), encoding="utf-8")
+            prefix = f"META-INF/third-party/{coordinate}/"
+            for case in ("valid", "missing", "changed", "stale"):
+                with self.subTest(case=case):
+                    with ZipFile(target / "demo.jar", "w") as jar:
+                        jar.writestr(prefix + "NOTICE.md", (documents / "NOTICE.md").read_bytes())
+                        if case != "missing":
+                            data = (documents / "LICENSE.md").read_bytes()
+                            jar.writestr(prefix + "LICENSE.md", b"altered" if case == "changed" else data)
+                        if case == "stale":
+                            jar.writestr(prefix.replace("4.1.3", "4.1.2") + "NOTICE.md", b"old")
+                    if case == "valid":
+                        verify("demo", "demo.jar", repo, root)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "changed document|missing or stale"):
+                            verify("demo", "demo.jar", repo, root)
+
     def test_prefixed_license(self):
         verify = runpy.run_path(str(Path(__file__).with_name("verify-runtime-notices.py")))["verify"]
         with tempfile.TemporaryDirectory() as directory:

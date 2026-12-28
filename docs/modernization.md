@@ -294,6 +294,17 @@ the paths and bytes with the original runtime JARs. Missing, stale or
 changed documents fail the check. Review every dependency reported without
 an embedded notice separately. Record the results in #343 before tagging.
 
+The runtime JAR for istack-commons-runtime 4.1.3 omits its documents.
+Both shaded applications include the [license](https://github.com/eclipse-ee4j/jaxb-istack-commons/blob/ba851e96f522abfdd38bd92179c1877aaad716ba/LICENSE.md)
+and [notice](https://github.com/eclipse-ee4j/jaxb-istack-commons/blob/ba851e96f522abfdd38bd92179c1877aaad716ba/NOTICE.md)
+from the upstream tag. When upgrading istack, replace the versioned directory
+under `application/notices`. Update the matching `SUPPLEMENTAL` coordinate key
+(group path, artifact and version) and both SHA-256 values in
+`scripts/ci/verify-runtime-notices.py`. Update the versioned paths in
+`scripts/ci/test_runtime_notices.py` and `.gitattributes` in the same change.
+Run the regression tests and verify both rebuilt JARs. Remove obsolete
+documents and mappings when a dependency leaves the runtime.
+
 The check covers documents supplied in the shaded dependencies. Review
 the project license, separately shipped JavaFX modules, bundled Java
 runtime, plugins, tools and artwork independently.
