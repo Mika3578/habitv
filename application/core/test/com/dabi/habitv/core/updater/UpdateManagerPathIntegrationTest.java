@@ -164,14 +164,33 @@ public class UpdateManagerPathIntegrationTest {
 		checkVersionedPlugin("youtube-4.1.8-SNAPSHOT.jar", "4.1.8-SNAPSHOT", true);
 	}
 
+	@Test
+	public void replacementDoesNotShadowWorkingFallbackOfBrokenCanonicalPlugin() throws Exception {
+		checkVersionedPlugin("youtube-4.1.10.jar", "4.1.10", false, true);
+	}
+
 	private void checkVersionedPlugin(String name, String version, boolean expected) throws Exception {
-		Path root = temporaryFolder.newFolder("plugins").toPath();
+		checkVersionedPlugin(name, version, expected, false);
+	}
+
+	private static void writePluginManifest(Path target, String version) throws IOException {
 		var manifest = new java.util.jar.Manifest();
 		manifest.getMainAttributes().putValue("Manifest-Version", "1.0");
 		manifest.getMainAttributes().putValue("Implementation-Version", version);
-		try (var jar = new java.util.jar.JarOutputStream(Files.newOutputStream(root.resolve(name)), manifest)) {
+		try (var jar = new java.util.jar.JarOutputStream(Files.newOutputStream(target), manifest)) {
 			jar.finish();
 		}
+	}
+
+	private void checkVersionedPlugin(String name, String version, boolean expected, boolean brokenCanonical)
+			throws Exception {
+		Path root = temporaryFolder.newFolder("plugins").toPath();
+		writePluginManifest(root.resolve(name), version);
+		Path canonical = root.resolve("youtube.jar");
+		if (brokenCanonical) {
+			writePluginManifest(canonical, "4.1.8");
+		}
+		byte[] previous = brokenCanonical ? Files.readAllBytes(canonical) : null;
 		byte[] original = Files.readAllBytes(root.resolve(name));
 		Files.writeString(root.resolve("youtube-9.0.0.jar"), "broken");
 		String payload = "verified";
@@ -182,7 +201,10 @@ public class UpdateManagerPathIntegrationTest {
 				"plugin|com.dabi.habitv|youtube|4.1.9-SNAPSHOT|jar|offer.jar|sha256:" + hash + "|4.3\n");
 		responses.put("/repository/offer.jar", payload);
 		new UpdateManager(root.toString(), true).process();
-		assertEquals(expected, Files.exists(root.resolve("youtube.jar")));
+		assertEquals(expected || brokenCanonical, Files.exists(canonical));
+		if (brokenCanonical) {
+			org.junit.Assert.assertArrayEquals(previous, Files.readAllBytes(canonical));
+		}
 		org.junit.Assert.assertArrayEquals(original, Files.readAllBytes(root.resolve(name)));
 		if (expected) {
 			assertEquals(payload, Files.readString(root.resolve("youtube.jar")));

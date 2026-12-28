@@ -56,12 +56,9 @@ public class JarUpdater extends Updater {
 
 	@Override
 	protected boolean performUpdate(final File current, final ArtifactVersion artifactVersion) {
-		if (current.exists()) {
-			return true;
-		}
-		// A newly installed canonical name would take priority over every versioned JAR.
+		// Even a readable canonical JAR can fail to instantiate. Protect its active fallback.
 		File[] candidates = current.getParentFile().listFiles(file ->
-				PluginJarNames.canonicalFile(file).equals(current)
+				!file.equals(current) && PluginJarNames.canonicalFile(file).equals(current)
 						&& Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS));
 		if (candidates == null) {
 			LOG.warn("Cannot inspect installed plugin versions. Skipping update.");
