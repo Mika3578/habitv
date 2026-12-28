@@ -315,9 +315,11 @@ make these changes together.
 2. Update the `SUPPLEMENTAL` coordinate key (group path, artifact and version)
    and verify both SHA-256 digests in `scripts/ci/verify-runtime-notices.py`.
    Update changed digests. Reuse `APACHE_2` only for an exact match.
-3. Update versioned paths in `scripts/ci/test_runtime_notices.py` and check
-   `.gitattributes` for version-specific entries. Move the istack whitespace
-   rule if needed. The shared byte-preservation rule covers all four libraries.
+3. Update versioned paths in `scripts/ci/test_runtime_notices.py`. On every
+   istack version change, move the version-specific `LICENSE.md` whitespace
+   rule in `.gitattributes` to the new path or remove it if the new upstream
+   file has no trailing whitespace. Remove the rule when retiring istack.
+   Keep the shared byte-preservation rule for all four libraries.
 4. Run the regression tests and verify both rebuilt JARs. Remove obsolete
    documents and mappings when a dependency leaves the runtime.
 
