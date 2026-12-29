@@ -14,9 +14,9 @@ are listed at the bottom.
 | yt-dlp core UX / tool hardening | Issues [#167](https://github.com/Mika3578/habitv/issues/167), [#160](https://github.com/Mika3578/habitv/issues/160), [#169](https://github.com/Mika3578/habitv/issues/169), [#170](https://github.com/Mika3578/habitv/issues/170), [#256](https://github.com/Mika3578/habitv/issues/256) **closed**; [#296](https://github.com/Mika3578/habitv/pull/296), [#301](https://github.com/Mika3578/habitv/pull/301) merged |
 | Provider graceful-degradation umbrella | **Closed** [#175](https://github.com/Mika3578/habitv/issues/175) |
 | SBOM + OSV / CI gate / SemVer | Merged [#312](https://github.com/Mika3578/habitv/pull/312), [#262](https://github.com/Mika3578/habitv/pull/262), [#253](https://github.com/Mika3578/habitv/pull/253) |
-| Packaging | Windows MSI #352 and Docker #354 merged. Linux #319 and macOS #353 remain open. |
+| Packaging | Windows MSI #352, macOS DMG #353 and Docker #354 merged. Linux installer checks tracked in #319. |
 | Update checksums | Manifest #310 and client #362 merged. #342 closed. |
-| Release | #338 and #339 closed. #340, #341, #343 and #344 remain open. |
+| Release | #338, #339 and #340 closed. #341, #343 and #344 remain open. |
 | Downloads | Queue #318 merged. Existing media #345, cleanup #346 and restart recovery #364 remain open. |
 | Quality helper setting | Open #317 |
 | Next runtime target | **Java 25** after 21 soaks |
@@ -260,9 +260,9 @@ Global News (#227) and 6play (#233) individually.
    with (or replaced by) release-please's version PRs.
 2. **Packaging** — [#352](https://github.com/Mika3578/habitv/pull/352) verifies the
    Windows MSI on a separate runner and [#354](https://github.com/Mika3578/habitv/pull/354)
-   exercises the headless JRE 21 container. Track Linux with #319 and #340
-   and the diagnostic macOS DMG with #353. An unsigned diagnostic artifact
-   is insufficient for release approval.
+   exercises the headless JRE 21 container. #319 installs the Debian package
+   on a separate runner and #353 checks the diagnostic macOS DMG. An unsigned
+   diagnostic artifact is insufficient for release approval.
 3. **Artifacts** — attach release checksums and a CycloneDX SBOM. The
    updater checksums cover plugin files separately.
 4. **Update site** — [#341](https://github.com/Mika3578/habitv/issues/341) tracks
@@ -362,9 +362,9 @@ artwork independently.
 
 ## Sequencing notes
 
-- Finish the platform and distribution checks in phase g. Windows and Docker
-  checks are in place. Linux installation, macOS packaging, compatible
-  plugin distribution and license notices still need verification.
+- Finish the platform and distribution checks in phase g. Installer and
+  Docker checks are in place. Compatible plugin distribution and license
+  notices still need verification.
 - Keep download lifecycle changes separate. Verify existing files before
   cleanup changes and test pause and resume after each integration.
 - Continue CI hygiene in parallel. Introduce diagnostic tooling before

@@ -73,6 +73,9 @@ docker run --rm --network none -v "$plugin_dir:/app/plugins:ro" habitv-console -
 Native installers (opt-in profiles):
 `mvn -B -ntp -P linux-jpackage package` or
 `mvn -B -ntp -P windows-jpackage package`.
+The `jpackage linux artifacts` workflow installs the Debian package on a
+clean runner, checks the GUI and bundled runtime, then runs an offline
+transfer (`scripts/ci/smoke-linux-installer.sh`).
 
 ## Run (GUI)
 
