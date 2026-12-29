@@ -6,7 +6,7 @@
 # still passes when every aligned module matches.
 #
 # Checks:
-#   - Root parent version is X.Y.Z or X.Y.Z-SNAPSHOT
+#   - Root parent version is X.Y.Z, X.Y.Z-SNAPSHOT or X.Y.Z-rc.N
 #   - Every child <parent><version> equals the root parent version
 #   - Non-plugin modules that declare a project <version> match the parent
 #   - Plugin project <version> overrides are allowed only under plugins/
@@ -80,7 +80,7 @@ version_re = re.compile(r"<version>\s*([^<]+)\s*</version>", re.I)
 artifact_re = re.compile(r"<artifactId>\s*([^<]+)\s*</artifactId>", re.I)
 group_re = re.compile(r"<groupId>\s*([^<]+)\s*</groupId>", re.I)
 dep_re = re.compile(r"<dependency\b[^>]*>.*?</dependency>", re.I | re.S)
-supported_re = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-SNAPSHOT)?$")
+supported_re = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-SNAPSHOT|-rc\.[1-9][0-9]*)?$")
 internal_artifacts = frozenset({"api", "framework", "plugin-tester"})
 INTERNAL_GROUP = "com.dabi.habitv"
 errors = []
@@ -197,7 +197,7 @@ if not root_ver:
     sys.exit("ERROR: could not read root parent version")
 if not supported_re.match(root_ver):
     errors.append(
-        "root version {!r} is not X.Y.Z or X.Y.Z-SNAPSHOT".format(root_ver)
+        "root version {!r} is not X.Y.Z, X.Y.Z-SNAPSHOT or X.Y.Z-rc.N".format(root_ver)
     )
 
 print("Parent version: {}".format(root_ver))

@@ -156,7 +156,7 @@ bump against the PR base.
 Release checklist (parent):
 
 ```bash
-bash scripts/apply-parent-version-bump.sh --type fix   # or --to X.Y.Z-SNAPSHOT
+bash scripts/apply-parent-version-bump.sh --type fix   # or --to X.Y.Z-SNAPSHOT, X.Y.Z-rc.N, X.Y.Z
 bash scripts/apply-parent-version-bump.sh --to <ver> --check
 bash scripts/validate-version-consistency.sh
 ```
@@ -168,6 +168,8 @@ bash scripts/apply-plugin-version-bump.sh --plugin <id> --to X.Y.Z-SNAPSHOT
 bash scripts/validate-version-consistency.sh
 # then package that module and republish scripts/static-repo/
 ```
+
+Number format, tags and release steps: [`CONTRIBUTING.md`](../CONTRIBUTING.md#version-numbers).
 
 Later options (not required now): Maven `${revision}` + flatten, or
 release-please — see [`modernization.md`](modernization.md) phase g.
