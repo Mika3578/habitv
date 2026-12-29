@@ -674,6 +674,32 @@ else
   TESTS_FAILED=$((TESTS_FAILED + 1))
 fi
 
+echo -n "Testing: release candidate parent applies and stays consistent ... "
+RC_FIXTURE="$APPLY_FIXTURE/rc"
+mkdir -p "$RC_FIXTURE"
+cp -r "$APPLY_FIXTURE/pom.xml" "$APPLY_FIXTURE/plugins" "$APPLY_FIXTURE/fwk" "$APPLY_FIXTURE/application" "$RC_FIXTURE/"
+if bash "$APPLY_SCRIPT" --root "$RC_FIXTURE" --to 1.2.0-rc.1 >/dev/null 2>&1 \
+  && bash "$APPLY_SCRIPT" --root "$RC_FIXTURE" --to 1.2.0-rc.1 --check >/dev/null 2>&1 \
+  && bash "$CONSISTENCY_SCRIPT" --root "$RC_FIXTURE" >/dev/null 2>&1; then
+  echo "✅"
+  TESTS_PASSED=$((TESTS_PASSED + 1))
+else
+  echo "❌"
+  TESTS_FAILED=$((TESTS_FAILED + 1))
+fi
+
+for bad_version in 1.2.0-rc1 1.2.0-rc.0 1.2.0-RC.1 1.2.0-rc.1-SNAPSHOT; do
+  run_test "apply rejects malformed candidate $bad_version" \
+    "bash '$APPLY_SCRIPT' --root '$RC_FIXTURE' --to $bad_version --dry-run" \
+    1
+done
+
+# The updater orders "-rc.N" after the final version, so plugins never use it.
+run_test "plugin bump rejects a release candidate version" \
+  "bash '$SCRIPT_DIR/scripts/apply-plugin-version-bump.sh' --root '$RC_FIXTURE' --plugin arte --to 4.1.5-rc.1 --dry-run" \
+  1
+rm -rf "$RC_FIXTURE"
+
 echo ""
 echo "=== apply-plugin-version-bump.sh ==="
 PLUGIN_APPLY="$SCRIPT_DIR/scripts/apply-plugin-version-bump.sh"

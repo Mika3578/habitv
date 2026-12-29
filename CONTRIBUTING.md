@@ -70,6 +70,49 @@ aligned, and that plugin overrides follow the rules below. It does
 **not** require a SemVer bump relative to the PR base. A PR that
 already carries a parent bump still passes when the tree is consistent.
 
+### Version numbers
+
+| Stage | POM version | Git tag | GitHub Release |
+|-------|-------------|---------|----------------|
+| Development | `X.Y.Z-SNAPSHOT` | none | none |
+| Release candidate | `X.Y.Z-rc.N` (N starts at 1) | `vX.Y.Z-rc.N` | Pre-release |
+| Stable | `X.Y.Z` | `vX.Y.Z` | Latest |
+
+Choose the next number from the changes since the last stable release:
+
+| Change | Bump |
+|--------|------|
+| Incompatible plugin API, configuration or saved data | Major |
+| New user-visible feature | Minor |
+| Fixes only | Patch |
+
+The first release after the restart keeps the `4.3.3` number already carried
+by `develop`. These rules apply from the next version onward.
+
+- Never move or reuse a tag, and never replace the files of a published
+  release. Fix a faulty candidate with the next `rc.N`, and a faulty stable
+  release with the next patch.
+- The stable release contains the last candidate plus the version change.
+  Any other change requires a new candidate.
+- Plugins keep their own numbers and never use `-rc.N`. The updater orders
+  that suffix after the final version.
+- A plugin build targets one framework line (`X.Y`). A patch release keeps
+  the published plugins. A minor or major release needs plugins rebuilt and
+  published for the new line before the application is released.
+- Installers carry only `X.Y.Z`, the numeric format shared by MSI, DEB and
+  DMG. On Windows, uninstall a candidate before installing another candidate
+  or the stable release with the same number. User data is stored separately.
+
+### Release steps
+
+1. Freeze `develop` and confirm the release gate and maintainer authorization.
+2. Open a PR that sets the release version and updates `CHANGELOG.md`.
+3. After the merge, check CI on the merged commit, then tag that commit.
+4. Build the installers from the tag. Publish them with SHA-256 checksums
+   and the SBOM. Mark candidates as pre-releases.
+5. Open a PR that restores the SNAPSHOT version. Use the same `X.Y.Z` after
+   a candidate and the next patch after a stable release.
+
 ### Release-time parent bump
 
 ```bash
@@ -77,6 +120,9 @@ already carries a parent bump still passes when the tree is consistent.
 bash scripts/apply-parent-version-bump.sh --type feat
 # Or set an explicit next SNAPSHOT:
 bash scripts/apply-parent-version-bump.sh --to 4.4.0-SNAPSHOT
+# Release candidate, then stable:
+bash scripts/apply-parent-version-bump.sh --to 4.4.0-rc.1
+bash scripts/apply-parent-version-bump.sh --to 4.4.0
 bash scripts/apply-parent-version-bump.sh --to 4.4.0-SNAPSHOT --check
 bash scripts/validate-version-consistency.sh
 ```

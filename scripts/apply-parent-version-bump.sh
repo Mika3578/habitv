@@ -6,6 +6,7 @@
 #   apply-parent-version-bump.sh --type feat
 #   apply-parent-version-bump.sh --type fix --check
 #   apply-parent-version-bump.sh --to 4.2.0-SNAPSHOT
+#   apply-parent-version-bump.sh --to 4.2.0-rc.1
 #   apply-parent-version-bump.sh --type feat --dry-run
 #
 # Updates:
@@ -29,7 +30,7 @@ CHECK_ONLY=0
 DRY_RUN=0
 
 usage() {
-  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
@@ -150,14 +151,14 @@ PY
 }
 
 is_supported_version() {
-  [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-SNAPSHOT)?$ ]]
+  [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-SNAPSHOT|-rc\.[1-9][0-9]*)?$ ]]
 }
 
 FROM_VERSION="$(root_version)"
 
 if [[ -n "$TO_VERSION" ]] && ! is_supported_version "$TO_VERSION"; then
   echo "ERROR: invalid --to version: $TO_VERSION" >&2
-  echo "  Expected format: X.Y.Z or X.Y.Z-SNAPSHOT" >&2
+  echo "  Expected format: X.Y.Z, X.Y.Z-SNAPSHOT or X.Y.Z-rc.N" >&2
   exit 1
 fi
 
