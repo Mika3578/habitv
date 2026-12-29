@@ -11,7 +11,7 @@ public class CategoryColumn extends TableColumn<ActionProgress, String> {
 
 	public CategoryColumn() {
 		super("Catégorie");
-		setPrefWidth(50);
+		setMinWidth(90);
 		setCellValueFactory(new Callback<CellDataFeatures<ActionProgress, String>, ObservableValue<String>>() {
 
 			@Override

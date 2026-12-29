@@ -1,5 +1,8 @@
 # Providers
 
+Use the [provider release checklist](provider-release-checklist.md) for
+fixture commands, live checks and release evidence.
+
 HabiTV loads provider, tool, and exporter JARs at runtime. A compiling
 module is **not** a claim that live retrieval works.
 

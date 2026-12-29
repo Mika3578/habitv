@@ -1,0 +1,26 @@
+# Only the reactor descriptors, required sources and packaged resources.
+**
+!pom.xml
+!application/pom.xml
+!application/*/pom.xml
+!plugins/pom.xml
+!plugins/*/pom.xml
+!fwk/pom.xml
+!fwk/*/pom.xml
+!fwk/api/src/**/*.java
+!fwk/api/src/**/*.properties
+!fwk/framework/src/**/*.java
+!fwk/framework/src/**/*.properties
+!application/core/src/**/*.java
+!application/core/src/**/*.properties
+!application/consoleView/src/**/*.java
+!application/consoleView/src/**/*.properties
+!plugins/plugin-tester/src/**/*.java
+!plugins/plugin-tester/src/**/*.properties
+!plugins/curl/src/**/*.java
+!plugins/curl/src/**/*.properties
+!application/notices/**/LICENSE.md
+!application/notices/**/NOTICE.md
+!application/core/conf/log4j.properties
+!application/core/xsd/*.xsd
+!docker/console/configuration.xml

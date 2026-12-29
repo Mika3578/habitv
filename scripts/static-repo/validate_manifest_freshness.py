@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Validate habitv-update-manifest.properties points at the newest local SNAPSHOT jars."""
+"""Check staged artifact digests and SNAPSHOT JAR freshness."""
 
 from __future__ import print_function
 
 import argparse
+import hashlib
 import os
+from pathlib import Path
 import re
 import sys
 
@@ -55,7 +57,7 @@ def newest_jar_in_directory(version_dir):
 
 
 def parse_manifest_line(line):
-    """Parse one manifest line: type|groupId|artifactId|version|packaging|relativeUrl[|checksum]."""
+    """Parse fields before validating the file and its required checksum."""
     parts = line.split("|")
     if len(parts) < 6:
         return None
@@ -76,7 +78,7 @@ def parse_manifest_line(line):
         "artifactId": artifact_id,
         "version": version,
         "packaging": packaging,
-        "relativeUrl": relative_url.replace("\\", "/"),
+        "relativeUrl": relative_url,
         "checksum": checksum,
     }
 
@@ -87,7 +89,7 @@ def parse_manifest(manifest_path, errors):
         fail(errors, "Missing manifest {}".format(manifest_path))
         return entries
 
-    with open(manifest_path, "r", encoding="utf-8") as handle:
+    with open(manifest_path, "r", encoding="utf-8-sig") as handle:
         for line_number, raw_line in enumerate(handle, start=1):
             line = raw_line.strip()
             if not line or line.startswith("#"):
@@ -115,10 +117,43 @@ def parse_manifest(manifest_path, errors):
     return entries
 
 
+def check_checksum(path, entry, errors):
+    expected = (entry["checksum"] or "").strip().lower()
+    if expected.startswith("sha256:"):
+        expected = expected[len("sha256:"):].strip()
+    if not re.fullmatch("[0-9a-f]{64}", expected):
+        fail(errors, "Missing or invalid SHA-256 on manifest line {}".format(entry["line"]))
+        return
+
+    digest = hashlib.sha256()
+    try:
+        with open(path, "rb") as handle:
+            for block in iter(lambda: handle.read(65536), b""):
+                digest.update(block)
+    except OSError:
+        fail(errors, "Unreadable artifact on manifest line {}".format(entry["line"]))
+        return
+    if digest.hexdigest() != expected:
+        fail(errors, "SHA-256 mismatch on manifest line {}".format(entry["line"]))
+
+
 def validate_manifest_entries(repository_root, entries, errors):
+    if not entries:
+        fail(errors, "Manifest contains no artifacts")
+        return
+    root = Path(repository_root).resolve()
     for entry in entries:
         relative_url = entry["relativeUrl"]
-        target_path = os.path.join(repository_root, *relative_url.split("/"))
+        if (relative_url.startswith("/") or ":" in relative_url
+                or "\\" in relative_url or ".." in relative_url.split("/")):
+            fail(errors, "Invalid artifact path on manifest line {}".format(entry["line"]))
+            continue
+        target_path = root / relative_url
+        try:
+            target_path.resolve().relative_to(root)
+        except (ValueError, OSError, RuntimeError):
+            fail(errors, "Invalid artifact path on manifest line {}".format(entry["line"]))
+            continue
         if not os.path.isfile(target_path):
             fail(
                 errors,
@@ -128,6 +163,7 @@ def validate_manifest_entries(repository_root, entries, errors):
             )
             continue
 
+        check_checksum(target_path, entry, errors)
         if entry["type"] != "plugin":
             continue
 
@@ -156,7 +192,7 @@ def validate_manifest_entries(repository_root, entries, errors):
 def parse_args():
     parser = argparse.ArgumentParser(
         description=(
-            "Validate habitv-update-manifest.properties freshness and file presence."
+            "Validate manifest freshness and SHA-256 for each staged plugin and tool."
         )
     )
     parser.add_argument(

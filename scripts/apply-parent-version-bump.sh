@@ -10,10 +10,12 @@
 #
 # Updates:
 #   - root pom.xml project <version>
-#   - application/pom.xml project <version> when it matches the previous parent
 #   - every child <parent><version> matching the previous parent version
-# Leaves alone:
-#   - module-level <version> overrides (e.g. plugins/6play 4.1.1-SNAPSHOT)
+#   - project <version> on aligned modules only (own version == previous parent),
+#     including application, fwk/api, fwk/framework, plugin-tester
+# Leaves alone (never flattens):
+#   - distributable plugin artifact <version> overrides
+#     (own version != previous parent, e.g. plugins/arte 4.1.4-SNAPSHOT)
 
 set -euo pipefail
 
@@ -250,6 +252,7 @@ fi
 
 run_python - "$REPO_ROOT" "$FROM_VERSION" "$EXPECTED" <<'PY'
 import os, re, sys
+import xml.etree.ElementTree as ET
 
 root, old, new = sys.argv[1], sys.argv[2], sys.argv[3]
 old_re = re.escape(old)
@@ -280,32 +283,93 @@ def update_root(path):
         open(path, "w", encoding="utf-8", newline="\n").write(updated)
         changed.append(os.path.relpath(path, root))
 
-def update_application_project_version(path):
-    """Keep application/pom.xml project version aligned with the parent bump."""
-    text = open(path, encoding="utf-8").read()
-    parent_m = re.search(r"<parent\b[^>]*>.*?</parent>", text, flags=re.I | re.S)
-    if not parent_m:
-        return
-    before, parent_block, after = (
-        text[: parent_m.start()],
-        parent_m.group(0),
-        text[parent_m.end() :],
-    )
-    if not re.search(r"<artifactId>\s*application\s*</artifactId>", after, flags=re.I):
-        return
-    after2, n = re.subn(
-        r"(<version>\s*)" + old_re + r"(\s*</version>)",
-        r"\g<1>" + new_esc + r"\2",
-        after,
-        count=1,
-        flags=re.I,
-    )
-    if n:
-        open(path, "w", encoding="utf-8", newline="\n").write(before + parent_block + after2)
-        changed.append(os.path.relpath(path, root))
+def blank_xml_noise(text):
+    """Blank comments, CDATA, and PIs with spaces so offsets stay aligned.
+
+    Markup inside those regions must not affect the depth walk (for example
+    a ``<br>`` inside CDATA, or a commented ``<version>`` stub).
+    """
+    def blank(m):
+        return " " * (m.end() - m.start())
+
+    text = re.sub(r"<!--.*?-->", blank, text, flags=re.S)
+    text = re.sub(r"<!\[CDATA\[.*?\]\]>", blank, text, flags=re.S)
+    text = re.sub(r"<\?.*?\?>", blank, text, flags=re.S)
+    return text
+
+def local_tag(tag):
+    return tag.split("}", 1)[-1] if "}" in tag else tag
+
+def project_version_span(text):
+    """Return (start, end, value) for a direct <project><version> child only.
+
+    Independent of sibling order (e.g. after </modules>). Ignores nested
+    versions under build/reporting/dependencies. Comments/CDATA/PIs are
+    blanked so stubs or markup inside them cannot win. Self-closing tags
+    (``<properties />``, attributed empty elements) do not change depth.
+    """
+    try:
+        elem = ET.fromstring(text)
+    except ET.ParseError:
+        return None
+    et_ver = None
+    for child in list(elem):
+        if local_tag(child.tag) == "version" and child.text:
+            et_ver = child.text.strip()
+            break
+    if et_ver is None:
+        return None
+
+    blanked = blank_xml_noise(text)
+    proj = re.search(r"<project\b[^>]*>", blanked, flags=re.I)
+    if not proj:
+        return None
+    # Match a full tag; detect self-close from the matched text so a trailing
+    # "/" is not swallowed by a greedy attribute group (e.g. "<properties />").
+    tag_re = re.compile(r"<(/?)([\w:.-]+)(?:\s[^>]*)?\s*/?\s*>", re.I)
+    depth = 1
+    i = proj.end()
+    while True:
+        m = tag_re.search(blanked, i)
+        if not m:
+            break
+        closing, raw_name = m.group(1), m.group(2)
+        name = raw_name.split(":")[-1].lower()
+        self_close = (not closing) and bool(re.search(r"/\s*>\s*$", m.group(0)))
+        if closing:
+            depth -= 1
+            i = m.end()
+            if depth <= 0:
+                break
+            continue
+        if self_close:
+            i = m.end()
+            continue
+        if depth == 1 and name == "version":
+            close = re.search(r"</\s*[\w:.-]*version\s*>", blanked[m.end() :], flags=re.I)
+            if not close:
+                return None
+            abs_start = m.start()
+            abs_end = m.end() + close.end()
+            raw = text[abs_start:abs_end]
+            vm = re.search(r"<version>\s*([^<]+)\s*</version>", raw, flags=re.I)
+            if not vm:
+                return None
+            return abs_start, abs_end, vm.group(1).strip()
+        depth += 1
+        i = m.end()
+    return None
+
+def is_distributable_plugin_pom(path):
+    """True for plugins/<id>/pom.xml except plugin-tester and the aggregator."""
+    rel = os.path.relpath(path, root).replace("\\", "/")
+    if not rel.startswith("plugins/") or rel == "plugins/pom.xml":
+        return False
+    return rel != "plugins/plugin-tester/pom.xml"
 
 def update_child(path):
     text = open(path, encoding="utf-8").read()
+    original = text
 
     def repl_parent(m):
         block = m.group(0)
@@ -318,21 +382,42 @@ def update_child(path):
         )
         return block2 if n else block
 
-    updated, n = re.subn(
+    text, _ = re.subn(
         r"<parent\b[^>]*>.*?</parent>",
         repl_parent,
         text,
         flags=re.I | re.S,
     )
-    # Only write when parent version actually changed.
-    if updated != text:
-        open(path, "w", encoding="utf-8", newline="\n").write(updated)
+
+    # Align project version only for modules that were aligned to the old
+    # parent. Never rewrite explicit distributable plugin overrides, even
+    # when their artifact version happens to equal the old parent.
+    if not is_distributable_plugin_pom(path):
+        span = project_version_span(original)
+        if span is not None:
+            start, end, own = span
+            if own == old:
+                span2 = project_version_span(text)
+                if span2 is not None:
+                    s2, e2, own2 = span2
+                    if own2 == old:
+                        text = (
+                            text[:s2]
+                            + re.sub(
+                                r"(<version>\s*)" + old_re + r"(\s*</version>)",
+                                r"\g<1>" + new_esc + r"\2",
+                                text[s2:e2],
+                                count=1,
+                                flags=re.I,
+                            )
+                            + text[e2:]
+                        )
+
+    if text != original:
+        open(path, "w", encoding="utf-8", newline="\n").write(text)
         changed.append(os.path.relpath(path, root))
 
 update_root(os.path.join(root, "pom.xml"))
-app_pom = os.path.join(root, "application", "pom.xml")
-if os.path.isfile(app_pom):
-    update_application_project_version(app_pom)
 for dirpath, dirnames, filenames in os.walk(root):
     # Skip build outputs and VCS
     dirnames[:] = [

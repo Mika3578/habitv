@@ -100,7 +100,12 @@ jobs:
           java-version: "21"
 
       - name: Maven package (Java 21 baseline)
-        run: mvn -B -ntp -DskipTests package
+        run: mvn -B -ntp -DskipTests package dependency:build-classpath -Dmdep.outputFile=target/runtime-classpath.txt -DincludeScope=runtime
+
+      - name: Verify runtime notices
+        run: |
+          python3 scripts/ci/test_runtime_notices.py
+          python3 scripts/ci/verify-runtime-notices.py
 
       - name: Upload Maven artifacts
         if: always()
@@ -228,18 +233,17 @@ jobs:
         with:
           name: full-test-suite-artifacts
 
-  habitv-ci-gate:
-    name: habitv-ci-gate
-    runs-on: ubuntu-latest
-    needs:
-      - validate-java21
-      - deterministic-tests-java21
-      - compile-and-package-java21
-    # Schedule intentionally skips the Java 21 jobs (runs full-test-suite instead).
+  # Stable aggregate contexts for rulesets. Job *names* are fixed; the
+  # underlying baseline workers (currently *-java21) can move to another JDK
+  # or a matrix without renaming protected checks.
+  validate:
+    name: validate
+    needs: [validate-java21]
     if: always() && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Aggregate required Java 21 jobs
+      - name: Require baseline validate worker
         run: |
           set -euo pipefail
           check() {
@@ -258,5 +262,90 @@ jobs:
             esac
           }
           check validate-java21 "${{ needs.validate-java21.result }}"
+
+  deterministic-tests:
+    name: deterministic-tests
+    needs: [deterministic-tests-java21]
+    if: always() && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require baseline deterministic-tests worker
+        run: |
+          set -euo pipefail
+          check() {
+            local name="$1"
+            local result="$2"
+            case "$result" in
+              success) echo "OK: $name ($result)" ;;
+              failure|cancelled|skipped)
+                echo "FAIL: $name ($result)"
+                exit 1
+                ;;
+              *)
+                echo "FAIL: $name (unexpected: $result)"
+                exit 1
+                ;;
+            esac
+          }
           check deterministic-tests-java21 "${{ needs.deterministic-tests-java21.result }}"
+
+  compile-and-package:
+    name: compile-and-package
+    needs: [compile-and-package-java21]
+    if: always() && github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require baseline compile-and-package worker
+        run: |
+          set -euo pipefail
+          check() {
+            local name="$1"
+            local result="$2"
+            case "$result" in
+              success) echo "OK: $name ($result)" ;;
+              failure|cancelled|skipped)
+                echo "FAIL: $name ($result)"
+                exit 1
+                ;;
+              *)
+                echo "FAIL: $name (unexpected: $result)"
+                exit 1
+                ;;
+            esac
+          }
           check compile-and-package-java21 "${{ needs.compile-and-package-java21.result }}"
+
+  habitv-ci-gate:
+    name: habitv-ci-gate
+    runs-on: ubuntu-latest
+    needs:
+      - validate
+      - deterministic-tests
+      - compile-and-package
+    # Schedule intentionally skips the baseline workers (runs full-test-suite).
+    if: always() && github.event_name != 'schedule'
+    timeout-minutes: 5
+    steps:
+      - name: Aggregate stable required contexts
+        run: |
+          set -euo pipefail
+          check() {
+            local name="$1"
+            local result="$2"
+            case "$result" in
+              success) echo "OK: $name ($result)" ;;
+              failure|cancelled|skipped)
+                echo "FAIL: $name ($result)"
+                exit 1
+                ;;
+              *)
+                echo "FAIL: $name (unexpected: $result)"
+                exit 1
+                ;;
+            esac
+          }
+          check validate "${{ needs.validate.result }}"
+          check deterministic-tests "${{ needs.deterministic-tests.result }}"
+          check compile-and-package "${{ needs.compile-and-package.result }}"

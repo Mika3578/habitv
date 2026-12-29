@@ -3,7 +3,7 @@
 	<parent>
 		<groupId>com.dabi.habitv</groupId>
 		<artifactId>application</artifactId>
-		<version>4.3.4-SNAPSHOT</version>
+		<version>4.3.3-SNAPSHOT</version>
 		<relativePath>../pom.xml</relativePath>
 	</parent>
 
@@ -31,6 +31,49 @@
 	</dependencies>
 	<build>
 		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-antrun-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>reset-runtime-notices</id>
+						<phase>process-classes</phase>
+					</execution>
+					<execution>
+						<id>copy-openjfx-notices</id>
+						<phase>prepare-package</phase>
+						<goals>
+							<goal>run</goal>
+						</goals>
+						<configuration>
+							<target>
+								<copy todir="${project.build.outputDirectory}/META-INF/third-party/openjfx/${openjfx.version}">
+									<fileset dir="${project.basedir}/notices/openjfx/${openjfx.version}"
+									         includes="LICENSE,ADDITIONAL_LICENSE_INFO,ASSEMBLY_EXCEPTION,jpeg_fx.md,mesa3d.md"/>
+								</copy>
+							</target>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-dependency-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>copy-main-jar</id>
+						<phase>none</phase>
+					</execution>
+					<execution>
+						<id>copy-javafx-modules</id>
+						<phase>none</phase>
+					</execution>
+					<execution>
+						<id>runtime-notices</id>
+						<phase>prepare-package</phase>
+					</execution>
+				</executions>
+			</plugin>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-shade-plugin</artifactId>

@@ -25,7 +25,7 @@ Required `develop` checks are `validate-java21`,
 schedule or `workflow_dispatch`) are **diagnostic** (`continue-on-error`).
 JDKs below 21 cannot compile the reactor (`--release 21`).
 
-Prerequisites: JDK 21, Maven 3.6+, Git.
+Prerequisites: JDK 21, Maven 3.9+, Git.
 Default reactor includes Linux and Windows packaging modules.
 `build/static-repo-publisher` is profile-only.
 
@@ -42,13 +42,40 @@ Default Surefire excludes live `*PluginManagerTest` and
 `MessageReceiverTest`. Enable live provider tests only with
 `-Plive-provider-tests`.
 
+Mail tests skip connections unless a disposable test mailbox is configured.
+Set `HABITV_TEST_IMAP_HOST`, `HABITV_TEST_IMAP_USER` and
+`HABITV_TEST_IMAP_PASSWORD` for IMAP. For POP3 use `HABITV_TEST_POP3_HOST`,
+`HABITV_TEST_POP3_PORT`, `HABITV_TEST_POP3_USER` and `HABITV_TEST_POP3_PASSWORD`.
+Keep these values outside the repository. Use a DNS name matching the TLS
+certificate. Never use a personal inbox for these tests.
+The plugin listing check skips settings containing commas or equals signs
+because the category format uses these delimiters. Direct receiver checks
+still use the supplied values unchanged.
+
 Console fat JAR:
-`application/consoleView/target/consoleView-4.1.0-SNAPSHOT-all.jar`
+`application/consoleView/target/consoleView-*-SNAPSHOT-all.jar`
 (copy or rename to `habitv.jar` if you want the commands below).
+
+Console Docker image (headless, JRE 21). The image ships
+`configuration.xml` beside the JAR so local mode uses `/app` and
+`/app/plugins`. The image disables plugin JAR updates. Tool plugins can
+still check for binary updates. CI runs both commands without networking.
+The build context excludes local agent data and Git metadata.
+
+```bash
+docker build -t habitv-console .
+docker run --rm habitv-console -lp
+plugin_dir="$(mktemp -d)"
+docker build --target smoke-plugin --output "type=local,dest=$plugin_dir" .
+docker run --rm --network none -v "$plugin_dir:/app/plugins:ro" habitv-console -lp
+```
 
 Native installers (opt-in profiles):
 `mvn -B -ntp -P linux-jpackage package` or
 `mvn -B -ntp -P windows-jpackage package`.
+The `jpackage linux artifacts` workflow installs the Debian package on a
+clean runner, checks the GUI and bundled runtime, then runs an offline
+transfer (`scripts/ci/smoke-linux-installer.sh`).
 
 ## Run (GUI)
 
@@ -59,12 +86,14 @@ the remaining JARs beside the GUI JAR, then launch:
 
 ```bash
 java -p javafx --add-modules javafx.controls,javafx.fxml,javafx.graphics,javafx.base \
-  -cp 'habiTv-4.3.4-SNAPSHOT.jar:…' com.dabi.habitv.HabitvLauncher
+  -cp 'habiTv-4.3.3-SNAPSHOT.jar:…' com.dabi.habitv.HabitvLauncher
 ```
 
 `mvn -B -ntp -pl application/trayView javafx:run` is an alternative during
 development. Native installers from `-P linux-jpackage` / `-P windows-jpackage`
 use the same module-path layout (`$APPDIR/javafx`) via `jpackage`.
+The Linux profile keeps a regular copy of each JDK notice under
+`lib/runtime/legal/<module>/` because Debian packaging can omit duplicate links.
 
 ## Run (console)
 
@@ -92,6 +121,61 @@ path: `habitv.static.repo.path` (default
 point at the local `habitv-repo` checkout. This is maintainer publish
 only — runtime clients still use the HTTPS URL above.
 
+The PowerShell publisher checks each retained tool ZIP against the prior
+manifest, including skipped tools, old versions and paths named `latest`. To stage
+a changed tool, use a fresh directory, check the executable and publish
+under a new path. Both generators expect a single ZIP named
+`<tool>.zip` per tool version. A conflicting archive stops publication before metadata
+is rewritten. Discard incomplete staging directories after a failure.
+The Python fallback and PowerShell with `-SkipToolDownloads` are metadata-only
+modes. They compute new checksums without comparing prior digests. Use them
+only with independently reviewed files.
+
+Before publication, run the validator from the repository root with the
+staging directory as its argument.
+
+- Linux and macOS use `python3 scripts/static-repo/validate_manifest_freshness.py <staging-root>`.
+- Windows uses `py -3 scripts/static-repo/validate_manifest_freshness.py <staging-root>`.
+
+The validator checks the newest JAR in each listed version directory and
+compares every listed JAR and tool ZIP to its required SHA-256 digest.
+It rejects empty manifests. A matching digest confirms consistency with the
+manifest. Verify artifact provenance separately before generating metadata.
+
+## Versioning
+
+Parent SNAPSHOT on `develop` is stable between releases. Ordinary PRs
+do not bump it. **Validate Version Bump Consistency**
+(`.github/workflows/validate-versions.yml`) verifies reactor
+consistency and plugin override rules; it does not require a SemVer
+bump against the PR base.
+
+| Family | Policy |
+|--------|--------|
+| Parent, `fwk/*`, `application/*`, `plugin-tester`, aggregators | Shared parent SNAPSHOT; raise at release with `scripts/apply-parent-version-bump.sh` (aligned module project versions only; never flattens plugin overrides) |
+| Distributable `plugins/<id>` with override | Independent SNAPSHOT; raise only for user-visible provider/tool changes via `scripts/apply-plugin-version-bump.sh`; publish JAR to the update repository |
+| Plugin internal deps on `api` / `framework` / `plugin-tester` | `${project.parent.version}` or omit |
+
+Release checklist (parent):
+
+```bash
+bash scripts/apply-parent-version-bump.sh --type fix   # or --to X.Y.Z-SNAPSHOT
+bash scripts/apply-parent-version-bump.sh --to <ver> --check
+bash scripts/validate-version-consistency.sh
+```
+
+Release checklist (single plugin):
+
+```bash
+bash scripts/apply-plugin-version-bump.sh --plugin <id> --to X.Y.Z-SNAPSHOT
+bash scripts/validate-version-consistency.sh
+# then package that module and republish scripts/static-repo/
+```
+
+Later options (not required now): Maven `${revision}` + flatten, or
+release-please — see [`modernization.md`](modernization.md) phase g.
+Contributor detail: [`CONTRIBUTING.md`](../CONTRIBUTING.md).
+
 ## CI
 
 Workflow: `.github/workflows/ci-maven.yml`. Java version policy is in
@@ -103,18 +187,48 @@ Ruleset JSON payloads (admin): `docs/github-rulesets/`.
 
 | Kind | GitHub context / job | Notes |
 |------|----------------------|--------|
-| Required (ruleset `protect-develop`) | `validate-java21`, `deterministic-tests-java21`, `compile-and-package-java21`, `dependency-review` | Must pass before merge to `develop` |
-| Aggregate (optional ruleset) | `habitv-ci-gate` | Single rollup of the three Java 21 jobs; add to ruleset when adopted |
+| Required (stable aggregates) | `validate`, `deterministic-tests`, `compile-and-package` | Fixed names; each `needs` the current baseline worker (`*-java21`) |
+| Required (baseline workers) | `validate-java21`, `deterministic-tests-java21`, `compile-and-package-java21` | Must pass before merge to `develop` |
+| Required (other) | `dependency-review`, `Validate Version Bump Consistency` | Unchanged |
+| Aggregate (optional ruleset) | `habitv-ci-gate` | Rollup of the three stable aggregates |
 | Diagnostic | `compatibility-java17`, `compatibility-java21`, … | `continue-on-error`; not a supported runtime |
 | Diagnostic | `validate-macos`, `full-test-suite` | Signal only |
 | Organization | Snyk, optional review bots | Policy outside the repo; Dependabot JAXB majors via dedicated PRs |
+
+Ruleset transition (add/remove order, merge-ref / strict up-to-date notes):
+see the Project store runbook `internal/generic-checks-migration-runbook.md`.
+For the **initial** stable-aggregate adoption, do not import
+`protect-develop.json` until the workflow that defines those aggregates is
+already on `develop` (see Merge checklist). Later ruleset updates whose
+required contexts already exist keep the normal import-before-merge step.
+
+### Sourcery reviews
+
+Root `.sourcery.yaml` only documents the legacy GitHub-bot
+`github.ignore_labels` opt-out (`sourcery-ignore`). PR summary, reviewer
+guide, tips/commands comments, and comment volume (Quiet / Balanced /
+Verbose) are dashboard Review Settings, not YAML keys — see
+https://docs.sourcery.ai/reviews/configure/ and
+[`github-rulesets/README.md`](github-rulesets/README.md).
 
 ### Merge checklist
 
 1. Rebase the PR branch onto `origin/develop` (linear history).
 2. Wait for required CI contexts to pass (including `dependency-review`).
-3. When `docs/github-rulesets/protect-develop.json` changes, import the JSON into GitHub **Rulesets** (Settings → Rules → `protect-develop`).
+3. When `docs/github-rulesets/protect-develop.json` changes:
+   - **Initial adoption of new required check names:** squash-merge the
+     workflow that produces those contexts under the **existing** live
+     ruleset first; import the dual/updated JSON only after the new
+     contexts have appeared on `develop`.
+   - **Later updates** whose required contexts already exist on `develop`:
+     import the JSON into GitHub **Rulesets** (Settings → Rules →
+     `protect-develop`) before squash-merge.
 4. Squash-merge into `develop` when checks and review policy are satisfied.
+
+Merges to protected branches, ruleset imports, secrets, and security-sensitive
+Actions settings require explicit maintainer authorization. Agents can
+prepare Draft PRs and validate changes. See
+[`modernization.md`](modernization.md#agent-autonomy-boundaries).
 
 ## Editor (Cursor / VS Code)
 
@@ -152,12 +266,13 @@ names (see [git-workflow](../.agents/skills/git-workflow/SKILL.md)).
 | Layer | Role |
 |-------|------|
 | Cursor **User Rules** (global) | Context-economy habits shared across repos — not duplicated here |
-| [`AGENTS.md`](../AGENTS.md) | Short project constitution (Java 8, providers, routing) |
-| `.cursor/rules/*.mdc` | File-scoped conventions (Java, JavaFX, tests); thin always-on pointers |
+| [`AGENTS.md`](../AGENTS.md) | Project constitution (Java 21, architecture, handoff, routing) |
+| [`CLAUDE.md`](../CLAUDE.md) | Claude Code entry; contents are `@AGENTS.md` only |
+| `.cursor/rules/*.mdc` | Always-on `habitv-core.mdc` and `public-git-text.mdc`, plus scoped Java, JavaFX and test rules |
 | [`.agents/skills/`](../.agents/skills/) | On-demand procedures (PR, bug, modernization, git text, …) |
 | `.cursor/skills/*/SKILL.md` | Thin stubs that point at `.agents/skills/` (required by policy checks) |
 | `docs/` | Technical reference; URLs/tool flags belong here, not long source comments |
-| Tool adapters (`.continue/`, `.github/copilot-instructions.md`, `.cursor/CLOUD.md`) | Thin; point to `AGENTS.md` |
+| Tool adapters (`.github/copilot-instructions.md`, `.cursor/CLOUD.md`) | Thin; point to `AGENTS.md` |
 | `scripts/validate-agent-policy.*` + CI `agent-policy` | Deterministic policy layout checks |
 | `docs/github-rulesets/` | Branch protection payloads (hard enforcement) |
 
@@ -166,11 +281,12 @@ Pull request orchestration lives in
 (not in the always-loaded `AGENTS.md` body).
 Live snapshots: `scripts/pr-gh-snapshot.sh` / `.ps1`.
 
-**Other agents:** Claude Code, Gemini CLI, Jules, Junie, Cline, Roo, Windsurf,
-Devin, and similar tools should read root `AGENTS.md` when supported. Portable
-skills live under `.agents/skills/`. **Aider:** pass `AGENTS.md` explicitly
-(for example `aider --read AGENTS.md`) rather than maintaining a separate
-`.aider.conf.yml` in the repository.
+**Other agents:** Claude Code loads root `CLAUDE.md` (`@AGENTS.md` only). Codex /
+Gemini CLI / Jules / Junie / Cline / Roo / Windsurf / Devin and similar tools
+should read root `AGENTS.md` when supported. Portable skills live under
+`.agents/skills/`. **Aider:** pass `AGENTS.md` explicitly (for example
+`aider --read AGENTS.md`) rather than maintaining a separate `.aider.conf.yml`
+in the repository. Maintainer-local notes: `_local/` (gitignored; English).
 
 **Cursor Cloud Agents — branch prefix:** In the Cursor Dashboard, open
 [Cloud Agents defaults](https://cursor.com/dashboard/cloud-agents#my-defaults)

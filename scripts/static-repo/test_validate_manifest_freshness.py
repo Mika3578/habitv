@@ -3,6 +3,7 @@
 
 from __future__ import print_function
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -60,15 +61,16 @@ class ValidateManifestFreshnessTest(unittest.TestCase):
         )
         self.write_manifest(
             [
-                "# comment",
+                "\ufeff# comment",
                 "plugin|com.dabi.habitv|sample|4.1.0-SNAPSHOT|jar|"
                 "com/dabi/habitv/sample/4.1.0-SNAPSHOT/"
-                "sample-4.1.0-20260530.144853-2.jar",
+                "sample-4.1.0-20260530.144853-2.jar|"
+                + hashlib.sha256(b"jar").hexdigest(),
             ]
         )
         self.assertEqual(0, self.run_validator())
 
-    def test_accepts_manifest_with_optional_checksum(self):
+    def test_accepts_prefixed_checksum_and_framework_line(self):
         self.write_jar(
             "com/dabi/habitv/sample/4.1.0-SNAPSHOT/sample-4.1.0-20260530.144853-2.jar"
         )
@@ -76,10 +78,53 @@ class ValidateManifestFreshnessTest(unittest.TestCase):
             [
                 "plugin|com.dabi.habitv|sample|4.1.0-SNAPSHOT|jar|"
                 "com/dabi/habitv/sample/4.1.0-SNAPSHOT/"
-                "sample-4.1.0-20260530.144853-2.jar|deadbeef",
+                "sample-4.1.0-20260530.144853-2.jar|SHA256: "
+                + hashlib.sha256(b"jar").hexdigest().upper() + "|4.3",
             ]
         )
         self.assertEqual(0, self.run_validator())
+
+    def test_rejects_missing_or_invalid_checksums_for_plugins_and_tools(self):
+        for kind, extension in (("plugin", "jar"), ("tool", "zip")):
+            path = "sample/latest/archive." + extension
+            self.write_jar(path)
+            for suffix in ("", "|", "|deadbeef", "|sha256:", "|" + "0" * 64):
+                with self.subTest(kind=kind, suffix=suffix):
+                    self.write_manifest([
+                        f"{kind}|com.dabi.habitv|sample|latest|{extension}|{path}{suffix}"
+                    ])
+                    self.assertNotEqual(0, self.run_validator())
+                    self.assertIn("SHA-256", self.last_stderr)
+
+    def test_detects_tool_changed_after_manifest_generation(self):
+        path = "tools/sample/latest/sample.zip"
+        self.write_jar(path)
+        self.write_manifest([
+            "tool|com.dabi.habitv|sample|latest|zip|" + path
+            + "|sha256:" + hashlib.sha256(b"jar").hexdigest()
+        ])
+        self.assertEqual(0, self.run_validator())
+        with open(os.path.join(self.temp_dir, path), "ab") as handle:
+            handle.write(b"changed")
+        self.assertNotEqual(0, self.run_validator())
+        self.assertIn("SHA-256 mismatch", self.last_stderr)
+
+    def test_rejects_empty_manifest(self):
+        self.write_manifest(["# no artifacts"])
+        self.assertNotEqual(0, self.run_validator())
+        self.assertIn("Manifest contains no artifacts", self.last_stderr)
+
+    def test_rejects_invalid_artifact_paths(self):
+        self.write_jar("tools/sample.zip")
+        for path in ("../sample.zip", "tools/../sample.zip", "/sample.zip",
+                     "D:/sample.zip", r"tools\sample.zip"):
+            with self.subTest(path=path):
+                self.write_manifest([
+                    "tool|com.dabi.habitv|sample|latest|zip|" + path
+                    + "|" + hashlib.sha256(b"jar").hexdigest()
+                ])
+                self.assertNotEqual(0, self.run_validator())
+                self.assertIn("Invalid artifact path", self.last_stderr)
 
     def test_parse_manifest_line_keeps_checksum_separate(self):
         entry = parse_manifest_line(
@@ -104,10 +149,12 @@ class ValidateManifestFreshnessTest(unittest.TestCase):
             [
                 "plugin|com.dabi.habitv|sample|4.1.0-SNAPSHOT|jar|"
                 "com/dabi/habitv/sample/4.1.0-SNAPSHOT/"
-                "sample-4.1.0-20260519.221134-1.jar",
+                "sample-4.1.0-20260519.221134-1.jar|"
+                + hashlib.sha256(b"jar").hexdigest(),
             ]
         )
         self.assertNotEqual(0, self.run_validator())
+        self.assertIn("Stale manifest entry", self.last_stderr)
 
     def test_rejects_missing_manifest_target(self):
         self.write_manifest(

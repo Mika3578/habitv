@@ -4,6 +4,16 @@ JSON under this directory documents the intended `protect-develop.json`
 ruleset for the `develop` branch only. Apply changes in the GitHub UI or
 Rulesets API; files here are not applied automatically.
 
+## Stable CI contexts (transition)
+
+`protect-develop.json` lists **both** the legacy `*-java8` worker contexts
+and the stable aggregates `validate`, `deterministic-tests`,
+`compile-and-package`. Import that dual list only **after** the workflow
+that defines the aggregates is on `develop`. Exact add/remove order,
+rollback, and post-#237 cleanup: Project store
+`internal/generic-checks-migration-runbook.md`. Agents must not change
+the live GitHub ruleset.
+
 ## `protect-develop.json` — recommended follow-ups
 
 After agent-policy CI is stable on `develop`, consider adding required

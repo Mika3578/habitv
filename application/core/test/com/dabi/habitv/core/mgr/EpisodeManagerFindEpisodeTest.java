@@ -44,7 +44,24 @@ public class EpisodeManagerFindEpisodeTest {
 		assertFalse(providerCalled.get());
 	}
 
+	@Test
+	public void listingNumbersEpisodesBeforeRestoringPauses() {
+		var category = new CategoryDTO(YOUTUBE_PLUGIN, "show", "show", FrameworkConf.MP4);
+		category.setDownloadable(true);
+		var first = new EpisodeDTO(category, "first", "id-1");
+		var second = new EpisodeDTO(category, "second", "id-2");
+		var listing = new java.util.LinkedHashSet<>(java.util.List.of(first, second));
+		var manager = buildEpisodeManager(new AtomicBoolean(), listing);
+		manager.findEpisodeByCategory(category);
+		org.junit.Assert.assertEquals(0, first.getNum());
+		org.junit.Assert.assertEquals(1, second.getNum());
+	}
+
 	private EpisodeManager buildEpisodeManager(final AtomicBoolean providerCalled) {
+		return buildEpisodeManager(providerCalled, null);
+	}
+
+	private EpisodeManager buildEpisodeManager(final AtomicBoolean providerCalled, Set<EpisodeDTO> listing) {
 		final PluginProviderInterface provider = new PluginProviderInterface() {
 			@Override
 			public String getName() {
@@ -54,6 +71,9 @@ public class EpisodeManagerFindEpisodeTest {
 			@Override
 			public Set<EpisodeDTO> findEpisode(final CategoryDTO category) {
 				providerCalled.set(true);
+				if (listing != null) {
+					return listing;
+				}
 				fail("provider findEpisode must not be called for skipped categories");
 				return Collections.emptySet();
 			}

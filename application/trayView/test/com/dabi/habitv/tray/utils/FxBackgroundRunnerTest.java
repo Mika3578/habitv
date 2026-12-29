@@ -33,6 +33,35 @@ public class FxBackgroundRunnerTest {
 				workerThread.get());
 	}
 
+	@Test
+	public void queueActionsRunInClickOrder() throws Exception {
+		var entered = new CountDownLatch(1);
+		var release = new CountDownLatch(1);
+		var done = new CountDownLatch(1);
+		var order = new java.util.concurrent.CopyOnWriteArrayList<String>();
+		FxBackgroundRunner.enqueueAction(() -> {
+			entered.countDown();
+			try {
+				release.await(5, TimeUnit.SECONDS);
+				order.add("resume");
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+		});
+		try {
+			assertTrue(entered.await(2, TimeUnit.SECONDS));
+			FxBackgroundRunner.enqueueAction(() -> {
+				order.add("pause");
+				done.countDown();
+			});
+			org.junit.Assert.assertFalse(done.await(100, TimeUnit.MILLISECONDS));
+		} finally {
+			release.countDown();
+		}
+		assertTrue(done.await(2, TimeUnit.SECONDS));
+		org.junit.Assert.assertEquals(java.util.List.of("resume", "pause"), order);
+	}
+
 	@Test(expected = NullPointerException.class)
 	public void startRejectsNullWork() {
 		FxBackgroundRunner.start(null);

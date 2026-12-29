@@ -1,9 +1,13 @@
 package com.dabi.habitv.plugin.youtube;
 
 import java.io.File;
-import java.util.Collections;
+import java.io.IOException;
+import java.nio.file.FileSystemException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.Map;
 
 import org.apache.log4j.Logger;
@@ -95,11 +99,63 @@ public final class YtDlpRuntimeDiagnostics {
 
 	public static Map<String, String> buildYtDlpEnvironment(final String binDir) {
 		final File tempDir = resolveYtDlpTempDir(binDir);
-		final String tempPath = tempDir.getAbsolutePath();
-		final Map<String, String> env = new HashMap<String, String>();
-		env.put("TEMP", tempPath);
-		env.put("TMP", tempPath);
-		return Collections.unmodifiableMap(env);
+		return tempEnvironment(tempDir.getAbsolutePath());
+	}
+
+	/** Unix reads TMPDIR first; Windows reads TEMP and TMP. */
+	static Map<String, String> tempEnvironment(final String tempPath) {
+		return Map.of("TMPDIR", tempPath, "TEMP", tempPath, "TMP", tempPath);
+	}
+
+	/** Only remove PyInstaller extractions inside this invocation's private directory. */
+	static void cleanupRuntimeTemp(Path directory) {
+		if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+			return;
+		}
+		try {
+			try (var children = Files.newDirectoryStream(directory, "_MEI*")) {
+				for (Path extraction : children) {
+					if (!Files.isDirectory(extraction, LinkOption.NOFOLLOW_LINKS)) {
+						continue;
+					}
+					try (var paths = Files.walk(extraction)) {
+						for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+							deleteExtractedFile(path);
+						}
+					}
+				}
+			}
+			Files.deleteIfExists(directory);
+		} catch (IOException | SecurityException e) {
+			LOG.warn("Could not clean yt-dlp runtime directory", e);
+		}
+	}
+
+	// Windows may briefly retain a loaded .pyd after the process has exited,
+	// reported as a denied access or as a plain sharing violation.
+	private static void deleteExtractedFile(Path path) throws IOException {
+		boolean interrupted = Thread.interrupted();
+		try {
+			for (int attempt = 0; ; attempt++) {
+				try {
+					Files.deleteIfExists(path);
+					return;
+				} catch (FileSystemException locked) {
+					if (attempt == 5) {
+						throw locked;
+					}
+					try {
+						Thread.sleep(40L << attempt);
+					} catch (InterruptedException e) {
+						interrupted = true;
+					}
+				}
+			}
+		} finally {
+			if (interrupted) {
+				Thread.currentThread().interrupt();
+			}
+		}
 	}
 
 	public static void logExecutableDiagnostics(final String executablePath, final String binDir) {

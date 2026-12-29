@@ -1,27 +1,27 @@
 package com.dabi.habitv.plugin.email;
 
-import java.util.List;
-import java.util.Map;
-
-import javax.mail.MessagingException;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assume.assumeTrue;
 
 import org.junit.Test;
 
+/** Optional live checks. Use only a disposable test mailbox. */
 public class MessageReceiverTest {
+	static String setting(String name) {
+		String value = System.getenv("HABITV_TEST_" + name);
+		assumeTrue("Mail test setting missing: " + name, value != null && !value.isBlank());
+		return value;
+	}
 
 	@Test
-	public void test_pop3() throws Exception {
-		testEmail(new Pop3MessageReceiver("pop.gmail.com", "995", "testhabitv", "HabiTV410"));
+	public void pop3() {
+		assertNotNull(new Pop3MessageReceiver(setting("POP3_HOST"), setting("POP3_PORT"),
+				setting("POP3_USER"), setting("POP3_PASSWORD")).getAllMessages());
 	}
-	
+
 	@Test
-	public void test_imap() throws Exception {
-		testEmail(new IMAPMessageReceiver("pop.gmail.com", "testhabitv", "HabiTV410"));
+	public void imap() {
+		assertNotNull(new IMAPMessageReceiver(setting("IMAP_HOST"),
+				setting("IMAP_USER"), setting("IMAP_PASSWORD")).getAllMessages());
 	}
-
-	private void testEmail(MessageReceiver messageReceiver) throws MessagingException {
-		List<Map<String, String>> messages = messageReceiver.getAllMessages();
-		System.out.println(messages);
-	}
-
 }
